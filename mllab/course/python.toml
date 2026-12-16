@@ -1,0 +1,48 @@
+["00"]
+"01" = """
+import math
+raw = '12'
+factor = 3
+print(type(raw), raw * factor)
+value = float(raw)
+print(type(value), value * factor)
+print(math.isclose(0.1 + 0.2, 0.3))
+"""
+"02" = """
+from pathlib import Path
+import csv
+
+def read(path):
+    with path.open(encoding='utf8') as stream:
+        return [(name, float(x)) for name, x in csv.reader(stream)]
+
+file = Path('sensor.csv')
+file.write_text('a,3\\nb,4\\nc,5\\nd,6\\ne,7\\n', encoding='utf8')
+rows = read(file)
+print(rows[2:5])
+print(dict(rows))
+"""
+"03" = """
+import numpy as np
+x = np.arange(12).reshape(4,3)
+part = x[1:3]  # добавьте .copy()
+part *= 2
+print(x.shape, x.dtype)
+print(x, x.mean(axis=0))
+print(x @ np.ones(x.shape[1]))
+"""
+"04" = """
+from mllab.datasets import xy
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+x, y = xy('iris')
+print(x.head())
+a, b, c, d = train_test_split(x, y, random_state=5, stratify=y)
+model = make_pipeline(StandardScaler(), KNeighborsClassifier(3))
+model.fit(a, c)
+print(a.shape, b.shape, model.score(b,d))
+print('Постоянный ответ', (d == c.mode()[0]).mean())
+"""

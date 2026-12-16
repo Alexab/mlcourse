@@ -23,6 +23,7 @@ ROUTES = {
     'Инженерные задачи':'01.01 01.02 01.05 03.06 05.01 06.02 06.06 08.05 P.08',
     'Реализация с нуля':'P.02 P.03 P.06 P.07 P.10 P.11 P.12',
 }
+EXAMPLES=tomllib.loads((ROOT/'python.toml').read_text(encoding='utf8'))
 GLOSSARY = {}
 LESSONS = {}
 for path in sorted(ROOT.glob('*.md')):
@@ -53,6 +54,8 @@ def questions(key,seed):
 
 
 def code(key,seed):
+    chapter,number=key.split('.')
+    if number in EXAMPLES.get(chapter,{}):return EXAMPLES[chapter][number]
     if key in LABS:return LABS[key]['starter']
     if key in problems.BANK:return problems.starter(key,seed)
     return ('from mllab.experiments import load\n'
