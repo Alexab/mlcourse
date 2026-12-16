@@ -3,7 +3,7 @@ from scipy.special import expit
 from . import register,scene,curve
 from ..datasets import xy
 
-@register('00.01 00.02 00.03 00.04',5,n=('Столбцы',3,['1','2','3','4','6','12']),start=('Старт',2,0,9,1),mul=('Умножить на',2,1,6,1))
+@register('00.03',5,n=('Столбцы',3,['1','2','3','4','6','12']),start=('Старт',2,0,9,1),mul=('Умножить на',2,1,6,1))
 def arrays(rng,t,e,n,start,mul):
     cols=[1,2,3,4,6,12][n]
     x=np.arange(12)
@@ -13,6 +13,49 @@ def arrays(rng,t,e,n,start,mul):
     return scene('Один буфер, разные формы','Срез содержит элементы с начальной позиции до правой границы, не включая её. Шаг расширяет срез. Столбцы сохраняют порядок C.',
        rf'{a.shape[0]}\times{cols}=12',{'Форма':str(a.shape),'Сумма':sum(z),'Среднее':z.mean()},
        ['Индекс','Было','Стало'],zip(range(12),x,z),matrix=a,active=start)
+
+
+@register('00.01',4,value=('Целое значение',12,0,20,1),mul=('Умножить на',3,1,6,1),convert=('Тип',0,['str','int','float']))
+def types(rng,t,e,value,mul,convert):
+    raw=str(value)
+    a=[str,int,float][convert](raw)
+    b=a*mul
+    rows=[['raw',repr(raw),'str'],['a',repr(a),type(a).__name__],['a * m',repr(b),type(b).__name__],
+          ['len(str(a * m))',len(str(b)),'int'],['float(raw) * m',value*mul,'float']]
+    return scene('Повтор или умножение','Номер шага выделяет выражение в таблице. Сравните строку, целое и вещественное число при одинаковых исходных символах.',
+                 r'm='+str(mul),{'Выражение':rows[t][0],'Значение':rows[t][1],'Тип':rows[t][2]},
+                 ['Выражение','Результат','Тип'],rows,active=t,
+                 bars=[('Символов в исходной строке',len(raw)),('Символов в результате',len(str(b)))])
+
+
+@register('00.02',7,start=('Начало i',2,0,8,1),stop=('Граница j',5,0,8,1),order=('Порядок',0,['Исходный','По величине']))
+def records(rng,t,e,start,stop,order):
+    rows=list(zip('ABACDEBF',[5,8,3,7,9,1,4,6]))
+    if order:rows.sort(key=lambda r:r[1])
+    part=rows[start:stop]
+    result=dict(part)
+    return scene('Из списка в словарь','Шаг выбирает строку. В срезе правая граница исключена. В словаре остаётся последнее значение каждого имени из среза. Для пустого среза словарь пуст.',
+                 rf'|a[{start}:{stop}]|=\max(0,{stop}-{start})',
+                 {'Длина среза':len(part),'Разных ключей':len(result),'Словарь':repr(result)},
+                 ['Индекс','Ключ','Значение','В срезе'],[[i,k,v,'да' if start<=i<stop else 'нет'] for i,(k,v) in enumerate(rows)],
+                 active=t,bars=[(str(i)+' · '+k,v if start<=i<stop else 0) for i,(k,v) in enumerate(rows)])
+
+
+@register('00.04',7,n=('Строк обучения',5,3,7,1),shift=('Связь строк',0,['Совпадают','Сдвинуты ответы обучения']))
+def first_fit(rng,t,e,n,shift):
+    x=np.arange(8,dtype=float)
+    y=2*x+np.array([.5,1.1,.9,.4,1.3,1.,.6,1.2])
+    train=np.roll(y[:n],shift)
+    a,b=np.linalg.lstsq(np.c_[x[:n],np.ones(n)],train,rcond=None)[0]
+    fit=a*x+b
+    shown=np.r_[train,y[n:]]
+    return scene('Совпадают ли строки?','Круги — переданные в обучение ответы, квадраты — неизменённый контроль. Сдвиг циклически переставляет только метки обучения. Длины таблиц остаются прежними.',
+                 rf'\hat y={a:.3f}x+({b:.3f})',
+                 {'MSE на контроле':np.mean((fit[n:]-y[n:])**2),'MSE среднего':np.mean((train.mean()-y[n:])**2)},
+                 ['x','Исходный y','Переданный y','Прогноз','Часть'],
+                 [[i,y[i],shown[i],fit[i],'обучение' if i<n else 'контроль'] for i in range(len(x))],
+                 points=np.c_[x,shown,x>=n],active=t,
+                 lines=[curve('МНК',x,fit),curve('Среднее',x,np.full(len(x),train.mean()))])
 
 
 @register('09.01 09.02',7,b=('Свободный член',1,-2,3,.1),a=('Наклон',1,-1,3,.1),sigma=('σ шума',.5,.1,2,.1))
@@ -29,7 +72,7 @@ def least(rng,t,e,a,b,sigma):
        ['x','y','Ваш ответ','МНК','Остаток МНК'],zip(x,y,z,X@w,r),active=t,points=np.c_[x,y,np.zeros(8)],lines=[curve('Ваша прямая',x,z),curve('МНК',x,X@w)])
 
 
-@register('09.03 09.04 09.05 X.19 X.24',3,rho=('Сходство',.97,0,1,.01),lam=('Штраф',.1,0,1,.01),rank=('Компонент',1,1,3,1))
+@register('09.03 09.04 09.05 X.19 X.24',35,rho=('Сходство',.97,0,1,.01),lam=('Штраф',.1,0,1,.01),rank=('Компонент',1,1,3,1))
 def svd(rng,t,e,rho,lam,rank):
     from sklearn.linear_model import Lasso
     x=rng.normal(size=(36,3))
@@ -45,8 +88,10 @@ def svd(rng,t,e,rho,lam,rank):
     proj=U[:,:rank]@np.diag(s[:rank])@V[:rank]
     return scene('Что осталось после проекции?','Короткие отрезки соединяют объект с восстановлением по первым компонентам. Показаны первые две координаты. Порог псевдообратной матрицы отделяет нулевое направление.',
         rf'X_{{{rank}}}=U_{{{rank}}}D_{{{rank}}}V_{{{rank}}}^\top',
-        {'Доля дисперсии':sum(s[:rank]**2)/sum(s*s),'Ошибка восстановления':np.mean((proj-x)**2),'Эффективная размерность':s@filt,'Пример':t+1},
-        ['№','σ','Фильтр Ridge','МНК w','Ridge w','LASSO w'],zip(range(1,4),s,filt,full,ridge,lasso),points=np.c_[x[:,:2],np.zeros(len(x))],links=list(zip(x[:,:2],proj[:,:2])),focus=x[t,:2],bars=list(zip(['σ₁','σ₂','σ₃'],s)))
+        {'Доля дисперсии':sum(s[:rank]**2)/sum(s*s),'Ошибка восстановления':np.mean((proj-x)**2),'Эффективная размерность':s@filt,'Пример':t+1,'MSE объекта':np.mean((proj[t]-x[t])**2)},
+        ['№','σ','Фильтр Ridge','МНК w','Ridge w','LASSO w'],zip(range(1,4),s,filt,full,ridge,lasso),activeRow=-1,
+        historyTable=dict(title='Восстановление по трём исходным осям',columns=['№','x₁','x₂','x₃','x̂₁','x̂₂','x̂₃','MSE'],rows=[[j+1,*a,*b,np.mean((a-b)**2)] for j,(a,b) in enumerate(zip(x,proj))],active=t),
+        points=np.c_[x[:,:2],np.zeros(len(x))],links=list(zip(x[:,:2],proj[:,:2])),focus=x[t,:2],bars=list(zip(['σ₁','σ₂','σ₃'],s)))
 
 
 @register('09.06',10,method=('Шаг',0,['Гаусс — Ньютон','Ньютон']),initial=('Начало',1,-1,2,.1))
@@ -63,7 +108,7 @@ def newton(rng,t,e,method,initial):
         rows.append([i,w,.5*r@r,g,h])
         if i<t and abs(h)>1e-10:w=float(np.clip(w-g/h,-5,5))
     return scene('Аппроксимация экспоненты','У Гаусса — Ньютона отброшено слагаемое кривизны, зависящее от остатка. Вес ограничен интервалом [−5, 5].',
-        r'w^+=w-\frac{J^\top r}{H}',{'w':w,'Ошибка':r@r},['Шаг','w','Q','g','H'],rows,active=t,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('Модель',x,a)])
+        r'w^+=w-\frac{J^\top r}{H}',{'w':w,'RSS':r@r,'Q':.5*r@r},['Шаг','w','Q','g','H'],rows,activeRow=t,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('Модель',x,a)])
 
 
 @register('09.07 09.08',8,mode=('Метод',0,['LOWESS','Backfitting','Квантиль','Медиана']),h=('Окно',.85,.2,2,.05),q=('Квантиль',.8,.1,.9,.05),out=('Добавить выброс',3,0,6,.1))
@@ -84,9 +129,9 @@ def robust(rng,t,e,mode,h,q,out):
                 d=abs(a-y)
                 r=np.maximum(0,1-(d/max(6*np.median(d),1e-8))**2)**2
         else:
-            a=np.array([np.quantile(y[abs(x-u)<=h],q if mode==2 else .5) for u in x])
+            a=np.array([np.quantile(y[abs(x-u)<=h],q if mode==2 else .5,method='inverted_cdf') for u in x])
     return scene('Окно и устойчивость','LOWESS уменьшает вес больших остатков, backfitting уточняет добавку βv. Для квантиля и медианы показана локальная константа. График изображает компоненту по x.',
-       r'y=f(x)+\beta v+\varepsilon',{'MAE':np.mean(abs(y-a-b)),'MSE':np.mean((y-a-b)**2)},['x','v','y','f','βv','Вес'],zip(x,v,y,a,b,r),points=np.c_[x,y,np.zeros(len(x))],lines=[curve('f',x,a)])
+       [r'\hat y=f(x)',r'\hat y=f(x)+\beta v',rf'\hat y=Q_{{{q}}}(Y\mid |X-x|\le {h})',r'\hat y=Q_{0.5}(Y\mid |X-x|\le h)'][mode],{'MAE':np.mean(abs(y-a-b)),'MSE':np.mean((y-a-b)**2)},['x','v','y','f','βv','Вес'],zip(x,v,y,a,b,r),points=np.c_[x,y,np.zeros(len(x))],lines=[curve('f',x,a)])
 
 
 @register('X.20',8,ridge=('Штраф',.1,.01,2,.01))
@@ -101,7 +146,7 @@ def irls(rng,t,e,ridge):
         rows.append([i,w,v.mean(),sum(np.logaddexp(0,w*x)-w*x*y)])
         if i<t:w+=((y-p)@x-ridge*w)/(v@(x*x)+ridge)
     return scene('Логит и меняющиеся веса','Логистическая модель без свободного члена. Чем ближе вероятность к 0,5, тем больше локальный вес.',
-       r'v_i=p_i(1-p_i)',{'w':w,'Средний вес':v.mean()},['Шаг','w','Вес','Потеря'],rows,points=np.c_[x,y,y],lines=[curve('p',x,p),curve('v',x,v)])
+       r'v_i=p_i(1-p_i)',{'w':w,'Средний вес':v.mean()},['Шаг','w','Вес','Потеря'],rows,activeRow=t,points=np.c_[x,y,y],lines=[curve('p',x,p),curve('v',x,v)])
 
 
 @register('X.23',30,leak=('Сохранение',.85,.1,1,.05),strength=('Импульс',.55,.1,1.5,.05))
@@ -113,4 +158,4 @@ def spike(rng,t,e,leak,strength):
         u=v if v<1 else 0
         rows.append([i,a,v,u,int(v>=1)])
     return scene('Накопление до порога','При достижении единицы нейрон выдаёт импульс и сбрасывает состояние в ноль.',
-       r'v_t=\lambda u_{t-1}+x_t',{'Выход':rows[t][-1],'Состояние':rows[t][3]},['t','Вход','До сброса','После','Выход'],rows,active=t,lines=[curve('Потенциал',range(31),np.array(rows)[:,2]),curve('Порог',[0,30],[1,1])],focus=[t,rows[t][2]])
+       r'u_t=\lambda v_{t-1}+I_t,\qquad v_t=(1-s_t)u_t',{'Выход':rows[t][-1],'Состояние':rows[t][3]},['t','Вход','До сброса','После','Выход'],rows,active=t,lines=[curve('Потенциал',range(31),np.array(rows)[:,2]),curve('Порог',[0,30],[1,1])],focus=[t,rows[t][2]])

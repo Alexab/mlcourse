@@ -2,8 +2,8 @@ import numpy as np
 from scipy.special import expit, softmax
 from . import register,scene,curve,field,cloud,points,require_binary
 
-@register('03.01 03.02',32,eta=('Шаг η',.12,.01,.5,.01),mode=('Метод',0,['Градиент','SGD','Momentum','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Шум SGD',.3,0,1,.05),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
-def optimize(rng,t,e,eta,mode,shape,noise,u,v):
+@register('03.01 03.02',32,eta=('Шаг η',.12,.01,.5,.01),mode=('Метод',0,['Градиент','SGD','Momentum','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Шум одного примера',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
+def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v):
     a=1 if shape==0 else 8
     def loss(w):
         x,y=w.T
@@ -19,18 +19,20 @@ def optimize(rng,t,e,eta,mode,shape,noise,u,v):
     for i in range(t+1):
         g=grad(w)
         avg=.8*avg+.2*loss(w)
-        history.append([i,*w,*g,loss(w),avg])
-        if i==t or np.linalg.norm(w)>10:break
         sample=grad(w-eta*.8*speed if mode==3 else w)
-        if mode in [1,2,3]:sample+=rng.normal(0,noise,2)
+        if mode in [1,2,3]:
+            # Same 32 independent perturbations for each step at every batch size.
+            sample+=rng.normal(0,noise,(32,2))[:batch].mean(0)
+        history.append([i,*w,*g,loss(w),avg,*sample])
+        if i==t or np.linalg.norm(w)>10:break
         speed=(.8*speed if mode in [2,3] else 0)+sample
         if mode==4:speed/=np.array([max(.5,3*w[0]**2-2) if shape==2 else 1,a])+.5
         w=w-eta*speed
         path.append(w.copy())
-    return scene('Траектория параметров','Крест — текущая точка. Стрелка показывает направление локального спуска. Следите за шагом вдоль крутой оси. При выходе за радиус 10 расчёт останавливается.',
+    return scene('Траектория параметров',('Стохастический пример добавляет к Q случайную линейную функцию с нулевым средним. Последние столбцы показывают градиент пакета. ' if mode in [1,2,3] else '')+'Крест — текущая точка. Стрелка показывает направление локального спуска. Следите за шагом вдоль крутой оси. При выходе за радиус 10 расчёт останавливается.',
         r'Q=\tfrac14(x^2-2)^2+4y^2' if shape==2 else rf'Q=(x^2+{a}y^2)/2',
         {'Итерация':i,'Q':loss(w),'Норма градиента':np.linalg.norm(g),'EMA':avg},
-        ['Шаг','x','y','∂x','∂y','Q','EMA'],history,active=i,focus=w,heat=field(loss),continuous=True,
+        ['Шаг','x','y','∂x','∂y','Q','EMA','g₁ шага','g₂ шага'],history,active=i,focus=w,heat=field(loss),continuous=True,
         lines=[curve('Путь',*np.array(path).T)],links=[[w,w-g/max(1,np.linalg.norm(g))]])
 
 
@@ -68,9 +70,15 @@ def perceptron(rng,t,e,mode,xor,eta,m):
         if mode==2:w=w+eta*(y[j]-val)*X[j]
         elif y[j]*val<=0:w=w+eta*y[j]*X[j]
     if mode==1:w=best
+    grid=np.linspace(-2,2,161)
     return scene('Один объект за шаг','Нулевой отступ считаем нарушением. Pocket хранит лучший встреченный вектор. На XOR не существует прямой, правильно разделяющей все четыре вершины.',
         rf'L_{{hinge}}({m})={max(0,1-m):.3f}',{'Нарушений':error(w),'Перцептронная':max(0,-m),'Логистическая':np.logaddexp(0,-m),'Экспоненциальная':np.exp(-m),'Квадратичная':(1-m)**2},
-        ['Шаг','Объект','w₁','w₂','b','Ошибки','Лучший'],log,points=np.c_[x,(y+1)//2],focus=x[j],heat=field(lambda a:(a@w[:2]+w[2]>=0).astype(int),(-2,2,-2,2)))
+        ['Шаг','Объект','w₁','w₂','b','Ошибки','Лучший'],log,activeRow=t,
+        comparison=dict(title='Потери при одном отступе M',focus=[m,max(0,1-m)],lines=[
+            curve('Перцептрон',grid,np.maximum(0,-grid)),curve('Hinge',grid,np.maximum(0,1-grid)),
+            curve('Логистическая',grid,np.logaddexp(0,-grid)),curve('Экспоненциальная',grid,np.exp(-grid)),
+            curve('Квадратичная',grid,(1-grid)**2),curve('Отступ M',[m,m],[0,9])]),
+        points=np.c_[x,(y+1)//2],focus=x[j],heat=field(lambda a:(a@w[:2]+w[2]>=0).astype(int),(-2,2,-2,2)))
 
 
 @register('03.05 X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))

@@ -29,7 +29,10 @@ def check(all_pages):
                 page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
                 page.wait_for_selector('#formula .katex')
                 assert page.locator('#graphic').inner_html(), k
-                page.click('#next')
+                if page.is_enabled('#next'):
+                    page.click('#next')
+                else:
+                    assert k=='X.09' and page.get_attribute('#step','max')=='0'
                 if k in ['02.02','03.05','05.04','11.03']:
                     page.screenshot(path=output/(k+'.png'))
                 page.click('[data-tab=code]')

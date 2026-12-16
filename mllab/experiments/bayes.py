@@ -5,6 +5,11 @@ from scipy.stats import norm,beta
 from . import register,scene,curve,field,points,cloud,require_binary
 from .neighbors import kernel,KERNELS
 
+def decimal(x):
+    mantissa,_,power=f'{x:.5g}'.partition('e')
+    return mantissa+(rf'\cdot10^{{{int(power)}}}' if power else '')
+
+
 @register('06.01 06.02 X.11',16,prior=('Доля B',.25,.01,.99,.01),cost=('Цена пропуска B',1,1,20,1),sigma=('Разброс B',1,.3,2,.1))
 def bayes(rng,t,e,prior,cost,sigma):
     q=-4+t/2
@@ -13,7 +18,7 @@ def bayes(rng,t,e,prior,cost,sigma):
     b=lambda z:prior*norm.pdf(z,1,sigma)
     p=b(q)/(a(q)+b(q))
     return scene('Один датчик, два решения','Графики — плотности с учётом долей классов. Ошибка при выборе B стоит 1. Выберите шаг, на котором решение по риску уже изменилось, а максимум вероятности ещё нет.',
-        rf'P(B\mid x)=\frac{{{b(q):.5f}}}{{{a(q):.5f}+{b(q):.5f}}}',
+        rf'P(B\mid x)\approx\frac{{{decimal(b(q))}}}{{{decimal(a(q))}+{decimal(b(q))}}}',
         {'x':q,'P(B|x)':p,'MAP':'B' if p>.5 else 'A','Минимум риска':'B' if cost*p>1-p else 'A','Порог':1/(cost+1)},
         ['Класс','Априорная','Плотность','Совместная','Риск выбора'],[['A',1-prior,norm.pdf(q,-1),a(q),cost*p],['B',prior,norm.pdf(q,1,sigma),b(q),1-p]],
         lines=[curve('πA · p(x|A)',x,a(x)),curve('πB · p(x|B)',x,b(x)),curve('Запрос',[q,q],[0,max(a(x).max(),b(x).max())])],
@@ -36,7 +41,7 @@ def naive(rng,t,e,dup,alpha,obs):
     return scene('Как накапливаются свидетельства','По 10 объектов на класс. Первый признак равен 1 у 3 объектов A и 8 объектов B. Второй встречается у 0 и 6. Равные априорные доли. Копии зависимы, модель считает их независимыми. Логарифм нуля здесь равен −∞.',
         rf'\hat p=(k+{alpha})/(10+2\cdot {alpha})',
         {'P(B) после шага':rows[j][-1],'Итог P(B)':rows[-1][-1]},['Признак','P при A','P при B','log A','log B','P(B|x)'],rows,
-        active=j,bars=[(str(i+1),row[-1]) for i,row in enumerate(rows)])
+        active=j,stepLimit=dup,bars=[(str(i+1),row[-1]) for i,row in enumerate(rows)])
 
 
 @register('06.04',11,h=('Ширина',.6,.1,2,.05),kind=('Ядро',4,KERNELS),adapt=('Окно',0,['Общее','Адаптивное']))
@@ -51,15 +56,23 @@ def density(rng,t,e,h,kind,adapt):
         lines=[curve('Плотность',u,f.sum(0)),curve('Вклад',u,f[t])],points=np.c_[x,np.zeros((len(x),2))])
 
 
-@register('06.05 06.06',7,mode=('Ковариации',1,['Общая LDA','Свои QDA','Диагональные']),rho=('Корреляция',.7,-1,1,.05),lam=('Добавка λ',.05,0,1,.01),out=('Выброс',0,0,6,.25))
-def lda(rng,t,e,mode,rho,lam,out):
+@register('06.05 06.06',43,mode=('Ковариации',1,['Общая LDA','Свои QDA','Диагональные']),rho=('Корреляция',.7,-1,1,.05),lam=('Добавка λ',.05,0,1,.01),out=('Выброс',0,0,6,.25),trim=('Исключить из каждого класса',0,0,3,1))
+def lda(rng,t,e,mode,rho,lam,out,trim):
     sets=[]
     for j in [0,1]:
         a,b=rng.normal(size=(2,22))
         sets.append(np.c_[a+2*j-1,rho*(1-2*j)*a+np.sqrt(max(0,1-rho*rho))*b+.5*j])
     sets[0][0]+=out
-    mu=np.array([v.mean(0) for v in sets])
-    cov=np.array([np.cov(v.T,bias=True) for v in sets])
+    removed=np.zeros((2,22),bool)
+    if trim:
+        for i,v in enumerate(sets):
+            center=v.mean(0)
+            preliminary=np.cov(v.T,bias=True)+max(lam,1e-8)*np.eye(2)
+            dist=np.sum(((v-center)@np.linalg.inv(preliminary))*(v-center),axis=1)
+            removed[i,np.argsort(-dist,kind='stable')[:trim]]=True
+    kept=[v[~mask] for mask,v in zip(removed,sets)]
+    mu=np.array([v.mean(0) for v in kept])
+    cov=np.array([np.cov(v.T,bias=True) for v in kept])
     if mode==0:cov[:]=cov.mean(0)
     if mode==2:cov*=np.eye(2)
     cov+=lam*np.eye(2)
@@ -70,8 +83,19 @@ def lda(rng,t,e,mode,rho,lam,out):
     theta=np.linspace(0,2*np.pi,101)
     lines=[curve('AB'[i],*(mu[i,:,None]+(vec[i]*np.sqrt(vals[i].clip(0)))@np.array([np.cos(theta),np.sin(theta)]))) for i in [0,1]]
     x=np.vstack(sets)
-    return scene('Две модели рассеяния','Матрица вырождена. Увеличьте добавку λ или ослабьте корреляцию.' if bad else 'Эллипсы соответствуют единичному расстоянию Махаланобиса. Классам приписаны равные априорные вероятности. Измените наклон эллипсов и сравните границы.',
+    # Independent clean validation, with the same population covariance.
+    check=[]
+    for j in (0,1):
+        a,b=rng.normal(size=(2,200))
+        check.append(np.c_[a+2*j-1,rho*(1-2*j)*a+np.sqrt(max(0,1-rho*rho))*b+.5*j])
+    def accuracy(samples):
+        if bad:return None
+        return np.mean(score(np.vstack(samples)).argmax(0)==np.repeat([0,1],len(samples[0])))
+    span=max(4.,float(np.max(np.abs(x)))+.3)
+    selected=t//22
+    return scene('Две модели рассеяния',('Кольца отмечают исключённые при второй оценке точки. ' if trim else '')+('Матрица вырождена. Увеличьте добавку λ или ослабьте корреляцию.' if bad else 'Эллипсы соответствуют единичному расстоянию Махаланобиса. Классам приписаны равные априорные вероятности. Матрица соответствует классу выбранной точки. На валидации 200 новых точек каждого класса без внесённого выброса.'),
         r'g_j=-\tfrac12\ln|\Sigma_j|-\tfrac12d_j^2+\ln\pi_j',
-        {'Минимальное λᵢ':vals.min(),'κ(A)':np.linalg.cond(cov[0]) if not bad else None,'κ(B)':np.linalg.cond(cov[1]) if not bad else None},
+        {'Минимальное λᵢ':vals.min(),'κ(A)':np.linalg.cond(cov[0]) if not bad else None,'κ(B)':np.linalg.cond(cov[1]) if not bad else None,
+         'Обучение':accuracy(sets),'Валидация':accuracy(check),'Класс точки':'AB'[selected],'Исключено':int(removed.sum())},
         ['Класс','μ₁','μ₂','Σ₁₁','Σ₁₂','Σ₂₂'],[['AB'[i],*m,s[0,0],s[0,1],s[1,1]] for i,(m,s) in enumerate(zip(mu,cov))],
-        points=np.c_[x,np.repeat([0,1],22)],lines=lines,focus=x[t],heat=None if bad else field(lambda z:score(z).argmax(0)),matrix=cov[t%2])
+        points=np.c_[x,np.repeat([0,1],22)],lines=lines,focus=x[t],heat=None if bad else field(lambda z:score(z).argmax(0),(-span,span,-span,span)),matrix=cov[selected],emphasis=removed.ravel().astype(int),activeRow=selected,active=t)

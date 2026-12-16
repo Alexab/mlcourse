@@ -1,0 +1,222 @@
+"""Recompute all three stages using only the values printed to the student.
+
+The templates identify the locations of numbers. The expression, hints, hidden
+variables, and solution code from the bank are never used as reference values.
+"""
+import math
+import re
+from string import Formatter
+
+import numpy as np
+import pytest
+from scipy.special import expit, softmax
+from mllab import problems
+
+
+def read_values(template, text):
+    pieces = []
+    fields = []
+    for literal, name, _, _ in Formatter().parse(template):
+        pieces.append(re.escape(literal))
+        if name:
+            fields.append(name)
+            pieces.append(r'(-?\d+(?:\.\d+)?)')
+    match = re.fullmatch(''.join(pieces), text)
+    assert match
+    values = {}
+    for key, raw in zip(fields, match.groups()):
+        value = float(raw) if '.' in raw else int(raw)
+        assert values.setdefault(key, value) == value
+    return values
+
+
+def derivative(f, x):
+    return (f(x+1e-5)-f(x-1e-5))/2e-5
+
+
+def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
+    """Defaults only fill unused stages. A second pass changes every default."""
+    if key=='01.01':
+        checks=[False]*b+[True]*(n-b)
+        return sum(checks), 1-np.mean(checks), np.mean(checks+[True]*c)
+    if key=='01.02':
+        matrix=np.column_stack([np.ones((n,d)),np.eye(a)[np.arange(n)%a]])
+        return matrix[:,:d].size,matrix.shape[1],matrix[b:].size
+    if key=='01.03':
+        r=np.array([a,-b])
+        return np.mean(abs(r)),np.mean(r**2),np.mean(np.square([a,0]))
+    if key=='01.04':
+        count=len(range(b,n))
+        return count-1,len(range(count))*d,sum(2 for _ in range(d))+1
+    if key=='01.05':
+        return np.mean([1]*a+[0]*b),np.mean([1]*a+[0]*c),sum([d]*(b-1)+[1]*(c+2))
+    if key=='02.01':
+        return np.linalg.norm([a,-b],1),np.linalg.norm([a,-b]),np.linalg.norm([a/d,-b])
+    if key=='02.02':
+        x,y,z=1/np.array([a,b,c])
+        return x/(x+y+z),np.dot([-1,1,1],[x,y,z]),b*c/(b+c)
+    if key=='02.03':
+        wrong=set(range(a))
+        changed=(wrong-{0,1})|{n-1}
+        return len(wrong)/n,n-len(changed),sum(n for _ in range(d))
+    if key=='02.04':
+        weight=lambda radius:max(0,radius-a)/radius
+        return a/n,weight(n),weight(n/d)
+    if key=='02.05':
+        deficit=max(b-a,c-a)
+        return -deficit,h-deficit,max(0,deficit+1)
+    if key=='02.06':
+        y=[a]+[b]*d
+        return sum(y),np.mean(y),np.mean(y+[c,c])-np.mean(y)
+    if key=='03.01':
+        step=lambda w:w-h*(w-a)
+        return derivative(lambda t:(t-a)**2/2,b),step(b),(step(step(b))-a)**2/2
+    if key=='03.02':
+        v=np.average([a,-b],weights=[p,1-p])
+        return v,c-h*v,np.average([v,0],weights=[p,1-p])
+    if key=='03.03':
+        s=np.dot([a,b,z],[1,-1,1])
+        return s,u*s,u*s/np.linalg.norm([a,b])
+    if key=='03.04':
+        return max(0,1-(-h)),math.exp(-(-h)),p*np.dot([u],[a])
+    if key=='03.05':
+        loss=lambda t:-math.log(expit(t))
+        return loss(-d),derivative(loss,-d),-h*derivative(lambda t:loss(-d+u*t*a),0)
+    if key=='03.06':
+        v=np.log([a,b,c])
+        return np.exp(v).sum(),softmax(v)[1],softmax(v+[math.log(2),0,0])[1]
+    if key=='03.07':
+        penalty=lambda v:h*np.dot([a,v],[a,v])/2
+        return h*np.linalg.norm([a,-b],1),penalty(-b),derivative(penalty,-b)
+    if key=='04.01':
+        norm=np.linalg.norm([a,b])
+        return norm,1/norm-(-1/norm),2/np.linalg.norm([2*a,2*b])
+    if key=='04.02':
+        slacks=np.clip(1-np.array([p,-h]),0,None)
+        return slacks[0],d*slacks.sum(),a*a/2+d*np.maximum(0,1-np.array([p,1])).sum()
+    if key=='04.03':
+        return np.linalg.solve([[1]],[1-b])[0],sum([h,d]),1-p
+    if key=='04.04':
+        phi=lambda x,y:np.array([x*x,math.sqrt(2)*x*y,y*y])
+        kernel=phi(a,1)@phi(1,b)
+        return np.dot([a,1],[1,b]),kernel,u*h*kernel
+    if key=='04.05':
+        v=-h*np.linalg.norm([math.sqrt(d)])**2
+        return v,np.exp(v),-v/(2*math.sqrt(d))**2
+    if key=='04.06':
+        band=lambda eps:max(0,a-b-eps,b-a-eps)
+        return band(0),band(h),d*band(p)
+    if key=='05.01':
+        hits=[1]*a+[0]*b
+        return len(hits),np.mean([1]*a+[0]*c),np.mean(hits[1:-2])
+    if key=='05.02':
+        gain=lambda cost:np.dot([a+d,b+1],[1,-cost])-np.dot([a,b],[1,-cost])
+        return np.dot([a,b],[1,-2]),gain(0)/(gain(0)-gain(1)),gain(c)
+    if key=='05.03':
+        internal=n-1
+        leaves=n-a+1
+        return internal,leaves,leaves+internal-(a-1)
+    if key=='05.04':
+        def gini(x,y):
+            freq=np.array([x,y])/(x+y)
+            return 1-freq@freq
+        before,after=gini(a,b),gini(a-1,b)
+        return before,after,before-(n-1)/n*after
+    if key=='05.05':
+        missed=np.prod([(n-1)/n]*n)
+        return (n-1)/n,missed,sum(1-missed for _ in range(n))
+    if key=='06.01':
+        joint=np.array([1-p,p])*[.2,.8]
+        return joint[1],joint.sum(),joint[1]/joint.sum()
+    if key=='06.02':
+        return np.dot([0,a],[1-p,p]),np.dot([b,0],[1-p,p]),np.linalg.solve([[a+b]],[b])[0]
+    if key=='06.03':
+        samples=[1]*a+[0]*(n-a)
+        freq=np.mean(samples+[1,0]*d)
+        return np.mean(samples),freq,freq**2
+    if key=='06.04':
+        return sum([.5]*a),sum([.5/h]*a)/n,sum([.5/(2*h)]*(a+1))/n
+    if key=='06.05':
+        score=lambda mu:-math.log(2*math.pi*d)/2-(c-mu)**2/(2*d)
+        return np.mean([a,b]),((c-a)/math.sqrt(d))**2,score(a)-score(b)
+    if key=='06.06':
+        A=np.diag([n,h])
+        B=A+d*np.eye(2)
+        return np.linalg.cond(A),np.linalg.eigvalsh(B).min(),np.linalg.cond(B)
+    if key=='07.01':
+        return math.comb(a,2),math.comb(a+b,2)-math.comb(a,2)-math.comb(b,2),math.comb(a,2)+math.comb(b,2)
+    if key=='07.02':
+        pts=np.array([b]*a+[c])
+        return sum(pts[:-1]),pts.mean(),sum((pts-pts.mean())**2)
+    if key=='07.03':
+        pts=[0]+list(range(1,a+1))
+        return len(pts),n-len(pts),len(pts[:-2])
+    if key=='07.04':
+        vals=[a]+[b]*d
+        return np.min(vals),np.max(vals),np.mean(vals)
+    if key=='07.05':
+        known=np.arange(n)<a
+        return known.mean(),np.count_nonzero(~known),np.where(known,d,c).mean()
+    if key=='07.06':
+        advantage=lambda x,y:abs(x/(x+y)-y/(x+y))
+        return sum([a,b]),advantage(a,b),advantage(a+d,b+d)
+    if key=='07.07':
+        best=min(max(0,1-label*(-h)) for label in [-1,1])
+        return best,d*best,-np.mean(np.log([p,1-p]))
+    if key=='08.01':
+        return np.dot([1,-1,1],[a,b,c]),np.average([1,-1,1],weights=[a,b,c]),np.average([1,0],weights=[a,c])
+    if key=='08.02':
+        eps=1/(d+1)
+        alpha=(math.log1p(-eps)-math.log(eps))/2
+        return (1-eps)/eps,alpha,eps*h*math.exp(alpha)
+    if key=='08.03':
+        loss=lambda f:(a-f)**2/2
+        residual=-derivative(loss,b)
+        return residual,b+h*residual,loss(b+h*residual)
+    if key=='08.04':
+        vals=np.arange(-a,b+1)
+        return len(vals),sum((-a<vals)&(vals<=0)),sum((-1<vals)&(vals<=b))
+    if key=='08.05':
+        return len(np.eye(c)),1-np.prod([(c-1)/c]*d),math.comb(n-1,a-1)/math.comb(n,a)/c
+    if key=='11.01':
+        score=lambda second,bias:np.dot([1,second,1],[a,b,bias])
+        return score(0,z),score(1,z),max(t for t in range(-30,1) if score(1,t)<=0)
+    if key=='11.02':
+        w1,w2=np.zeros((b,a)),np.zeros((d,b))
+        return w1.size,w2.size+d,w1.size+w2.size+b+d
+    if key=='11.03':
+        loss=lambda t:(t-1)**2/2
+        s=math.log(p/(1-p))
+        return derivative(loss,p),derivative(lambda v:loss(expit(v)),s),derivative(lambda v:loss(expit(s+a*v)),0)
+    if key=='11.04':
+        keep=1-p
+        active=a/keep
+        var=np.average([(0-a)**2,(active-a)**2],weights=[p,keep])
+        return keep,active,var
+    if key=='11.05':
+        windows=np.lib.stride_tricks.sliding_window_view(np.zeros((n,n)),(3,3))
+        return len(windows),windows[:,:,0,0].size,len(windows[::2])
+    if key=='11.06':
+        neighbors=[b]*a
+        return sum(neighbors),np.mean(neighbors+[c]),np.mean(neighbors+[c,c])
+    if key=='11.07':
+        states=lambda f:np.cumprod([a]+[f]*d)
+        return states(p)[1],states(p)[-1],derivative(lambda f:states(f)[-1],p)
+    if key=='11.08':
+        diff=np.abs(np.subtract.outer(np.arange(n),np.arange(n)))
+        return d*sum(diff[0]==1),np.sum(diff==1),np.sum((diff>0)&(diff<=2))
+    raise AssertionError(key)
+
+
+@pytest.mark.parametrize('key',list(problems.BANK))
+def test_public_problem(key):
+    story,stages=problems.BANK[key]
+    for seed in range(60):
+        for stage in range(3):
+            display,target,*_=problems.problem(key,seed,stage)
+            template=story+' '+stages[stage][0]
+            text=display['story']+' '+display['question']
+            params=read_values(template,text)
+            for other in ({},dict(a=3,b=7,c=8,d=4,n=15,p=.6,h=.1,z=-2,u=-1)):
+                expected=reference(key,**(other|params))[stage]
+                assert target==pytest.approx(expected,abs=1e-7,rel=1e-8),(key,text,target,expected)

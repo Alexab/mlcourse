@@ -39,10 +39,10 @@ def votes(d,y,k,mode):
 
 
 def winner(s):
-    return np.where(np.isclose(s[:,0],s[:,1],rtol=1e-9,atol=1e-13),-1,s.argmax(1))
+    return np.where(np.isclose(s[:,0],s[:,1],rtol=1e-9,atol=0),-1,s.argmax(1))
 
 
-@register('02.02',3,True,k=('Соседей k',3,1,12,1),mode=('Веса',0,['Равные','1 / расстояние','0,6 в степени ранга − 1']),u=('Запрос x',0,-3,3,.1),v=('Запрос y',0,-3,3,.1))
+@register('02.02',12,True,k=('Соседей k',3,1,12,1),mode=('Веса',0,['Равные','1 / расстояние','0,6 в степени ранга − 1']),u=('Запрос x',0,-3,3,.1),v=('Запрос y',0,-3,3,.1))
 def knn(rng,t,e,k,mode,u,v):
     x,y,ids=points(rng,e,[[1,0,0],[0,2,1],[0,-3,1]])
     k=min(k,len(x))
@@ -52,11 +52,11 @@ def knn(rng,t,e,k,mode,u,v):
     a,b=s[0]
     idx=np.argsort(dist[0],kind='stable')
     count=k if t==0 else min(k,t)
-    return scene('Кто определяет ответ?', 'Серая область ничьей не получает класс. При совпадении с запросом в режиме 1/d голосуют только совпавшие соседи. Шаги открывают связи по рангу, итог учитывает все k.',
+    return scene('Кто определяет ответ?', 'Серая область ничьей не получает класс. При совпадении с запросом в режиме 1/d голосуют только совпавшие соседи. Шаг 0 показывает все связи. Шаги 1…k открывают их по рангу. Итог учитывает все k.',
         rf'\Gamma_A={a:.3f},\quad\Gamma_B={b:.3f}',
         {'Фактическое k':k,'Решение':{0:'A',1:'B',-1:'ничья'}[winner(s)[0]],'Перевес A':a-b},
         ['№','Класс','d','Ранг','Вес'],[(i+1,'AB'[j],r,l+1,z) for i,j,r,l,z in zip(ids,y,dist[0],idx.argsort(),w[0])],
-        **cloud(x,y,ids,focus=q,bars=[('A',a),('B',b)],links=[[q,x[i]] for i in idx[:count]],active=idx[count-1],
+        **cloud(x,y,ids,focus=q,stepLimit=k,bars=[('A',a),('B',b)],links=[[q,x[i]] for i in idx[:count]],active=idx[count-1],
             heat=field(lambda a:winner(votes(cdist(a,x),y,k,mode)[1]))))
 
 
@@ -76,24 +76,27 @@ def cv(rng,t,e,k,mode):
         bars=[(str(j+1),np.mean(a!=y)) for j,a in enumerate(predictions)])
 
 
-@register('02.04',5,True,h=('Ширина h',1.8,.1,4,.1),kind=('Ядро',3,KERNELS),adapt=('Окно',0,['Фиксированное','До 4-го соседа']),u=('Запрос x',0,-3,3,.1),v=('Запрос y',0,-3,3,.1))
+@register('02.04',17,True,h=('Ширина h',1.8,.1,4,.1),kind=('Ядро',3,KERNELS),adapt=('Окно',0,['Фиксированное','До 4-го соседа']),u=('Запрос x',0,-3,3,.1),v=('Запрос y',0,-3,3,.1))
 def parzen(rng,t,e,h,kind,adapt,u,v):
     x,y,ids=points(rng,e)
     def score(a):
         d=cdist(a,x)
         width=np.maximum(1e-9,np.sort(d)[:,min(3,len(x)-1),None]) if adapt else np.full((len(d),1),h)
         w=kernel(d/width,kind)
+        if kind==4:
+            logs=-.5*(d/width)**2
+            w=np.exp(logs-logs.max(1,keepdims=True))
         return w@np.eye(2)[y],w,width
     q=[u,v]
     votes_,w,width=score([q])
     a,b=votes_[0]
     theta=np.linspace(0,2*np.pi,101)
     r=width[0,0]
-    return scene('Вклад каждого соседа','Окружность отмечает h. У гауссова ядра есть влияние и за её пределами. Серые области показывают ничью или отсутствие голосов.',
-        rf'\sum_i K(d_i/{r:.2f})={a+b:.4f}',
-        {'A':a,'B':b,'Решение':'пустое окно' if a+b==0 else {0:'A',1:'B',-1:'ничья'}[winner(votes_)[0]]},
-        ['№','Класс','d/h','K'],[(i+1,'AB'[j],d/r,z) for i,j,d,z in zip(ids,y,cdist([q],x)[0],w[0])],
-        **cloud(x,y,ids,focus=q,active=t%len(x),heat=field(lambda a:winner(score(a)[0])),
+    return scene('Вклад каждого соседа',('Гауссовы веса разделены на максимальный вес для этого запроса. Решение сохраняется. ' if kind==4 else '')+'Окружность отмечает h. У гауссова ядра есть влияние и за её пределами. Серые области показывают ничью или отсутствие голосов.',
+        rf'\sum_i w_i={a+b:.4g},\quad h={r:.4g}',
+        {'A':a,'B':b,'Решение':('веса ниже точности' if kind==4 else 'пустое окно') if a+b==0 else {0:'A',1:'B',-1:'ничья'}[winner(votes_)[0]]},
+        ['№','Класс','d/h','Вес'],[(i+1,'AB'[j],d/r,z) for i,j,d,z in zip(ids,y,cdist([q],x)[0],w[0])],
+        **cloud(x,y,ids,focus=q,stepLimit=len(x)-1,active=t%len(x),heat=field(lambda a:winner(score(a)[0])),
           lines=[curve('Ширина',u+r*np.cos(theta),v+r*np.sin(theta))] if r<6 else []))
 
 
@@ -136,11 +139,15 @@ def nw(rng,t,e,h,kind,k,n):
     u=np.r_[q,np.linspace(-3,3,121)]
     d=abs(u[:,None]-x)
     w=kernel(d/h,kind)
+    # Stabilize Gaussian ratios even for tiny remote windows.
+    if kind==4:
+        logs=-.5*(d/h)**2
+        w=np.exp(logs-logs.max(1,keepdims=True))
     total=w.sum(1)
     z=np.divide(w@y,total,out=np.full(len(u),np.nan),where=total>0)
     mean=y[d.argsort(1)[:,:k]].mean(1)
-    return scene('Локальное среднее','Шаг меняет точку запроса. При нулевом знаменателе кривая прерывается. Нормированные веса при ненулевой сумме складываются в единицу.',
-        rf'\hat y({q:.2f})=\frac{{{w[0]@y:.4f}}}{{{total[0]:.4f}}}' if total[0] else r'\sum_i w_i=0',
+    return scene('Локальное среднее',('Для устойчивости гауссовы веса разделены на максимум в каждой точке. Отношение сохраняется. ' if kind==4 else '')+'Шаг меняет точку запроса. При нулевом знаменателе кривая прерывается. Нормированные веса при ненулевой сумме складываются в единицу.',
+        rf'\hat y({q:.2f})=\frac{{{w[0]@y:.5g}}}{{{total[0]:.5g}}}\approx {z[0]:.5g}' if total[0] else r'\sum_i w_i=0',
         {'kNN':mean[0],'Надарая — Ватсон':z[0],'Сумма весов':total[0]},
         ['x','y','Вес','Вклад в числитель','Вклад в прогноз'],zip(x,y,w[0],w[0]*y,w[0]*y/total[0] if total[0] else [None]*n),points=np.c_[x,y,np.zeros(n)],focus=[q,z[0] if total[0] else mean[0]],
         lines=[curve('Ядерная',u[1:],z[1:]),curve('kNN',u[1:],mean[1:])])

@@ -18,7 +18,7 @@ def clean(x):
     if isinstance(x, np.generic):
         return clean(x.item())
     if isinstance(x, float):
-        return round(x, 8) if math.isfinite(x) else None
+        return (float(f'{x:.9g}') if 0 < abs(x) < 1e-5 else round(x, 8)) if math.isfinite(x) else None
     return x
 
 
@@ -68,7 +68,22 @@ class Experiment:
         s = self.restore(state)
         rng = np.random.default_rng(s['seed'])
         model = self.calc(rng,s['t'],s['edits'],**s['params'])
+        if 'stepLimit' in model:
+            model['stepLimit']=min(self.steps,max(0,int(model['stepLimit'])))
+            if s['t']>model['stepLimit']:
+                return self.evaluate({**s,'t':model['stepLimit']})
         return clean({'state':s, **model})
+
+
+# Shared calculation engines should still open on the topic of the lesson.
+PRESETS = {
+    '03.02':dict(mode=1), '04.02':dict(outlier=-1), '04.05':dict(kind=2,penalties=1),
+    '05.01':dict(kind=0), '06.02':dict(cost=5), '06.06':dict(rho=.95),
+    '07.02':dict(shape=0), '07.05':dict(labels=8,compare=1), '08.04':dict(kind=1),
+    '08.05':dict(m=2), '09.08':dict(mode=2), 'X.09':dict(n=1,m=2,boot=0,depth=10),
+    'X.10':dict(right=1), 'X.12':dict(obs=1), 'X.13':dict(kind=0),
+    'X.18':dict(mix=1), 'X.22':dict(bn=1,drop=0),
+}
 
 
 def register(ids, steps=0, edit=False, **controls):
@@ -76,7 +91,9 @@ def register(ids, steps=0, edit=False, **controls):
         for key in ids.split():
             if key in REGISTRY:
                 raise RuntimeError(key)
-            REGISTRY[key] = Experiment(fn,steps,controls,edit)
+            preset = PRESETS.get(key,{})
+            specs = {k:(s[0],preset.get(k,s[1]),*s[2:]) for k,s in controls.items()}
+            REGISTRY[key] = Experiment(fn,steps,specs,edit)
         return fn
     return wrap
 

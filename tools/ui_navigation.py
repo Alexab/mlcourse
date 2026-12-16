@@ -1,0 +1,129 @@
+"""Navigation, mathematical views and responsive layout with a disposable profile."""
+from pathlib import Path
+import tempfile
+import threading
+from playwright.sync_api import sync_playwright
+from mllab.server import create_server
+
+
+def check():
+    out=Path('artifacts')
+    out.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
+        server=create_server(Path(home))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        browser=pw.chromium.launch()
+        p=browser.new_page(viewport={'width':1366,'height':768})
+        p.set_default_timeout(5000)
+        origin=f'http://127.0.0.1:{server.server_port}/'
+        errors=[]
+        p.on('pageerror',lambda e:errors.append(str(e)))
+        p.on('console',lambda m:errors.append(m.text[:180]) if m.type in ['error','warning'] else None)
+        p.on('request',lambda r:errors.append(r.url[:100]) if not r.url.startswith((origin,'blob:','data:')) else None)
+
+        def lesson(k):
+            p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
+            p.wait_for_selector('#formula .katex')
+
+        def go(k):
+            p.goto(origin+'#lesson/'+k)
+            lesson(k)
+
+        def jump(button,k):
+            p.click('#'+button)
+            lesson(k)
+
+        def layout(width,height):
+            p.set_viewport_size(dict(width=width,height=height))
+            p.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+            p.wait_for_function('document.querySelector(".journey").getBoundingClientRect().top<=1')
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(p.url,width)
+            assert p.is_visible('#rail')==(width>=1220)
+            for s in ('#contents','#lessonPrev','#lessonNext','#toText','#toPlot'):
+                a=p.locator(s).bounding_box()
+                assert a and 0<=a['x'] and a['x']+a['width']<=width and 0<=a['y']<105,(s,a,width)
+            for btn,target in [('#toPlot','.lab'),('#toText','.reading')]:
+                p.click(btn)
+                assert p.locator(target).evaluate('e=>e.getBoundingClientRect().top>=document.querySelector(".journey").getBoundingClientRect().bottom-1'),width
+
+        try:
+            go('02.06')
+            jump('lessonNext','03.01')
+            jump('lessonPrev','02.06')
+            p.click('#rail a[href="#lesson/02.02"]')
+            lesson('02.02')
+            p.screenshot(path=out/'navigation.png')
+            p.click('[data-tab=tasks]')
+            p.fill('#answer1','0,375')
+            p.evaluate('window.scrollTo(0,460)')
+            y=p.evaluate('scrollY')
+            button=p.locator('#contents').bounding_box()
+            p.mouse.click(button['x']+16,button['y']+12)
+            p.fill('#findLesson','X.02')
+            p.click('#found a[href="#lesson/X.02"]')
+            lesson('X.02')
+            jump('lessonReturn','02.02')
+            p.wait_for_function('y=>Math.abs(window.scrollY-y)<3',arg=y)
+            assert p.is_visible('#answer1') and p.input_value('#answer1')=='0,375'
+            p.click('#rail [href="#help"]')
+            p.wait_for_selector('#terms')
+            p.go_back()
+            lesson('02.02')
+            assert p.input_value('#answer1')=='0,375' and p.is_visible('#answer1')
+            p.click('#topLesson')
+            p.click('header a[href="#home"]')
+            p.click('#routes')
+            p.locator('dialog summary').first.click()
+            p.click('dialog a[href="#lesson/02.02/0"]')
+            lesson('02.02')
+            jump('lessonNext','03.03')
+            jump('lessonPrev','02.02')
+            for size in [(1920,1080),(1366,768),(1280,720),(1024,650),(910,512),(671,620),(390,844),(360,700),(320,640)]:
+                layout(*size)
+            p.set_viewport_size(dict(width=390,height=844))
+            p.click('#toPlot')
+            p.screenshot(path=out/'navigation-phone.png')
+            p.set_viewport_size(dict(width=1366,height=768))
+            go('00.02')
+            assert 'class Mean:' in p.locator('#explanation').inner_text()
+            assert '@@' not in p.locator('#explanation').inner_text()
+            go('00.04')
+            assert p.get_attribute('#lessonNext','href')=='#home'
+            go('09.08')
+            assert p.get_attribute('#lessonNext','href')=='#home'
+            go('07.05')
+            assert p.locator('#graphic .plot').count()==2
+            p.click('.branch summary')
+            p.click('.branch a[href="#lesson/X.13"]')
+            lesson('X.13')
+            jump('lessonReturn','07.05')
+            assert p.locator('.branch').evaluate('e=>e.open')
+            go('07.04')
+            p.click('#next')
+            p.wait_for_selector('#computation tr.active')
+            assert p.locator('.matrix').count()==2
+            p.click('#toPlot')
+            p.screenshot(path=out/'linkage.png')
+            go('08.04')
+            assert p.input_value('[data-key=kind]')=='1'
+            p.click('#next')
+            p.wait_for_selector('#computation h3')
+            p.select_option('[data-key=kind]','2')
+            p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Следующий интервал')")
+            go('03.04')
+            assert p.locator('#graphic .plot').count()==2
+            p.goto(origin+'#demo/08.05')
+            lesson('08.05')
+            jump('lessonNext','11.01')
+            assert '#demo/11.01' in p.url and not p.is_visible('#rail')
+            assert not errors,errors[:5]
+            print('OK: 9 viewports, lesson boundaries, route, branch, draft, scroll, dictionary, demo and figures')
+        finally:
+            browser.close()
+            server.shutdown()
+            server.server_close()
+            server.service.jobs.close()
+
+
+if __name__=='__main__':
+    check()

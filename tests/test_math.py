@@ -65,7 +65,9 @@ def test_svm():
     for c in [.1,1,5]:
         rows=np.array(run('04.03',C=c,outlier=-2)['rows'])
         assert np.all(rows[:,4]>=0) and np.all(rows[:,4]<=c+1e-8)
-        assert abs(rows[:,5:]).max()<1e-5
+        assert abs(rows[:,5:7]).max()<1e-5
+        assert set(rows[:,7])=={-1,1}
+        assert abs(rows[:,4]@rows[:,7])<1e-6
     assert run('04.04')['metrics']['Макс. |K−ΦΦᵀ|']<1e-8
 
 
@@ -141,7 +143,7 @@ def test_density_and_linkage():
 
 def test_projection_and_memory():
     assert run('09.03',rho=1)['rows'][-1][1]<1e-6
-    assert run('09.05',rank=3)['metrics']['Ошибка восстановления']==0
+    assert run('09.05',rank=3)['metrics']['Ошибка восстановления']<1e-20
     for stride in [1,2]:
         for i in [0,4,8]:
             s=run('11.05',i,stride=stride)

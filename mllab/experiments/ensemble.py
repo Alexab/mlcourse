@@ -19,45 +19,69 @@ def voting(rng,t,e,a,b,c,mix):
       **cloud(x,y,ids,active=i,heat=field(lambda u:np.where(result(u)==0,-1,result(u)>0))))
 
 
-@register('08.02 08.04 X.16',14,kind=('Алгоритм',0,['AdaBoost','ComBoost']),noise=('Шумовая метка',0,['Нет','Инвертировать']),lo=('Нижняя граница',-2,-6,0,1),hi=('Верхняя граница',1,0,6,1))
+@register('08.02 08.04 X.16',14,kind=('Алгоритм',0,['AdaBoost','ComBoost · заданный интервал','ComBoost · перебор интервалов']),noise=('Шумовая метка',0,['Нет','Инвертировать']),lo=('Нижняя граница',-2,-6,0,1),hi=('Верхняя граница',1,0,6,1))
 def adaboost(rng,t,e,kind,noise,lo,hi):
     x,y,_=points(rng,{},n=13)
     if noise:y[0]=1-y[0]
     target=2*y-1
     w=np.full(len(y),1/len(y));F=np.zeros(len(y))
     models=[]
+    rounds=[]
     status='Готов к следующему шагу'
+    chosen=None
+    def select(margin,step):
+        values=np.unique(margin)
+        best=None
+        for a in range(len(values)):
+            for b in range(a,len(values)):
+                sel=(margin>=values[a])&(margin<=values[b])
+                candidate=DecisionTreeClassifier(max_depth=1,random_state=step).fit(x[sel],target[sel])
+                pred=candidate.predict(x)
+                # Compare committees on the same full training set. Prefer broader ties.
+                key=(np.count_nonzero(margin+target*pred<=0),-int(sel.sum()),a,b)
+                if best is None or key<best[0]:
+                    best=(key,sel/sel.sum(),candidate,(values[a]-1,values[b]))
+        return best[1:]
     for i in range(t):
         M=target*F
-        if kind and i:
+        if kind==1 and i:
             sel=(lo<M)&(M<=hi)
             if not sel.any():
                 status='В интервале нет объектов';break
             w=sel/sel.sum()
-        m=DecisionTreeClassifier(max_depth=1,random_state=i).fit(x,target,sample_weight=w)
+        if kind==2:w,m,chosen=select(M,i)
+        else:m=DecisionTreeClassifier(max_depth=1,random_state=i).fit(x,target,sample_weight=w)
         h=m.predict(x)
         err=w@(target!=h)
-        if err>=.5-1e-10:
+        if err>=.5-1e-10 and kind!=2:
             status='Нет преимущества над случайным выбором';break
         alpha=1 if kind else .5*np.log((1-err)/max(err,1e-12))
         if err<1e-12 and not kind:
             status='Нулевая ошибка. Для отображения принят предел ε = 10⁻¹²'
         models.append((alpha,m))
         F+=alpha*h
+        z=float(w@np.exp(-alpha*target*h))
+        rounds.append([i+1,np.count_nonzero(w),err,alpha,z if not kind else None,
+                       np.mean(np.exp(-target*F)),np.mean(target*F<=0)])
         if not kind:
             w*=np.exp(-alpha*target*h);w/=sum(w)
             if err<1e-12:break
     M=target*F
-    if kind:
+    if kind==2:
+        w,_,chosen=select(M,len(models))
+        status=f'Следующий интервал ({chosen[0]:g}, {chosen[1]:g}]. Минимум ошибок с ничьими на обучении'
+    elif kind:
         w=((lo<M)&(M<=hi)).astype(float) if t else np.ones(len(y))
         w/=max(1,sum(w))
     def classify(u):
         z=sum((a*m.predict(u) for a,m in models),start=np.zeros(len(u)))
         return np.where(abs(z)<1e-10,-1,z>0)
-    return scene('За кем следит очередной пень?',status+'. Размер кольца пропорционален весу. В упрощённом комитетном режиме интервал фиксирует студент, голоса равны.',
+    return scene('За кем следит очередной пень?',status+'. Более крупное кольцо означает больший вес. Для AdaBoost среднее exp(−M) равно произведению Z по шагам. В комитете голоса равны. Ползунки границ действуют только для заданного интервала.',
         rf'F_{{{len(models)}}}(x)=\sum_j \alpha_j b_j(x)',
-        {'Пней':len(models),'Последний α':models[-1][0] if models else None,'Ошибок и ничьих':sum(M<=0),'Средняя exp(−M)':np.exp(-M).mean()},
-        ['№','y','F','M','Вес следующего шага'],zip(np.arange(1,len(x)+1),target,F,M,w),points=np.c_[x,y],emphasis=w*len(w),heat=field(classify),bars=[(str(j+1),M[j]) for j in np.argsort(M)])
+        {'Пней':len(models),'Взвешенная ошибка':rounds[-1][2] if rounds else None,'Последний α':models[-1][0] if models else None,'Ошибок и ничьих':sum(M<=0),'Средняя exp(−M)':np.exp(-M).mean()},
+        ['№','y','F','M','Вес следующего шага'],zip(np.arange(1,len(x)+1),target,F,M,w),
+        historyTable=dict(title='Обучение по раундам',columns=['Шаг','В выборке','Ошибка ε','α','Z','Среднее exp(−M)','Доля M ≤ 0'],rows=rounds),
+        points=np.c_[x,y],emphasis=w*len(w),heat=field(classify),bars=[(str(j+1),M[j]) for j in np.argsort(M)])
 
 
 @register('08.03',24,eta=('Темп',.3,.05,1,.05),depth=('Глубина',2,1,4,1),frac=('Доля подвыборки',1,.2,1,.1),kind=('Потеря',0,['Квадрат / 2','Логистическая']))
@@ -77,7 +101,7 @@ def gradient(rng,t,e,eta,depth,frac,kind):
     return scene('Поправка к текущей функции','Зелёные кольца указывают подвыборку для следующего дерева. При логистической потере прибавка применяется к логиту F. На графике прогноз показан в масштабе ответа.',
         rf'F_{{{t+1}}}=F_{{{t}}}+{eta}\,b_{{{t+1}}}',{'Потеря':loss,'MSE приближения':np.mean((r-b)**2),'В подвыборке':len(idx)},
         ['x','y','F','−g','b','Новый F'],zip(x,y,f,r,b,f+eta*b),points=np.c_[x,y,np.zeros(len(y))],emphasis=np.isin(np.arange(len(y)),idx).astype(int),
-        lines=[curve('Прогноз',x,p),curve('Антиградиент',x,r),curve('Поправка b',x,b)])
+        lines=[curve('Прогноз',x,p),curve('Антиградиент',x,r),curve('Поправка b',x,b),curve('После шага',x,expit(f+eta*b) if kind else f+eta*b)])
 
 
 @register('X.17',10,d=('Степень модели',5,1,9,1),sigma=('Шум',.3,.05,1,.05))

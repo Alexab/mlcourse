@@ -1,6 +1,6 @@
 export const esc=x=>String(x??'').replace(/[<>"'&]/g,c=>({'<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','&':'&amp;'}[c]))
 export const num=x=>x==null?'не определено':typeof x==='number'?String(+x.toPrecision(6)).replace('.',','):esc(x)
-export const color=i=>i<0?'#88969b':['#087a69','#cf5728','#4964ac','#9d508f','#ac7616','#528594','#6e8068'][i%7]
+export const color=i=>i<0?'#88969b':['#087a69','#cf5728','#4964ac','#9d508f','#ac7616','#528594','#6e8068','#aa3561','#253d77','#775235','#038497','#633f75'][i%12]
 export function table(head,rows,active=-1){
  return `<div class="scroll"><table><thead><tr>${head.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr data-i="${i}" class="${i===active?'active':''}">${r.map(v=>`<td>${num(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 }
@@ -9,9 +9,9 @@ const text=(x,y,s,a={})=>tag('text',{x,y,fill:'#425b5f','font-size':13,'text-anc
 const path=(d,stroke='#94aaa4',w=1,a={})=>tag('path',{d,fill:'none',stroke,'stroke-width':w,...a})
 const svg=(body,h=320,cls='',attr={})=>tag('svg',{viewBox:`0 0 600 ${h}`,class:'plot '+cls,'aria-label':'Схема вычисления',...attr},body)
 
-function matrix(a,box,labels){
+function matrix(a,box,labels,confusion=false){
  let max=Math.max(1,...a.flat().map(Math.abs))
- return `<div class="matrix"><table>${labels?'<tr><th>Факт ↓ / ответ →</th>'+labels.map(x=>`<th>${esc(x)}</th>`).join('')+'</tr>':''}${a.map((row,i)=>`<tr>${labels?`<th>${labels[i]}</th>`:''}${row.map((v,j)=>{
+ return `<div class="matrix"><table>${labels?'<tr><th>'+(confusion?'Факт ↓ / ответ →':'№')+'</th>'+labels.map(x=>`<th>${esc(x)}</th>`).join('')+'</tr>':''}${a.map((row,i)=>`<tr>${labels?`<th>${esc(labels[i])}</th>`:''}${row.map((v,j)=>{
  let sel=box&&i>=box[0]&&j>=box[1]&&i<box[0]+box[2]&&j<box[1]+box[2]
  return `<td style="background:${v<0?'#ffc9ac':'#69caa5'}${Math.round(20+180*Math.abs(v)/max).toString(16).padStart(2,'0')};${sel?'outline:2px solid #ca5e26;outline-offset:-2px':''}">${num(v)}</td>`
  }).join('')}</tr>`).join('')}</table></div>`
@@ -31,7 +31,7 @@ function network(n){
  let [x,y]=pos[i]
  out+=tag('circle',{cx:x,cy:y,r:38,fill:'#e5f4ed',stroke:color(0),'stroke-width':2})
  out+=text(x,y-5,['x₁','x₂','h₁','h₂','p'][i],{'font-size':16,'font-weight':600})+text(x,y+15,num(+a.toFixed(5)))
- if(i>=2)out+=text(x,y+56,'b = '+num(n.weights[[2,5,8][i-2]]))
+ if(i>=2){const j=[2,5,8][i-2];out+=text(x,y+56,'b = '+num(n.weights[j]),j===n.edge?{fill:'#b44723','font-weight':700}:{})}
  })
  return svg(out+text(300,315,n.reverse?'← Ошибка распространяется от выхода':'Вычисление от входа к выходу →'),332)
 }
@@ -44,10 +44,10 @@ function tree(nodes){
  return svg(out+nodes.map((v,i)=>tag('rect',{x:x[i]-47,y:y[i]-17,width:94,height:34,rx:9,fill:i<3?'#d9ece6':v==='B'?'#ffdabd':'#b8e4d7'})+text(x[i],y[i]+5,v)).join(''),235)
 }
 function dendro(d){
- let hi=Math.max(...d.path.flatMap(p=>p[1]),.01)
+ let hi=Math.max(...d.path.flatMap(p=>p[1]),.01,d.h||0)
  const y=v=>265-232*v/hi
  return svg(d.path.map(([xx,yy])=>path(xx.map((x,j)=>`${j?'L':'M'}${x*5.6+20} ${y(yy[j])}`).join(''),color(0),2)).join('')+
- d.labels.map((v,i)=>text(48+56*i,289,v)).join('')+path(`M10 ${y(d.h)}H590`,color(1),2,{'stroke-dasharray':'5 3'}),302)
+ d.labels.map((v,i)=>text(48+56*i,289,v,{fill:color(d.groups[v]),'font-weight':700,'font-size':16})).join('')+(d.h==null?'':path(`M10 ${y(d.h)}H590`,color(1),2,{'stroke-dasharray':'5 3'})),302)
 }
 function bars(values){
  let max=Math.max(...values.map(a=>Math.abs(a[1])),1e-10)
@@ -120,7 +120,7 @@ export function cartesian(s,edit=false,isometric=false){
     let x=X(a),y=Y(b),r=pts.length>60?3.5:5.7
     if(s.emphasis?.[i]>0||i===s.active)body+=tag('circle',{cx:x,cy:y,r:r+3+Math.min(9,Math.sqrt(s.emphasis?.[i]||0)*2),fill:'none',stroke:i===s.active?'#302927':color(g),'stroke-width':2})
     let attr={'data-point':i,class:'dot',fill:color(g),stroke:'white','stroke-width':1.2}
-    let tip=tag('title',{},`${i+1} · (${num(a)}, ${num(b)})`)
+    let tip=tag('title',{},`${s.labels?.[i]??(s.ids?.[i]??i)+1}${s.clusterMode?' · эталон '+'AB'[s.originalLabels[i]]+' · группа '+(g+1):''} · (${num(a)}, ${num(b)})`)
     body+=g===1?tag('rect',{...attr,x:x-r,y:y-r,width:r*2,height:r*2,rx:1},tip):tag('circle',{...attr,cx:x,cy:y,r},tip)
     if(s.labels||pts.length<=12)body+=text(x,y-11,s.labels?.[i]??(s.ids?.[i]??i)+1)
  })
@@ -128,18 +128,24 @@ export function cartesian(s,edit=false,isometric=false){
     let x=X(a),y=Y(b)
     body+=path(`M${x-8} ${y}h16 M${x} ${y-8}v16`,'white',6)+path(`M${x-8} ${y}h16 M${x} ${y-8}v16`,'#18302f',3)
  }
- if(edit&&!s.regression)legend+=' <span>● A　■ B</span>'
+ if(s.classNames)legend+=s.classNames.map((name,j)=>`<span><i class="swatch" style="background:${color(j)}"></i>${esc(name)}</span>`).join('')
+ else if(s.clusterMode)legend+=s.centers.map((_,j)=>`<span><i class="swatch" style="background:${color(j)}"></i>Группа ${j+1}</span>`).join('')
+ else if(edit&&!s.regression)legend+=' <span>● A　■ B</span>'
  const clip=`clip-${Math.random().toString(36).slice(3)}`
- return svg(bg+`<clipPath id="${clip}"><rect x="${left-5}" y="${top-7}" width="${width+10}" height="${height+14}"/></clipPath><g clip-path="url(#${clip})">${body}</g>`,323,edit?'edit':'',{'data-bounds':JSON.stringify([x0,x1,y0,y1,left,width,bottom,height])})+`<div class="legend">${legend}</div>`
+ const trim=isometric?Math.max(0,Math.min(left-55,600-right-30)):0
+ return svg(bg+`<clipPath id="${clip}"><rect x="${left-5}" y="${top-7}" width="${width+10}" height="${height+14}"/></clipPath><g clip-path="url(#${clip})">${body}</g>`,323,edit?'edit':'',{viewBox:`${trim} 0 ${600-2*trim} 323`,'data-bounds':JSON.stringify([x0,x1,y0,y1,left,width,bottom,height])})+`<div class="legend">${legend}</div>`
 }
 
 export function charts(s,edit,key){
- let html=cartesian(s,edit,/^(11\.01|02\.0[1-5]|03\.0[123]|04\.0[1-5]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
+ let html=cartesian(s,edit,/^(11\.01|02\.0[1-5]|03\.0[123]|04\.0[1-5]|06\.0[56]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
  if(s.network)html+=network(s.network)
  if(s.tree)html+=tree(s.tree)
  if(s.dendro)html+=dendro(s.dendro)
  if(s.inset)html+='<h3>Покрытие правил · n по горизонтали, p по вертикали</h3>'+cartesian({points:s.inset.map(p=>[...p,0]),focus:s.insetFocus})
- if(s.matrix)html+=matrix(s.matrix,s.matrixBox,s.matrixLabels)
+ if(s.comparison)html+='<h3>'+esc(s.comparison.title)+'</h3>'+cartesian(s.comparison,false,!!s.clusterMode)
+ if(s.distances)html+='<h3>Расстояния между текущими группами</h3>'+matrix(s.distances.values,null,s.distances.axes)
+ if(s.matrixTitle)html+='<h3>'+esc(s.matrixTitle)+'</h3>'
+ if(s.matrix)html+=matrix(s.matrix,s.matrixBox,s.matrixLabels||s.matrixAxes,!!s.matrixLabels)
  for(let [key,m] of s.matrices||[])html+=`<h3>${esc(key)}</h3>`+matrix(m,key==='Отклик'?s.outputBox:null)
  if(s.bars)html+=bars(s.bars)
  return html

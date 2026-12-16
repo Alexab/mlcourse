@@ -74,3 +74,48 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 .bonusFields{display:grid;gap:7px}.bonusFields input{min-width:0;width:100%}#tryBonus{margin-top:13px}
 .pixel{cursor:pointer}.pixel:hover,.pixel:focus{box-shadow:inset 0 0 0 2px var(--green)}
 .mathbox{cursor:zoom-in}dialog .mathbox{cursor:auto}.demo .figure{min-height:110px}
+.resume{display:inline-block;color:white;font-size:14px;margin:9px 13px}
+.journey{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:9px 0;background:#f4f6f4;border-bottom:1px solid var(--line);margin:-15px 0 12px}
+#topLesson{font-weight:400;background:none;border-color:transparent;gap:10px;color:var(--muted)}
+#topLesson strong{color:var(--green)}#topLesson:hover{background:#e5efeb}
+.journey .jumps{display:flex;margin-left:auto;margin-right:10px}.jumps button:first-child{border-radius:8px 0 0 8px}.jumps button:last-child{border-radius:0 8px 8px 0;margin-left:-1px}
+#rail{display:none}.sidehead{display:flex;justify-content:space-between;align-items:center}
+.outline{position:relative;overflow:auto;overscroll-behavior:contain;margin:10px -8px;min-height:0}
+.outline a{display:block;color:var(--muted);text-decoration:none;font-size:14px;padding:9px 10px;line-height:1.35;border-radius:8px;margin:2px 0}
+.outline b{display:block;font:600 13px/1.55 Consolas,monospace;color:var(--green)}
+.outline a:hover{background:#e5efeb}
+.outline a[aria-current]{background:#d9ede6;color:#103e36;font-weight:600;box-shadow:inset 3px 0 var(--green)}
+.sidelinks{display:grid;gap:7px;border-top:1px solid var(--line);padding-top:12px;font-size:14px}
+#findLesson{width:100%;margin:12px 0}#found{margin-top:16px}
+#dialog:has(#findLesson){width:720px}
+@media screen{html:has(.journey),body:fullscreen{scroll-padding-top:68px}.intro{margin:12px 0 18px}.intro h1{max-width:85%}}
+@media screen and (min-width:1220px){
+ main:has(.journey){width:min(96%,1690px)}
+ main:not(.demo):not(.full) .study{grid-template-columns:clamp(196px,16vw,258px) minmax(0,.92fr) minmax(480px,1.12fr);gap:16px}
+ main:not(.full) #rail{display:flex;flex-direction:column;position:sticky;top:68px;max-height:calc(100vh - 82px);padding:15px 14px 0 7px}
+ #rail .progress{flex-shrink:0}.reading .panel{padding:20px}
+}
+@media(max-width:1219px){#topLesson strong{display:none}}
+@media(max-width:810px){.journey{gap:5px}.journey button,.journey a{padding:7px}.journey .jumps{margin-right:0}#topLesson{white-space:nowrap}.intro h1{max-width:100%}}
+@media(max-width:670px){
+ .journey{flex-wrap:wrap;padding:6px 0;margin-top:-8px}.journey button,.journey a{font-size:13px;min-height:33px;padding:6px}
+ .journey a span{display:none}#topLesson{font-size:12px;padding:2px}
+ .journey .jumps{order:6}.journey #lessonPrev,.journey #lessonNext{order:4}
+ .journey #topLesson{margin-right:auto}.journey .jumps{width:100%}.jumps button{flex:1}
+ html:has(.journey),body:fullscreen{scroll-padding-top:90px}
+ #dialog{padding:15px}.item small{font-size:13px}.item{gap:6px}.item>span:nth-child(2){flex:1;min-width:145px}
+}
+@media(max-width:360px){#topLesson{display:none}#contents{margin-right:auto}}
+@media print{.journey,#rail{display:none}}
+
+
+.branch{margin:18px 0;padding:13px;border:1px solid var(--line);border-radius:8px;font-size:14px;color:var(--green)}
+.branch .item{display:grid;grid-template-columns:58px 1fr}.branch .item small{display:none}
+#topLesson b{display:none}.jumps button:nth-child(2){border-radius:0;margin-left:-1px}
+.player{position:sticky;top:56px;background:white;padding:5px 0;z-index:2;border-bottom:1px solid var(--line)}
+#knobs{scroll-margin-top:54px}.matrix td,.matrix th{font-variant-numeric:tabular-nums}
+@media(min-width:811px) and (max-width:970px){.journey button,.journey a{padding:7px}.journey .jumps{margin-right:0}}
+@media(max-width:810px){.journey a span{display:none}}
+@media(max-width:670px){.player{top:84px;gap:4px}.player button{min-width:30px}.player select{font-size:12px;padding:4px}
+ #topLesson span{display:none}#topLesson b{display:inline}
+ .plot text{font-size:16px}.lab .panel{padding:12px}}

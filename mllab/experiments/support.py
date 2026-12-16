@@ -30,14 +30,15 @@ def svm(rng,t,e,C,outlier,line,angle,bias):
             lines.append(curve(f's = {j}',*np.vstack([mid-direction,mid+direction]).T))
     return scene('Геометрия условий ККТ','Режим «Своя» использует нормаль единичной длины. Коэффициенты α относятся только к оптимуму. Стрелками выбирайте объект. Ненулевые α отмечены кольцами.',
         rf'Q=\tfrac12\cdot {norm:.3f}^2+{C}\cdot {slacks.sum():.3f}',
-        {'Ширина':2/norm if norm>1e-8 else None,'Функционал':.5*norm**2+C*slacks.sum(),'Опорных':len(m.support_) if not line else None,'M':margins[i],'ξ':slacks[i],'α':alpha[i] if not line else None},
-        ['№','M','ξ','Cξ','α','α(M−1+ξ)','(C−α)ξ'],
-        [(j+1,r,z,C*z,None if line else a,None if line else a*(r-1+z),None if line else (C-a)*z) for j,r,z,a in zip(ids,margins,slacks,alpha)],
+        {'Ширина':2/norm if norm>1e-8 else None,'Функционал':.5*norm**2+C*slacks.sum(),'Опорных':len(m.support_) if not line else None,
+         'Σαy':alpha@(2*y-1) if not line else None,'Двойственная цель':alpha.sum()-.5*norm**2 if not line else None,'M':margins[i],'ξ':slacks[i],'α':alpha[i] if not line else None},
+        ['№','M','ξ','Cξ','α','α(M−1+ξ)','(C−α)ξ','y'],
+        [(j+1,r,z,C*z,None if line else a,None if line else a*(r-1+z),None if line else (C-a)*z,sign) for j,r,z,a,sign in zip(ids,margins,slacks,alpha,2*y-1)],
         **cloud(x,y,ids,heat=field(lambda u:(u@w+b>=0).astype(int)),active=i,emphasis=alpha if not line else np.zeros(len(x)),lines=lines))
 
 
-@register('04.04 04.05',7,True,kind=('Ядро',1,['Линейное','Квадратичное','RBF','Полиномиальное']),C=('Штраф C',2,.1,10,.1),gamma=('γ',.5,.1,3,.1),degree=('Степень',3,2,5,1))
-def quadratic(rng,t,e,kind,C,gamma,degree):
+@register('04.04 04.05',7,True,kind=('Ядро',1,['Линейное','Квадратичное','RBF','Полиномиальное']),C=('Штраф C',2,.1,10,.1),gamma=('γ',.5,.1,3,.1),degree=('Степень',3,2,5,1),penalties=('Сравнение штрафов',0,['Скрыто','Показать']),mu=('Селективность μ',1,.1,3,.1))
+def quadratic(rng,t,e,kind,C,gamma,degree,penalties,mu):
     from sklearn.metrics.pairwise import pairwise_kernels
     x,y,ids=points(rng,e,[[a,b,int(a*b>0)] for a in [-2,-1,1,2] for b in [-1,1]])
     require_binary(y)
@@ -58,10 +59,17 @@ def quadratic(rng,t,e,kind,C,gamma,degree):
             grid=[[np.mean([SVC(C=c,gamma=h).fit(x[tr],y[tr]).score(x[va],y[va])
                     for tr,va in boxes]) for h in (.1,.5,1,3)] for c in (.1,1,3,10)]
             extra=[['Средняя доля верных · C по строкам 0,1 / 1 / 3 / 10 и γ по столбцам 0,1 / 0,5 / 1 / 3',grid]]
-    return scene('Скалярные произведения','Для однородного квадратичного ядра три столбца φ образуют явное отображение. В остальных режимах они служат для сравнения. Ниже показана матрица Грама.',
-          r'f_i=\sum_j\alpha_j y_jK_{ij}+b',{'Опорных':len(m.support_),'f':g[i]@a+m.intercept_[0],'Макс. |K−ΦΦᵀ|':abs(g-f@f.T).max()},
+    comparison=None
+    if penalties:
+        z=np.linspace(-3,3,241)
+        sfm=np.where(abs(z)<=mu,mu*abs(z),.5*(z*z+mu*mu))
+        comparison=dict(title='Штраф за одну координату w',lines=[
+            curve('L1',z,abs(z)),curve('L2 / 2',z,z*z/2),curve('SFM / 2',z,sfm),
+            curve('RFM со сдвигом',z,np.log1p(mu*z*z))])
+    return scene('Скалярные произведения','Для однородного квадратичного ядра три столбца φ образуют явное отображение. В остальных режимах они служат для сравнения. Ниже показана матрица Грама для первых 12 точек или всей выборки, если она меньше.',
+          r'f_i=\sum_j\alpha_j y_jK_{ij}+b',{'Опорных':len(m.support_),'b':m.intercept_[0],'f':g[i]@a+m.intercept_[0],'Макс. |K−ΦΦᵀ|':abs(g-f@f.T).max()},
           ['№','x²','√2 xy','y²','αy','Вклад в f'],[(j+1,*v,z,z*k) for j,v,z,k in zip(ids,f,a,g[i])],
-          **cloud(x,y,ids,heat=field(m.predict),matrix=g[:12,:12],matrices=extra,active=i,emphasis=abs(a)))
+          **cloud(x,y,ids,heat=field(m.predict),matrix=g[:12,:12],comparison=comparison,matrixAxes=[j+1 for j in ids[:12]],matrices=extra,active=i,emphasis=abs(a)))
 
 
 @register('04.06',14,True,h=('Окно сравнения',.5,.1,2,.1),epsilon=('Полуширина ε',.25,0,1,.05),C=('Штраф C',2,.1,10,.1),gamma=('γ',.7,.1,3,.1))

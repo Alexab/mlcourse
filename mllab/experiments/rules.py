@@ -5,7 +5,7 @@ from sklearn.ensemble import RandomForestClassifier
 from . import register,scene,curve,field,points,cloud,require_binary
 from ..datasets import xy
 
-@register('05.01 05.02 X.07',8,True,u=('Порог x₁',0,-3,3,.1),v=('Порог x₂',0,-3,3,.1),kind=('Правило',1,['Первое условие','Оба','Хотя бы одно','Шар радиуса 1']),c=('Цена FP',1,.1,5,.1))
+@register('05.01 05.02 X.07',27,True,u=('Порог x₁',0,-3,3,.1),v=('Порог x₂',0,-3,3,.1),kind=('Правило',1,['Первое условие','Оба','Хотя бы одно','Шар радиуса 1']),c=('Цена FP',1,.1,5,.1))
 def rule(rng,t,e,u,v,kind,c):
     x,y,ids=points(rng,e,n=14)
     require_binary(y)
@@ -18,13 +18,13 @@ def rule(rng,t,e,u,v,kind,c):
         p=int(sum(y[mask]));n=int(sum(1-y[mask]))
         return [k,p,n,p/(p+n) if p+n else None,p-c*n,p/P-n/N,hypergeom.sf(p-1,len(y),P,p+n)]
     r=score(u)
-    grid=np.linspace(-3,3,25)
+    grid=np.unique(np.r_[np.linspace(-3,3,25),u])
     rows=[score(k) for k in grid]
-    return scene('Покрытие правила','Условия x₁ > порога и x₂ > порога. Кольцо отмечает покрытие. Признак B считаем положительным. Последний столбец — односторонний хвост гипергеометрического распределения при фиксированном размере покрытия.',
+    return scene('Покрытие правила','Условия x₁ > порога и x₂ > порога. Кольцо отмечает покрытие. Класс B считаем положительным. Последний столбец — односторонний хвост гипергеометрического распределения при фиксированном размере покрытия.',
         rf'p-Cn={r[1]}-{c}\cdot {r[2]}={r[4]:.3f}',
         {'p':r[1],'n':r[2],'Precision':r[3],'J':r[5],'p-value':r[6]},
         ['Порог','p','n','Точность','p−Cn','J','p-value'],rows,**cloud(x,y,ids,
-        heat=field(lambda a:pred(a,u).astype(int)),emphasis=pred(x,u).astype(int),active=t%len(y),
+        heat=field(lambda a:pred(a,u).astype(int)),emphasis=pred(x,u).astype(int),active=t%len(y),activeRow=int(np.where(grid==u)[0][0]),
         inset=[(z[2],z[1]) for z in rows],insetFocus=[r[2],r[1]]))
 
 
@@ -59,31 +59,33 @@ def tree(rng,t,e,root,left,right,kind,xor):
     a,b=y[x<=root],y[x>root]
     return scene('От порога к четырём листьям','Цвет фона — большинство в листе, серый означает пустой лист. Критерий в таблице измеряет только первое разбиение. Стрелками сравнивайте кандидатов. При равенстве голосов выбирается A.',
         rf'\Delta I={impurity(y,kind):.3f}-\frac{{{len(a)}}}{{{n}}}\cdot {impurity(a,kind):.3f}-\frac{{{len(b)}}}{{{n}}}\cdot {impurity(b,kind):.3f}',
-        {'Прирост':rows[root-1][-1],'Лучший порог':'все равны' if xor else max(rows,key=lambda a:a[-1])[0],'Ошибок':sum(pred(data)!=y),'Кандидат':rows[t][-1]},
+        {'Прирост':rows[root-1][-1],'Лучший порог':'все равны' if xor else max(rows,key=lambda a:a[-1])[0],'Ошибок':sum(pred(data)!=y),'Кандидат k':t+1,'ΔI кандидата':rows[t][-1]},
         ['k','A слева','B слева','A справа','B справа','ΔI'],rows,
-        points=np.c_[x,z,y],heat=field(pred,(0,9,-1,4)),activeRow=t,lines=[curve('Корень',[root+.5]*2,[-1,4])],
-        tree=[f'x ≤ {root}',f'y ≤ {left}',f'y ≤ {right}',*['AB–'[i] for i in cls]],bars=[(str(r[0]),r[-1]) for r in rows])
+        points=np.c_[x,z,y],heat=field(pred,(0,9,-1,4)),activeRow=t,lines=[curve('Корень',[root+.5]*2,[-1,4]),curve('Слева',[0,root+.5],[left+.5]*2),curve('Справа',[root+.5,9],[right+.5]*2)],
+        tree=[f'x < {root+.5:g}',f'y ≤ {left+.5:g}',f'y ≤ {right+.5:g}',*['AB–'[i] for i in cls]],bars=[(str(r[0]),r[-1]) for r in rows])
 
 
-@register('05.05 08.05 X.09',9,n=('Деревьев',10,1,35,1),depth=('Глубина',5,1,10,1),m=('Признаков на узел',1,1,2,1),boot=('Строки',1,['Все','Бутстрэп']),alpha=('Усечение α',0,0,.2,.005))
-def forest(rng,t,e,n,depth,m,boot,alpha):
+@register('05.05 08.05 X.09',34,n=('Деревьев',10,1,35,1),depth=('Глубина',5,1,10,1),m=('Признаков на узел',1,1,2,1),boot=('Строки',1,['Все','Бутстрэп']),alpha=('Усечение α',0,0,.2,.005),final=('Итоговый тест',0,['Скрыт','Открыть после выбора']))
+def forest(rng,t,e,n,depth,m,boot,alpha,final):
     from sklearn.datasets import make_moons
     from sklearn.model_selection import train_test_split
     x,y=make_moons(220,noise=.31,random_state=8)
     x,u,y,v=train_test_split(x,y,random_state=2,stratify=y)
+    u,test_x=u[:30],u[30:]
+    v,test_y=v[:30],v[30:]
     model=RandomForestClassifier(n_estimators=n,max_depth=depth,max_features=m,bootstrap=bool(boot),ccp_alpha=alpha,random_state=42).fit(x,y)
     j=t%n
     tree=model.estimators_[j]
     idx=model.estimators_samples_[j]
-    return scene('Один голос и весь лес','Фон — решение леса. Кольца показывают объекты, отобранные для текущего дерева. Кратность можно увидеть по размеру. Объекты контроля не участвуют в обучении.',
+    return scene('Один голос и весь лес','Фон — решение леса. Кольца показывают объекты, отобранные для текущего дерева. Кратность можно увидеть по размеру. На валидации 30 объектов. Зафиксируйте параметры перед открытием итоговых 25. Подбор по тесту лишает его независимости.',
         rf'p_B(x)=\frac{{1}}{{{n}}}\sum_j p_{{B,j}}(x)',
-        {'Дерево':j+1,'Уникальных строк':len(np.unique(idx)),'Контроль дерева':tree.score(u,v),'Контроль леса':model.score(u,v),'Обучение':model.score(x,y)},
-        ['Дерево','Листья','Обучение','Контроль'],[(i+1,a.get_n_leaves(),a.score(x,y),a.score(u,v)) for i,a in enumerate(model.estimators_)],
-        points=np.c_[x,y],heat=field(model.predict,(-2,3,-2,2)),active=j,emphasis=np.bincount(idx,minlength=len(y)),
-        bars=[('Обучение',model.score(x,y)),('Контроль',model.score(u,v))])
+        {'Дерево':j+1,'Уникальных строк':len(np.unique(idx)),'Валидация дерева':tree.score(u,v),'Валидация леса':model.score(u,v),'Тест леса':model.score(test_x,test_y) if final else 'скрыт','Обучение':model.score(x,y)},
+        ['Дерево','Листья','Обучение','Валидация'],[(i+1,a.get_n_leaves(),a.score(x,y),a.score(u,v)) for i,a in enumerate(model.estimators_)],
+        points=np.c_[x,y],heat=field(model.predict,(-2,3,-2,2)),activeRow=j,stepLimit=n-1,emphasis=np.bincount(idx,minlength=len(y)),
+        bars=[('Обучение',model.score(x,y)),('Валидация',model.score(u,v))])
 
 
-@register('X.08',5,miss=('Доля пропусков',.25,0,.9,.05))
+@register('X.08',23,miss=('Доля пропусков',.25,0,.9,.05))
 def missing(rng,t,e,miss):
     x=rng.normal(size=24)
     z=x+rng.normal(0,.35,24)

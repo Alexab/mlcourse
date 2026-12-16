@@ -17,7 +17,7 @@ def robot(rng,t,e,front,left,limit):
     return scene('Развилка у стены','Крест — текущий запрос. Фон показывает решение дерева. Контроль составляют последние 1 956 наблюдений.',
             r'f(x)=\operatorname{tree}(x_1,x_2)',{'Глубина':depth,'Ваше правило':rule,'Дерево':names[pred],'Правило на контроле':np.mean(y.iloc[3500:].to_numpy()==np.where(X[3500:,0]<=limit,'Sharp-Right-Turn','Move-Forward')),'Дерево на контроле':model.score(X[3500:],codes[3500:])},
             ['Метка','Решение','Объектов'],[(j,n,sum(codes==j)) for j,n in enumerate(names)],
-            points=np.c_[X[i],codes[i]],focus=[front,left],heat=field(model.predict,(0,3,0,2)),lines=[curve('Порог',[limit,limit],[0,2])])
+            classNames=names.tolist(),points=np.c_[X[i],codes[i]],focus=[front,left],heat=field(model.predict,(0,3,0,2)),lines=[curve('Порог',[limit,limit],[0,2])])
 
 
 @register('01.02',4, data=('Задача',0,['Отказ станка','Состояние прибора','Мощность','Направление движения']), features=('Число столбцов',2,1,6,1))
@@ -59,7 +59,7 @@ def generalize(rng,t,e,d,n,noise,truth):
     test=np.random.default_rng(81459).uniform(-1,1,200)
     return scene('Какую кривую выбрать?','Выберите степень по столбцу валидации. Последний шаг открывает ошибку относительно чистой зависимости на новых x. Повторный подбор по ней испортит независимость проверки.',
         rf'\hat y=\sum_{{j=0}}^{{{d}}}w_jx^j',{'MSE обучения':scores[d-1][1],'MSE валидации':scores[d-1][2],'Контроль без шума':np.mean((m(test)-f(test))**2) if t==9 else 'скрыт'},
-        ['Степень','Обучение','Валидация'],scores,active=d-1,points=np.r_[np.c_[x,y,np.zeros(n)],np.c_[u[::5],val[::5],np.ones(21)]],
+        ['Степень','Обучение','Валидация'],scores,activeRow=d-1,classNames=['Обучение','Валидация'],points=np.r_[np.c_[x,y,np.zeros(n)],np.c_[u[::5],val[::5],np.ones(21)]],
         lines=[curve('Полином',u,m(u))]+([curve('Сигнал',u,f(u))] if truth else []))
 
 
