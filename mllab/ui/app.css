@@ -119,3 +119,24 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 @media(max-width:670px){.player{top:84px;gap:4px}.player button{min-width:30px}.player select{font-size:12px;padding:4px}
  #topLesson span{display:none}#topLesson b{display:inline}
  .plot text{font-size:16px}.lab .panel{padding:12px}}
+
+.derivation{padding:0 16px;margin:17px 0;border:1px solid #bbd4cc;border-left:4px solid var(--green);border-radius:8px;min-width:0;background:#fbfdfc}
+.derivation>summary{padding:13px 0;color:var(--ink);line-height:1.55;overflow-wrap:anywhere}
+.derivation>summary span{color:var(--green);text-transform:uppercase;letter-spacing:.07em;margin-right:6px;font-size:12px}
+.derivation[open]>summary{border-bottom:1px solid var(--line)}
+.derivation p:has(.katex){overflow-x:auto;padding-block:4px}
+.derivation .selfcheck{border-top:1px solid var(--line);margin:14px 0;padding-top:12px}
+.derivation .selfcheck p{margin:6px 0}
+.derivation .reason summary{color:var(--green);padding:4px 0}
+.conceal .reason{display:none}
+@media(max-width:670px){.derivation{padding-inline:10px}.derivation .mathbox{padding-inline:8px}}
+
+
+.mathExplore{background:#eef5f2;border-radius:8px;padding:12px 14px;margin:12px 0}
+.mathExplore .trace svg{display:block;width:100%;max-width:520px;margin:auto}
+.mathExplore label{display:block;color:var(--ink);font-weight:600}
+.mathExplore b{float:right;color:var(--green)}
+.mathExplore input{width:100%;margin:7px 0 12px;display:block}
+.mathExplore output{display:flex;flex-wrap:wrap;gap:4px 14px;font-weight:650;font-size:15px}
+.paper .mathExplore p{margin:2px 0 9px;font-size:15px}
+.paper .mathExplore .observation{margin:7px 0 0;color:#374f55}

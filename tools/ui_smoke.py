@@ -5,7 +5,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from mllab.server import create_server
-from mllab.courseware import UNITS
+from mllab.courseware import DETAILS,UNITS
 
 def check(all_pages):
     output=Path('artifacts')
@@ -24,6 +24,7 @@ def check(all_pages):
             page.goto(url+'home')
             page.wait_for_selector('.hero')
             page.screenshot(path=output/'home.png')
+            illustrations=[]
             for k in UNITS if all_pages else ['01.01','02.02','03.05','05.04','06.01','07.02','11.03','X.14','P.01']:
                 page.goto(url+'lesson/'+k)
                 page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
@@ -35,11 +36,36 @@ def check(all_pages):
                     assert k=='X.09' and page.get_attribute('#step','max')=='0'
                 if k in ['02.02','03.05','05.04','11.03']:
                     page.screenshot(path=output/(k+'.png'))
+                blocks=page.locator('#explanation .derivation')
+                assert blocks.count()==len(DETAILS.get(k,[])),k
+                blocks.evaluate_all("ds=>ds.forEach(d=>{d.open=true;d.querySelector('.reason').open=true})")
+                assert not page.locator('#explanation .katex-error').count(),k
+                chart=page.locator('.mathExplore')
+                if chart.count():
+                    illustrations.append(k)
+                    assert chart.is_visible(),k
+                    assert chart.locator('svg text').evaluate_all(
+                        'labels=>labels.every(l=>l.getBBox().x>=0 && l.getBBox().x+l.getBBox().width<=392)'),k
+                    if k in ('07.04','06.06'):
+                        chart.screenshot(path=output/('curve-'+k+'.png'))
+                    for edge in ('min','max'):
+                        old=chart.locator('output,.observation').all_text_contents()
+                        chart.locator('input').evaluate("(s,edge)=>{s.value=s[edge];s.dispatchEvent(new Event('input'))}",edge)
+                        assert old!=chart.locator('output,.observation').all_text_contents(),k
+                        assert chart.locator('svg polyline').count() and not any(v in chart.inner_html() for v in ['NaN','Infinity']),k
+                if blocks.count():
+                    for w in (390,1366):
+                        page.set_viewport_size(dict(width=w,height=820))
+                        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(k,w)
+                    page.set_viewport_size(dict(width=1440,height=940))
                 page.click('[data-tab=code]')
                 page.wait_for_selector('#source')
                 page.click('[data-tab=tasks]')
                 page.click('[data-tab=notes]')
                 page.fill('#note','Сохранение наблюдения')
+            if all_pages:
+                assert len(illustrations)==10,illustrations
+                print('Opened all',len(UNITS),'lessons and',sum(map(len,DETAILS.values())),'derivations. Charts:',illustrations)
             for k,sel in [('history','#html'),('help','#terms'),('labs','.item'),('demo/02.02','#reveal')]:
                 page.goto(url+k);page.wait_for_selector(sel)
             assert not errors,errors[:10]

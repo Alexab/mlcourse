@@ -111,26 +111,61 @@ def newton(rng,t,e,method,initial):
         r'w^+=w-\frac{J^\top r}{H}',{'w':w,'RSS':r@r,'Q':.5*r@r},['Шаг','w','Q','g','H'],rows,activeRow=t,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('Модель',x,a)])
 
 
-@register('09.07 09.08',8,mode=('Метод',0,['LOWESS','Backfitting','Квантиль','Медиана']),h=('Окно',.85,.2,2,.05),q=('Квантиль',.8,.1,.9,.05),out=('Добавить выброс',3,0,6,.1))
+@register('09.07 09.08',8,mode=('Метод',0,['LOWESS','Backfitting','Квантиль','Медиана','Окно с исключением (LOO)']),h=('Окно',.85,.2,2,.05),q=('Квантиль',.8,.1,.9,.05),out=('Добавить выброс',3,0,6,.1))
 def robust(rng,t,e,mode,h,q,out):
     x=np.linspace(-3,3,40)
     v=rng.uniform(-1,1,len(x))
     y=np.sin(x)+.55*v+rng.normal(0,.17,len(x))
     y[24]+=out
     a=np.zeros_like(x);b=a.copy();r=np.ones_like(x)
+    distance=np.abs(x[:,None]-x[None,:])/h
+    kernel=np.maximum(0,1-distance**3)**3
+    lines=[]
+    if mode==4:
+        # A row's next robustness factor is estimated without its own response.
+        # Distinguish this residual from the final fit using all supported rows.
+        loo=kernel.copy()
+        np.fill_diagonal(loo,0)
+        for i in range(t+1):
+            weights=loo*r
+            den=weights.sum(1)
+            valid=den>0
+            held=np.divide(weights@y,den,out=np.zeros_like(y),where=valid)
+            d=np.abs(held-y)
+            scale=max(6*np.median(d[valid]),1e-8) if valid.any() else 1.
+            next_r=np.where(valid,np.maximum(0,1-(d/scale)**2)**2,r)
+            if i<t:
+                r=next_r
+        w=kernel*r
+        available=w.sum(1)>0
+        # Show unsupported windows explicitly. No invented answer or line across a gap.
+        a=np.divide(w@y,w.sum(1),out=np.zeros_like(y),where=available)
+        for j,part in enumerate(np.split(np.flatnonzero(available),np.where(np.diff(np.flatnonzero(available))>1)[0]+1)):
+            if len(part):
+                lines.append(curve('Оценка' if not j else 'После разрыва',x[part],a[part]))
+        return scene('Устойчивое окно с исключением',
+            'На шаге 0 все коэффициенты равны единице. LOO исключает строку только при расчёте её остатка. Вес применяется на следующем шаге. Если соседей нет, коэффициент сохраняется. Кривая использует все строки с положительным весом.',
+            r'\hat y_{-i}=\frac{\sum_{j\ne i}K_{ij}\gamma_j y_j}{\sum_{j\ne i}K_{ij}\gamma_j}',
+            {'Масштаб':scale,'Без соседей в LOO':int((~valid).sum()),'Нет прогноза':int((~available).sum()),'Вес строки 25':r[24]},
+            ['x','y','Прогноз','LOO','|Остаток LOO|','Вес сейчас','Следующий вес'],
+            [[x[j],y[j],a[j] if available[j] else None,held[j] if valid[j] else None,
+              d[j] if valid[j] else None,r[j],next_r[j]] for j in range(len(x))],
+            active=24,points=np.c_[x,y,np.zeros(len(x))],lines=lines)
     for i in range(t+1):
         if mode<2:
             for j,u in enumerate(x):
-                w=np.maximum(0,1-(abs(x-u)/h)**3)**3*r
+                w=kernel[j]*r
                 X=np.c_[np.ones(len(x)),x-u]
-                a[j]=np.linalg.lstsq(X*np.sqrt(w[:,None]),(y-b)*np.sqrt(w),rcond=None)[0][0]
+                if w.sum()>0:
+                    a[j]=np.linalg.lstsq(X*np.sqrt(w[:,None]),(y-b)*np.sqrt(w),rcond=None)[0][0]
+                # Without local support, retain the previous estimate.
             if mode:b=v*(v@(y-a))/(v@v)
-            else:
+            elif i<t:
                 d=abs(a-y)
                 r=np.maximum(0,1-(d/max(6*np.median(d),1e-8))**2)**2
         else:
             a=np.array([np.quantile(y[abs(x-u)<=h],q if mode==2 else .5,method='inverted_cdf') for u in x])
-    return scene('Окно и устойчивость','LOWESS уменьшает вес больших остатков, backfitting уточняет добавку βv. Для квантиля и медианы показана локальная константа. График изображает компоненту по x.',
+    return scene('Окно и устойчивость','LOWESS использует локальную прямую. В таблице показан вес текущего прохода. При пустом окне сохраняется предыдущая оценка. Backfitting уточняет добавку βv. Для квантиля и медианы показана локальная константа. График изображает компоненту по x.',
        [r'\hat y=f(x)',r'\hat y=f(x)+\beta v',rf'\hat y=Q_{{{q}}}(Y\mid |X-x|\le {h})',r'\hat y=Q_{0.5}(Y\mid |X-x|\le h)'][mode],{'MAE':np.mean(abs(y-a-b)),'MSE':np.mean((y-a-b)**2)},['x','v','y','f','βv','Вес'],zip(x,v,y,a,b,r),points=np.c_[x,y,np.zeros(len(x))],lines=[curve('f',x,a)])
 
 

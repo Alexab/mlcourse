@@ -47,6 +47,28 @@ def check():
                 assert p.locator(target).evaluate('e=>e.getBoundingClientRect().top>=document.querySelector(".journey").getBoundingClientRect().bottom-1'),width
 
         try:
+            go('01.01')
+            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','09.07'),('09/54','04.06')]:
+                p.click('#contents')
+                p.fill('#findLesson',pos)
+                assert p.locator('#found a').count()==1,pos
+                if pos=='05/51':
+                    assert 'скрытый' in p.inner_text('#found')
+                p.click(f'#found a[href="#lesson/{dest}"]')
+                lesson(dest)
+            p.click('#contents')
+            p.fill('#findLesson','07/')
+            assert p.locator('#found a').count()==77
+            p.fill('#findLesson','Новикова')
+            p.click('#found a[href="#lesson/03.04"]')
+            lesson('03.04')
+            p.locator('.derivation summary').first.click()
+            p.locator('.mathExplore input').press('End')
+            assert 'Противоречие' in p.inner_text('.mathExplore')
+            jump('lessonNext','03.05')
+            p.go_back()
+            lesson('03.04')
+            assert p.is_visible('.mathExplore') and p.input_value('.mathExplore input')=='24'
             go('02.06')
             jump('lessonNext','03.01')
             jump('lessonPrev','02.06')
@@ -104,6 +126,22 @@ def check():
             assert p.locator('.matrix').count()==2
             p.click('#toPlot')
             p.screenshot(path=out/'linkage.png')
+            go('X.08')
+            p.select_option('[data-key=mode]','2')
+            p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('смешиваем два прогноза')")
+            assert 'P(B)' in p.inner_text('#computation')
+            p.select_option('[data-key=mode]','1')
+            p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Порог и ориентация')")
+            go('X.10')
+            p.select_option('[data-key=xor]','1')
+            p.wait_for_function("()=>document.querySelector('#metrics').textContent.includes('все равны')")
+            assert 'Δ уровня' in p.inner_text('#computation')
+            go('09.07')
+            p.select_option('[data-key=mode]','4')
+            p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('LOO исключает')")
+            assert 'Следующий вес' in p.inner_text('#computation')
+            p.click('#next')
+            p.wait_for_function("()=>document.querySelector('#step').value==='1'")
             go('08.04')
             assert p.input_value('[data-key=kind]')=='1'
             p.click('#next')
@@ -112,12 +150,22 @@ def check():
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Следующий интервал')")
             go('03.04')
             assert p.locator('#graphic .plot').count()==2
-            p.goto(origin+'#demo/08.05')
+            p.goto(origin+'#demo/07.04')
+            lesson('07.04')
+            assert not p.is_visible('#explanation')
+            p.click('#reveal')
+            p.locator('.derivation summary').first.click()
+            assert p.is_visible('.mathExplore')
+            p.click('#conceal')
+            assert not p.is_visible('.reason')
+            p.click('#contents')
+            p.fill('#findLesson','08/32')
+            p.click('#found a[href="#demo/08.05"]')
             lesson('08.05')
             jump('lessonNext','11.01')
             assert '#demo/11.01' in p.url and not p.is_visible('#rail')
             assert not errors,errors[:5]
-            print('OK: 9 viewports, lesson boundaries, route, branch, draft, scroll, dictionary, demo and figures')
+            print('OK: 9 viewports, lesson boundaries, route, branch, draft, scroll, dictionary, slide search, demo, tree, missing values, LOO and figures')
         finally:
             browser.close()
             server.shutdown()

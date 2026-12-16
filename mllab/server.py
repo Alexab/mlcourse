@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__,problems,labs,transfer
-from .courseware import UNITS,SOURCES,GLOSSARY,BASE,ROUTES,lesson,model,code
+from .courseware import SLIDE_INDEX,DETAILS,UNITS,SOURCES,GLOSSARY,BASE,ROUTES,lesson,model,code
 from .storage import Store
 from .runs import Jobs
 from .cases import CASES,compare
@@ -33,6 +33,7 @@ class Service:
         key=b.get('unit','')
         if op=='course':
             return dict(units=list(UNITS.values()),sources=SOURCES,glossary=GLOSSARY,
+                        slides=SLIDE_INDEX,detailTitles={k:[d['title'] for d in v] for k,v in DETAILS.items()},
                         progress=db.progress(),version=__version__,routes=ROUTES,cases=CASES,pilot=(db.home/'progress'/'pilot.on').is_file())
         if op=='case':
             with self.lock:

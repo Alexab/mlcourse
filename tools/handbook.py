@@ -32,6 +32,8 @@ def handbook():
             '**Вопрос до опыта**\n\n'+u['predict'],
             '**Действие и цель показа**\n\n'+u['experiment'],
             '**Математический разбор**\n\n'+u['body'].replace('\n','\n\n'),
+            *(f"**{d['title']}**\n\n"+d['body'].replace('\n','\n\n')+
+              f"\n\n**Проверьте себя**\n\n{d['question']}\n\n{d['answer']}" for d in u['details']),
             '**Проверочный пример для доски**\n\n'+ex['story']+' '+ex['question']+
             '\n\n'+ex['reason']+' Ответ '+ex['answer']+'.\n\n'+'~~~python\n'+ex['code']+'~~~',
             '**Граница применимости или типичная ошибка**\n\n'+u['pitfall'],

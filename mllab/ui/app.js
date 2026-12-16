@@ -1,3 +1,4 @@
+import {illustrate} from './derivations.js'
 import {esc,num,charts,table,color} from './plots.js'
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
@@ -34,6 +35,13 @@ function paper(s){
  }
  flush()
  return body.join('')
+}
+function derivation(d){
+ return `<details class="derivation"><summary><span>Разбор</span> ${esc(d.title)}</summary>
+ ${paper(d.body)}
+ <div class="selfcheck"><strong>Проверьте себя</strong><p>${inline(d.question)}</p>
+ <details class="reason"><summary>Разобрать ответ</summary><p>${inline(d.answer)}</p></details></div>
+ </details>`
 }
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,5500)}
 async function api(op,b={}){
@@ -384,7 +392,7 @@ async function openLesson(key,demo=false,newTry=false){
  ${u.predict?`<div class="note"><strong>Ваш прогноз</strong><p>${inline(u.predict)}</p></div>`:''}
  ${u.lab?`<h2>Задача</h2><p>${esc(u.lab)}</p><button class="primary" data-goto="code">Открыть программу</button>`:''}
  ${demo?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка показа · 3–7 мин</summary><p>До показа повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на прогноз, 2–4 мин на опыт, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
- <div class="paper" id="explanation" ${demo?'hidden':''}>${paper(u.body)}
+ <div class="paper" id="explanation" ${demo?'hidden':''}>${paper(u.body)}${u.details.map(derivation).join("")}
  ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}
  ${u.example?`<details class="note"><summary>Вычисление на примере</summary><p>${esc(u.example.story)} ${esc(u.example.question)}</p><pre class="script">${esc(u.example.code)}</pre><b>Ответ　${u.example.answer}</b><p>${esc(u.example.reason)}</p></details>`:''}</div>
  <h3>Проведите опыт</h3><p>${inline(u.experiment||u.lab||'Сравните результаты для двух наборов параметров.')}</p>
@@ -404,6 +412,7 @@ async function openLesson(key,demo=false,newTry=false){
  <details id="tablePanel" open><summary>Вычисления</summary><div id="computation"></div></details>
  <div class="row"><button id="pin">Сохранить опыт</button><button id="exportData">Данные ↓</button><button id="importData">Воспроизвести</button><input id="importFile" type="file" accept=".json" hidden><button id="exportPic">График ↓</button></div><div id="pins"></div>
  </div></aside></div>`
+ illustrate(key,$('#explanation .derivation'))
  $('#contents').onclick=()=>contents(c)
  $('#topLesson').onclick=()=>window.scrollTo(0,0)
  $('#toText').onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();$('.reading').scrollIntoView()}
@@ -757,17 +766,27 @@ function alignRail(){
 function contents(c){
  const {list,to,part,custom,title}=itinerary(c),mode=c.demo?'demo':'lesson'
  const sections=[...new Set(course.units.map(u=>u.id.split('.')[0]))]
- modal('Содержание курса',`<input type="search" id="findLesson" placeholder="Номер или тема занятия" aria-label="Поиск занятия">
+ modal('Содержание курса',`<input type="search" id="findLesson" placeholder="Тема, занятие или слайд 07/24" aria-label="Поиск занятия">
  <div class="row spread compact"><a href="#${c.demo?'demo':'home'}">${c.demo?'Все демонстрации':'Программа курса'}</a>${custom?`<a href="#${mode}/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Справочник</a></div><div id="found"></div>`)
  const input=$('#findLesson')
  input.oninput=()=>{
     const q=input.value.toLowerCase().trim()
     const html=(items,name,open,route=false)=>{
-      const matches=items.filter(u=>(u.id+' '+u.title+' '+name).toLowerCase().includes(q))
+      const matches=items.filter(u=>[u.id,u.title,name,...(course.detailTitles[u.id]||[])].join(' ').toLowerCase().includes(q))
       if(!matches.length)return ''
       return `<details class="chapter" ${open||q?'open':''}><summary>${esc(name)} · ${matches.length}</summary>${matches.map(u=>line(u,mode,route?to(u.id):null)).join('')}</details>`
     }
-    $('#found').innerHTML=((custom&&!q?html(list,title,true,true):'')+sections.map(s=>html(group(s),s+' · '+group(s)[0].module,!custom&&s===part)).join(''))||'<p>Совпадений нет.</p>'
+    const pos=q.match(/^(\d{1,2})\s*\/\s*(\d*)$/)
+    const deck=pos?.[1].padStart(2,'0')
+    const hits=q?Object.entries(course.slides).filter(([page,[,topic]])=>pos?
+       page.startsWith(deck+'/')&&(!pos[2]||Number(page.split('/')[1])===Number(pos[2])):
+       q.length>=3&&topic.toLowerCase().includes(q)):[]
+    const pages=hits.length?`<details class="chapter" ${pos?'open':''}><summary>Слайды · ${hits.length}</summary>${hits.map(([page,[study,topic,shown,owner]])=>{
+       const u=unit(study==='-'?owner:study)
+       const tags=[shown?'':'скрытый',study==='-'?'без отдельного разбора':'',u.route==='extra'?'дополнение':''].filter(Boolean)
+       return `<a class="item" href="#${mode}/${u.id}"><span class="num">${page}</span><span>${esc(topic)}<br><small>${esc(u.title)}${tags.length?' · '+tags.join(' · '):''}</small></span><b>${u.id}</b></a>`
+    }).join('')}</details>`:''
+    $('#found').innerHTML=((custom&&!q?html(list,title,true,true):'')+sections.map(s=>html(group(s),s+' · '+group(s)[0].module,!custom&&s===part)).join('')+pages)||'<p>Совпадений нет.</p>'
     all('#found a').forEach(a=>a.onclick=()=>{
        if(!c.demo&&a.hash!==c.hash&&unit(a.hash.split('/')[1]).route!==c.unit.route)backlinks.set(a.hash,c.hash)
        dlg.close()
@@ -778,7 +797,7 @@ function contents(c){
 function capture(c){
  if(c?.demo||!c?.state||c!==current)return
  const answers=Object.fromEntries(all('#tasks input[id^=answer]').map(el=>[el.id,el.value]))
- views.set(c.attempt.id,{answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
+ views.set(c.attempt.id,{illustration:$('.mathExplore input')?.value,answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
 }
 function resumeView(c){
  if(c.demo)return
@@ -789,6 +808,8 @@ function resumeView(c){
  if(v.job&&$('#codeStatus')){c.job=v.job;$('#codeStatus').textContent='Для проверки доступен предыдущий запуск.'}
  if(restoreReading){
    goTab(v.tab)
+   const slider=$('.mathExplore input')
+   if(slider&&v.illustration!==undefined){slider.value=v.illustration;slider.oninput()}
    all('.reading details').forEach((el,i)=>el.open=!!v.open[i])
    document.fonts.ready.then(()=>{if(c===current)window.scrollTo(0,v.y)})
  }

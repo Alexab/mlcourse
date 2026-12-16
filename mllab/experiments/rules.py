@@ -16,14 +16,15 @@ def rule(rng,t,e,u,v,kind,c):
     def score(k):
         mask=pred(x,k)
         p=int(sum(y[mask]));n=int(sum(1-y[mask]))
-        return [k,p,n,p/(p+n) if p+n else None,p-c*n,p/P-n/N,hypergeom.sf(p-1,len(y),P,p+n)]
+        return [k,p,n,p/(p+n) if p+n else None,p-c*n,p/P-n/N,hypergeom.sf(p-1,len(y),P,p+n),
+                hypergeom.pmf(p,len(y),P,p+n),np.sqrt(p)-np.sqrt(n)]
     r=score(u)
     grid=np.unique(np.r_[np.linspace(-3,3,25),u])
     rows=[score(k) for k in grid]
-    return scene('Покрытие правила','Условия x₁ > порога и x₂ > порога. Кольцо отмечает покрытие. Класс B считаем положительным. Последний столбец — односторонний хвост гипергеометрического распределения при фиксированном размере покрытия.',
+    return scene('Покрытие правила','Условия x₁ > порога и x₂ > порога. Кольцо отмечает покрытие. Класс B считаем положительным. Сравните односторонний хвост p-value и вероятность ровно этой таблицы при фиксированном размере покрытия.',
         rf'p-Cn={r[1]}-{c}\cdot {r[2]}={r[4]:.3f}',
         {'p':r[1],'n':r[2],'Precision':r[3],'J':r[5],'p-value':r[6]},
-        ['Порог','p','n','Точность','p−Cn','J','p-value'],rows,**cloud(x,y,ids,
+        ['Порог','p','n','Точность','p−Cn','J','p-value','Ровно p','√p−√n'],rows,**cloud(x,y,ids,
         heat=field(lambda a:pred(a,u).astype(int)),emphasis=pred(x,u).astype(int),active=t%len(y),activeRow=int(np.where(grid==u)[0][0]),
         inset=[(z[2],z[1]) for z in rows],insetFocus=[r[2],r[1]]))
 
@@ -57,11 +58,20 @@ def tree(rng,t,e,root,left,right,kind,xor):
     cls=[int(np.mean(y[leaves==i])>.5) if (leaves==i).any() else -1 for i in range(4)]
     pred=lambda u:np.array(cls)[leaf(u)]
     a,b=y[x<=root],y[x>root]
+    levels=[]
+    for threshold in range(4):
+        code=(x>root).astype(int)+2*(z>threshold)
+        residual=sum(len(y[code==j])*impurity(y[code==j],kind)/n for j in range(4))
+        levels.append([threshold,*np.bincount(code,minlength=4),rows[root-1][-1],
+                       impurity(y,kind)-residual-rows[root-1][-1],impurity(y,kind)-residual])
     return scene('От порога к четырём листьям','Цвет фона — большинство в листе, серый означает пустой лист. Критерий в таблице измеряет только первое разбиение. Стрелками сравнивайте кандидатов. При равенстве голосов выбирается A.',
         rf'\Delta I={impurity(y,kind):.3f}-\frac{{{len(a)}}}{{{n}}}\cdot {impurity(a,kind):.3f}-\frac{{{len(b)}}}{{{n}}}\cdot {impurity(b,kind):.3f}',
         {'Прирост':rows[root-1][-1],'Лучший порог':'все равны' if xor else max(rows,key=lambda a:a[-1])[0],'Ошибок':sum(pred(data)!=y),'Кандидат k':t+1,'ΔI кандидата':rows[t][-1]},
         ['k','A слева','B слева','A справа','B справа','ΔI'],rows,
         points=np.c_[x,z,y],heat=field(pred,(0,9,-1,4)),activeRow=t,lines=[curve('Корень',[root+.5]*2,[-1,4]),curve('Слева',[0,root+.5],[left+.5]*2),curve('Справа',[root+.5,9],[right+.5]*2)],
+        historyTable=dict(title='Один порог y на весь второй уровень · варианты для выбранного корня',
+                          columns=['Порог y','Код 0','Код 1','Код 2','Код 3','Δ корня','Δ уровня','Δ всего'],
+                          rows=levels,active=left if left==right else -1),
         tree=[f'x < {root+.5:g}',f'y ≤ {left+.5:g}',f'y ≤ {right+.5:g}',*['AB–'[i] for i in cls]],bars=[(str(r[0]),r[-1]) for r in rows])
 
 
@@ -85,12 +95,40 @@ def forest(rng,t,e,n,depth,m,boot,alpha,final):
         bars=[('Обучение',model.score(x,y)),('Валидация',model.score(u,v))])
 
 
-@register('X.08',23,miss=('Доля пропусков',.25,0,.9,.05))
-def missing(rng,t,e,miss):
+@register('X.08',23,miss=('Доля пропусков',.25,0,.9,.05),mode=('Маршрутизация',0,['Резерв z > 0','Подобрать порог z','Смешать обе ветви']))
+def missing(rng,t,e,miss,mode):
     x=rng.normal(size=24)
     z=x+rng.normal(0,.35,24)
     hide=rng.random(24)<miss
-    v=np.where(hide,z,x)
-    return scene('Резервное разбиение','В отсутствие x примените коррелирующий признак z. Проверяем совпадение с исходным разбиением.',
-        r'\hat x_i=z_i\text{ при пропуске}',{'Пропуски':sum(hide),'Расхождения':sum((v>0)!=(x>0))},
-        ['x','z','Пропуск','Ветвь'],zip(x,z,hide,(v>0).astype(int)),active=t,points=np.c_[x,z,hide],emphasis=hide.astype(int))
+    known=~hide
+    target=x>0
+    # Hidden x is available only for measuring the discrepancy in this experiment.
+    if not known.any():
+        return scene('Нет полных строк','Уменьшите долю пропусков. Для подбора порога и долей ветвей нужны известные x.',
+                     r'n_{\rm known}=0',{'Пропуски':len(x)},points=np.c_[x,z,hide])
+    right=target[known].mean()
+    threshold=0.
+    reverse=False
+    if mode==1:
+        values=np.unique(z[known])
+        grid=np.r_[np.nextafter(values[0],-np.inf),(values[1:]+values[:-1])/2,values[-1]]
+        # Include the two constant predictions as well as both orientations.
+        threshold,reverse=min(((a,b) for a in grid for b in (False,True)),
+            key=lambda p:np.count_nonzero(((z[known]>p[0])^p[1])!=target[known]))
+    alt=(z>threshold)^reverse
+    q=np.where(hide,right if mode==2 else alt,target).astype(float)
+    # Fixed child probability estimates keep the effect of routing isolated.
+    p=(1-q)*.1+q*.8
+    decision=p>.5
+    info='Ветвь 0 даёт вероятность B 0,1. Ветвь 1 даёт 0,8. Истинный x скрытых строк открыт только для сверки. '
+    if mode==2:
+        info+='При пропуске смешиваем два прогноза по частотам ветвей среди полных строк.'
+        formula=r'P(B)=0{,}1(1-q)+0{,}8q'
+    else:
+        info+='В отсутствие x применяем резервный вопрос. '+('Порог и ориентация подобраны по известным x.' if mode else 'Порог равен нулю.')
+        formula=r'q=[z'+(r'\le ' if reverse else '>')+f'{threshold:.4g}'+r']\quad\text{при пропуске}'
+    return scene('Два способа пройти через пропуск',info,formula,
+        {'Пропуски':int(hide.sum()),'Доля ветви 1':right,'Расхождения решений':int((decision!=target).sum())},
+        ['x для сверки','z','Пропуск','Вес ветви 1','P(B)','Класс'],
+        zip(x,z,hide.astype(int),q,p,np.where(decision,'B','A')),active=t,points=np.c_[x,z,hide],
+        emphasis=hide.astype(int),bars=[('Вклад ветви 0',.1*(1-q[t])),('Вклад ветви 1',.8*q[t])])

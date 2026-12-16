@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import csv
 import hashlib
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -23,6 +25,10 @@ ROUTES = {
     'Инженерные задачи':'01.01 01.02 01.05 03.06 05.01 06.02 06.06 08.05 P.08',
     'Реализация с нуля':'P.02 P.03 P.06 P.07 P.10 P.11 P.12',
 }
+DETAILS=json.loads((ROOT/'details.json').read_text(encoding='utf8'))
+with (ROOT/'slide_review.tsv').open(encoding='utf8',newline='') as stream:
+    SLIDE_INDEX={r['slide']:(r['study'],r['topic'],r['visible']=='1',r['unit'])
+                 for r in csv.DictReader(stream,delimiter='\t')}
 EXAMPLES=tomllib.loads((ROOT/'python.toml').read_text(encoding='utf8'))
 GLOSSARY = {}
 LESSONS = {}
@@ -75,7 +81,7 @@ def lesson(key,seed):
     ex=None
     if key in problems.BANK:
         ex=problems.problem(key,seed,0,example=True)[0]
-    return dict(**unit,body=text,predict=field('?'),experiment=field('!'),pitfall=field('~'),
+    return dict(**unit,body=text,details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
                 steps=m.steps,controls=m.controls,editable=m.editable,example=ex,
                 tasks=questions(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
 
