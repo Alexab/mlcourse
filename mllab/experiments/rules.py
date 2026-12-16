@@ -25,7 +25,7 @@ def rule(rng,t,e,u,v,kind,c):
         rf'p-Cn={r[1]}-{c}\cdot {r[2]}={r[4]:.3f}',
         {'p':r[1],'n':r[2],'Precision':r[3],'J':r[5],'p-value':r[6]},
         ['Порог','p','n','Точность','p−Cn','J','p-value','Ровно p','√p−√n'],rows,**cloud(x,y,ids,
-        heat=field(lambda a:pred(a,u).astype(int)),emphasis=pred(x,u).astype(int),active=t%len(y),activeRow=int(np.where(grid==u)[0][0]),
+        heat=field(lambda a:pred(a,u).astype(int)),emphasis=pred(x,u).astype(int),stepLimit=len(y)-1,active=t%len(y),activeRow=int(np.where(grid==u)[0][0]),
         inset=[(z[2],z[1]) for z in rows],insetFocus=[r[2],r[1]]))
 
 
@@ -68,7 +68,7 @@ def tree(rng,t,e,root,left,right,kind,xor):
         rf'\Delta I={impurity(y,kind):.3f}-\frac{{{len(a)}}}{{{n}}}\cdot {impurity(a,kind):.3f}-\frac{{{len(b)}}}{{{n}}}\cdot {impurity(b,kind):.3f}',
         {'Прирост':rows[root-1][-1],'Лучший порог':'все равны' if xor else max(rows,key=lambda a:a[-1])[0],'Ошибок':sum(pred(data)!=y),'Кандидат k':t+1,'ΔI кандидата':rows[t][-1]},
         ['k','A слева','B слева','A справа','B справа','ΔI'],rows,
-        points=np.c_[x,z,y],heat=field(pred,(0,9,-1,4)),activeRow=t,lines=[curve('Корень',[root+.5]*2,[-1,4]),curve('Слева',[0,root+.5],[left+.5]*2),curve('Справа',[root+.5,9],[right+.5]*2)],
+        points=np.c_[x,z,y],heat=field(pred,(0,9,-1,4)),activeRow=t,lines=[curve('Корень',[root+.5]*2,[-1,4]),curve('Слева',[0,root+.5],[left+.5]*2),curve('Справа',[root+.5,9],[right+.5]*2)],cursor=t+1.5,activeBar=t,
         historyTable=dict(title='Один порог y на весь второй уровень · варианты для выбранного корня',
                           columns=['Порог y','Код 0','Код 1','Код 2','Код 3','Δ корня','Δ уровня','Δ всего'],
                           rows=levels,active=left if left==right else -1),

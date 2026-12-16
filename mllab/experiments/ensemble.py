@@ -3,7 +3,7 @@ from sklearn.tree import DecisionTreeClassifier,DecisionTreeRegressor
 from scipy.special import expit
 from . import register,scene,curve,field,points,cloud,require_binary
 
-@register('08.01 X.18',8,True,a=('Вес I',1,0,3,.1),b=('Вес II',1,0,3,.1),c=('Вес III',1,0,3,.1),mix=('Смешивание',0,['Постоянные веса','Зависит от x']))
+@register('08.01 X.18',17,True,a=('Вес I',1,0,3,.1),b=('Вес II',1,0,3,.1),c=('Вес III',1,0,3,.1),mix=('Смешивание',0,['Постоянные веса','Зависит от x']))
 def voting(rng,t,e,a,b,c,mix):
     x,y,ids=points(rng,e)
     def votes(x):
@@ -16,12 +16,14 @@ def voting(rng,t,e,a,b,c,mix):
     i=t%len(y)
     return scene('Голоса трёх моделей','Каждый голос равен +1 или −1 вне границы. В режиме смеси компетентность первых двух меняется с x. При нуле композиция воздерживается.',
       rf'F(x_{{{i+1}}})={result(x)[i]:.3f}',{'Ошибки или отказы':sum(result(x)*(2*y-1)<=0),'Голос':result(x)[i]},['№','I','II','III','F'],[[j+1,*v,z] for j,v,z in zip(ids,votes(x),result(x))],
-      **cloud(x,y,ids,active=i,heat=field(lambda u:np.where(result(u)==0,-1,result(u)>0))))
+      **cloud(x,y,ids,stepLimit=len(y)-1,active=i,heat=field(lambda u:np.where(result(u)==0,-1,result(u)>0))))
 
 
 @register('08.02 08.04 X.16',14,kind=('Алгоритм',0,['AdaBoost','ComBoost · заданный интервал','ComBoost · перебор интервалов']),noise=('Шумовая метка',0,['Нет','Инвертировать']),lo=('Нижняя граница',-2,-6,0,1),hi=('Верхняя граница',1,0,6,1))
 def adaboost(rng,t,e,kind,noise,lo,hi):
     x,y,_=points(rng,{},n=13)
+    # Keep examples on both sides of any single axis-aligned cut.
+    x[[1,2,14,15]]=[[-1,1],[1,-1],[-1,-1],[1,1]]
     if noise:y[0]=1-y[0]
     target=2*y-1
     w=np.full(len(y),1/len(y));F=np.zeros(len(y))
@@ -73,6 +75,17 @@ def adaboost(rng,t,e,kind,noise,lo,hi):
     elif kind:
         w=((lo<M)&(M<=hi)).astype(float) if t else np.ones(len(y))
         w/=max(1,sum(w))
+    stop=not kind and bool(rounds) and rounds[-1][2]<1e-12
+    if kind!=2 and not stop and len(models)<14:
+        if not w.any():
+            status='В интервале нет объектов'
+            stop=True
+        else:
+            # Stop on the last meaningful frame, before the next weak learner fails.
+            probe=DecisionTreeClassifier(max_depth=1,random_state=len(models)).fit(x,target,sample_weight=w)
+            if w@(target!=probe.predict(x))>=.5-1e-10:
+                status='Следующий пень не лучше случайного выбора'
+                stop=True
     def classify(u):
         z=sum((a*m.predict(u) for a,m in models),start=np.zeros(len(u)))
         return np.where(abs(z)<1e-10,-1,z>0)
@@ -81,7 +94,7 @@ def adaboost(rng,t,e,kind,noise,lo,hi):
         {'Пней':len(models),'Взвешенная ошибка':rounds[-1][2] if rounds else None,'Последний α':models[-1][0] if models else None,'Ошибок и ничьих':sum(M<=0),'Средняя exp(−M)':np.exp(-M).mean()},
         ['№','y','F','M','Вес следующего шага'],zip(np.arange(1,len(x)+1),target,F,M,w),
         historyTable=dict(title='Обучение по раундам',columns=['Шаг','В выборке','Ошибка ε','α','Z','Среднее exp(−M)','Доля M ≤ 0'],rows=rounds),
-        points=np.c_[x,y],emphasis=w*len(w),heat=field(classify),bars=[(str(j+1),M[j]) for j in np.argsort(M)])
+        stepLimit=len(models) if stop else 14,points=np.c_[x,y],emphasis=w*len(w),heat=field(classify),bars=[(str(j+1),M[j]) for j in np.argsort(M)])
 
 
 @register('08.03',24,eta=('Темп',.3,.05,1,.05),depth=('Глубина',2,1,4,1),frac=('Доля подвыборки',1,.2,1,.1),kind=('Потеря',0,['Квадрат / 2','Логистическая']))

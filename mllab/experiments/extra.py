@@ -12,7 +12,7 @@ def arrays(rng,t,e,n,start,mul):
     a=z.reshape(-1,cols)
     return scene('Один буфер, разные формы','Срез содержит элементы с начальной позиции до правой границы, не включая её. Шаг расширяет срез. Столбцы сохраняют порядок C.',
        rf'{a.shape[0]}\times{cols}=12',{'Форма':str(a.shape),'Сумма':sum(z),'Среднее':z.mean()},
-       ['Индекс','Было','Стало'],zip(range(12),x,z),matrix=a,active=start)
+       ['Индекс','Было','Стало'],zip(range(12),x,z),matrix=a,active=start+t,stepLimit=11-start,matrixBox=[(start+t)//cols,(start+t)%cols,1])
 
 
 @register('00.01',4,value=('Целое значение',12,0,20,1),mul=('Умножить на',3,1,6,1),convert=('Тип',0,['str','int','float']))
@@ -24,7 +24,7 @@ def types(rng,t,e,value,mul,convert):
           ['len(str(a * m))',len(str(b)),'int'],['float(raw) * m',value*mul,'float']]
     return scene('Повтор или умножение','Номер шага выделяет выражение в таблице. Сравните строку, целое и вещественное число при одинаковых исходных символах.',
                  r'm='+str(mul),{'Выражение':rows[t][0],'Значение':rows[t][1],'Тип':rows[t][2]},
-                 ['Выражение','Результат','Тип'],rows,active=t,
+                 ['Выражение','Результат','Тип'],rows,active=t,preview=dict(first=1),
                  bars=[('Символов в исходной строке',len(raw)),('Символов в результате',len(str(b)))])
 
 
@@ -106,9 +106,12 @@ def newton(rng,t,e,method,initial):
         g=r@j
         h=j@j+method*(r@(x*j))
         rows.append([i,w,.5*r@r,g,h])
-        if i<t and abs(h)>1e-10:w=float(np.clip(w-g/h,-5,5))
+        next_w=float(np.clip(w-g/h,-5,5)) if abs(h)>1e-10 else w
+        done=abs(next_w-w)<1e-7
+        if done or i==t:break
+        w=next_w
     return scene('Аппроксимация экспоненты','У Гаусса — Ньютона отброшено слагаемое кривизны, зависящее от остатка. Вес ограничен интервалом [−5, 5].',
-        r'w^+=w-\frac{J^\top r}{H}',{'w':w,'RSS':r@r,'Q':.5*r@r},['Шаг','w','Q','g','H'],rows,activeRow=t,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('Модель',x,a)])
+        r'w^+=w-\frac{J^\top r}{H}',{'w':w,'RSS':r@r,'Q':.5*r@r},['Шаг','w','Q','g','H'],rows,activeRow=i,stepLimit=i if done else 10,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('Модель',x,a)])
 
 
 @register('09.07 09.08',8,mode=('Метод',0,['LOWESS','Backfitting','Квантиль','Медиана','Окно с исключением (LOO)']),h=('Окно',.85,.2,2,.05),q=('Квантиль',.8,.1,.9,.05),out=('Добавить выброс',3,0,6,.1))
@@ -151,7 +154,7 @@ def robust(rng,t,e,mode,h,q,out):
             [[x[j],y[j],a[j] if available[j] else None,held[j] if valid[j] else None,
               d[j] if valid[j] else None,r[j],next_r[j]] for j in range(len(x))],
             active=24,points=np.c_[x,y,np.zeros(len(x))],lines=lines)
-    for i in range(t+1):
+    for i in range(1 if mode>=2 else t+1):
         if mode<2:
             for j,u in enumerate(x):
                 w=kernel[j]*r
@@ -165,8 +168,11 @@ def robust(rng,t,e,mode,h,q,out):
                 r=np.maximum(0,1-(d/max(6*np.median(d),1e-8))**2)**2
         else:
             a=np.array([np.quantile(y[abs(x-u)<=h],q if mode==2 else .5,method='inverted_cdf') for u in x])
-    return scene('Окно и устойчивость','LOWESS использует локальную прямую. В таблице показан вес текущего прохода. При пустом окне сохраняется предыдущая оценка. Backfitting уточняет добавку βv. Для квантиля и медианы показана локальная константа. График изображает компоненту по x.',
-       [r'\hat y=f(x)',r'\hat y=f(x)+\beta v',rf'\hat y=Q_{{{q}}}(Y\mid |X-x|\le {h})',r'\hat y=Q_{0.5}(Y\mid |X-x|\le h)'][mode],{'MAE':np.mean(abs(y-a-b)),'MSE':np.mean((y-a-b)**2)},['x','v','y','f','βv','Вес'],zip(x,v,y,a,b,r),points=np.c_[x,y,np.zeros(len(x))],lines=[curve('f',x,a)])
+    j=round(t*(len(x)-1)/8)
+    window=dict(active=j,focus=[x[j],a[j]],emphasis=(abs(x-x[j])<=h).astype(int)) if mode>=2 else {}
+    if mode>=2:r=(abs(x-x[j])<=h).astype(int)
+    return scene('Окно и устойчивость','LOWESS использует локальную прямую. В таблице показан вес текущего прохода. При пустом окне сохраняется предыдущая оценка. Backfitting уточняет добавку βv. Для квантиля и медианы крест показывает оценку, кольца и столбец веса отмечают текущее окно. График изображает компоненту по x.',
+       [r'\hat y=f(x)',r'\hat y=f(x)+\beta v',rf'\hat y=Q_{{{q}}}(Y\mid |X-x|\le {h})',r'\hat y=Q_{0.5}(Y\mid |X-x|\le h)'][mode],{'MAE':np.mean(abs(y-a-b)),'MSE':np.mean((y-a-b)**2)},['x','v','y','f','βv','Вес'],zip(x,v,y,a,b,r),**window,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('f',x,a)])
 
 
 @register('X.20',8,ridge=('Штраф',.1,.01,2,.01))
@@ -179,9 +185,11 @@ def irls(rng,t,e,ridge):
         p=expit(w*x)
         v=p*(1-p)
         rows.append([i,w,v.mean(),sum(np.logaddexp(0,w*x)-w*x*y)])
-        if i<t:w+=((y-p)@x-ridge*w)/(v@(x*x)+ridge)
+        step=((y-p)@x-ridge*w)/(v@(x*x)+ridge)
+        if abs(step)<1e-7 or i==t:break
+        w+=step
     return scene('Логит и меняющиеся веса','Логистическая модель без свободного члена. Чем ближе вероятность к 0,5, тем больше локальный вес.',
-       r'v_i=p_i(1-p_i)',{'w':w,'Средний вес':v.mean()},['Шаг','w','Вес','Потеря'],rows,activeRow=t,points=np.c_[x,y,y],lines=[curve('p',x,p),curve('v',x,v)])
+       r'v_i=p_i(1-p_i)',{'w':w,'Средний вес':v.mean()},['Шаг','w','Вес','Потеря'],rows,activeRow=i,stepLimit=i if abs(step)<1e-7 else 8,points=np.c_[x,y,y],lines=[curve('p',x,p),curve('v',x,v)])
 
 
 @register('X.23',30,leak=('Сохранение',.85,.1,1,.05),strength=('Импульс',.55,.1,1.5,.05))

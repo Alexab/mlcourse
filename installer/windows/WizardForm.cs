@@ -584,7 +584,7 @@ namespace MLLab.Setup
             if (plan.ResetProgress)
             {
                 string root = plan.UserDir ?? InstallRecord.DefaultUserDir();
-                if (MessageBox.Show(this, "После установки сбросить зачёты, ответы и опыты в папке\n"
+                if (MessageBox.Show(this, "После установки сбросить зачёты, ответы и сохранённые результаты в папке\n"
                     + root + "?\n\nКод и файлы запусков сохранятся. Прежний прогресс останется в резервной копии.",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     return false;

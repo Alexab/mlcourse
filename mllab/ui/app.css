@@ -140,3 +140,43 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 .mathExplore output{display:flex;flex-wrap:wrap;gap:4px 14px;font-weight:650;font-size:15px}
 .paper .mathExplore p{margin:2px 0 9px;font-size:15px}
 .paper .mathExplore .observation{margin:7px 0 0;color:#374f55}
+
+/* Reading, investigation and conclusions are distinct parts of a lesson. */
+.lead{font-size:16px;color:#1b5148;margin:15px 0;line-height:1.55}
+#theory>.selfcheck{border-left:3px solid #65a997;margin:20px 0;padding-left:14px}
+#theory>.selfcheck p{margin:4px 0}
+.lab .eyebrow{letter-spacing:.08em;font-size:12px;color:var(--green);margin-bottom:5px}
+.timeline{position:sticky;top:56px;z-index:2;background:white;padding:2px 0 5px}
+.timeline .player{margin:3px 0;position:static;border:0;flex-wrap:nowrap}
+#play{min-width:76px;color:#fff;background:var(--green);border-color:var(--green)}
+#stepNumber{white-space:nowrap;font-variant-numeric:tabular-nums}
+.frame{padding:9px 12px;border-radius:8px;font-size:14px;background:#edf5f2;line-height:1.4;min-height:4.2em;overflow-wrap:anywhere}
+.frame strong{color:var(--green);margin-right:5px}
+.frame small{font-size:inherit}
+#settingsTitle{scroll-margin-top:160px}
+.landscape{display:grid;grid-template-columns:1.25fr 1fr;gap:6px;align-items:start;text-align:center;color:#36595b;font-size:14px}
+.landscape>div{min-width:0}
+.landscape svg{display:block;max-height:34vh}
+.rotate{display:flex;align-items:center;font-size:14px;gap:1em}
+.rotate input{flex:1}
+.bars .highlight{background:#ffefd2}
+.conceal .frame,.conceal #predictBox{display:none}
+.journey .jumps button{padding:7px 10px;white-space:nowrap}
+.journey #topLesson{min-width:0}
+@media(min-width:1220px) and (max-width:1370px){#topLesson strong{display:none}}
+@media(max-width:910px){.journey #topLesson span{display:none}.journey #topLesson b{display:inline}.journey .jumps button{padding-inline:6px}}
+@media(max-width:740px){.journey #topLesson{display:none}}
+@media(max-width:670px){.timeline{top:84px}.timeline .player{gap:3px}.timeline .player button,.timeline .player select{font-size:12px;min-width:25px;padding:4px}#play{min-width:55px}#stepNumber{font-size:12px}.frame{font-size:13px;padding:8px}.timeline #step{min-width:28px}.landscape{display:block}.landscape svg{max-height:250px}#settingsTitle{scroll-margin-top:195px}}
+@media(max-height:600px){.timeline{position:static}#settingsTitle{scroll-margin-top:0}}
+@media print{.timeline{position:static}.frame{display:block}}
+
+@media(min-width:671px) and (max-width:860px){header{padding-inline:1.6vw;gap:7px}.brand{gap:6px;font-size:18px}nav{gap:10px}nav a{font-size:13px}}
+.reading .definition{display:inline;padding:0;min-height:0;border:none;border-radius:0;font:inherit;color:inherit;background:transparent;text-underline-offset:3px;text-decoration:underline dotted #358777;cursor:help;white-space:normal}
+.reading .definition:hover,.reading .definition:focus-visible{background:#dff3ea;color:#07534c}
+.mathbox .katex-display>.katex{min-width:max-content}
+@media(min-width:1000px){.journey .jumps:before{content:'В занятии';align-self:center;color:var(--muted);font-size:13px;margin-right:10px}}
+.observations{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;font-size:13px;font-variant-numeric:tabular-nums;margin:10px 0}
+.observations div{display:grid;text-align:center;padding:3px;background:#e6f4f0;border-radius:4px;border-top:3px solid transparent}
+.observations .alarm{border-top-color:#233b62}
+.observations .mistake{background:#ffdfbd;color:#823710}
+@media(max-width:490px){.observations{grid-template-columns:repeat(4,1fr)}}

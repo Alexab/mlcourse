@@ -34,7 +34,7 @@ def svm(rng,t,e,C,outlier,line,angle,bias):
          'Σαy':alpha@(2*y-1) if not line else None,'Двойственная цель':alpha.sum()-.5*norm**2 if not line else None,'M':margins[i],'ξ':slacks[i],'α':alpha[i] if not line else None},
         ['№','M','ξ','Cξ','α','α(M−1+ξ)','(C−α)ξ','y'],
         [(j+1,r,z,C*z,None if line else a,None if line else a*(r-1+z),None if line else (C-a)*z,sign) for j,r,z,a,sign in zip(ids,margins,slacks,alpha,2*y-1)],
-        **cloud(x,y,ids,heat=field(lambda u:(u@w+b>=0).astype(int)),active=i,emphasis=alpha if not line else np.zeros(len(x)),lines=lines))
+        **cloud(x,y,ids,stepLimit=len(y)-1,heat=field(lambda u:(u@w+b>=0).astype(int)),active=i,emphasis=alpha if not line else np.zeros(len(x)),lines=lines))
 
 
 @register('04.04 04.05',7,True,kind=('Ядро',1,['Линейное','Квадратичное','RBF','Полиномиальное']),C=('Штраф C',2,.1,10,.1),gamma=('γ',.5,.1,3,.1),degree=('Степень',3,2,5,1),penalties=('Сравнение штрафов',0,['Скрыто','Показать']),mu=('Селективность μ',1,.1,3,.1))
@@ -69,7 +69,7 @@ def quadratic(rng,t,e,kind,C,gamma,degree,penalties,mu):
     return scene('Скалярные произведения','Для однородного квадратичного ядра три столбца φ образуют явное отображение. В остальных режимах они служат для сравнения. Ниже показана матрица Грама для первых 12 точек или всей выборки, если она меньше.',
           r'f_i=\sum_j\alpha_j y_jK_{ij}+b',{'Опорных':len(m.support_),'b':m.intercept_[0],'f':g[i]@a+m.intercept_[0],'Макс. |K−ΦΦᵀ|':abs(g-f@f.T).max()},
           ['№','x²','√2 xy','y²','αy','Вклад в f'],[(j+1,*v,z,z*k) for j,v,z,k in zip(ids,f,a,g[i])],
-          **cloud(x,y,ids,heat=field(m.predict),matrix=g[:12,:12],comparison=comparison,matrixAxes=[j+1 for j in ids[:12]],matrices=extra,active=i,emphasis=abs(a)))
+          **cloud(x,y,ids,stepLimit=len(y)-1,heat=field(m.predict),matrix=g[:12,:12],comparison=comparison,matrixAxes=[j+1 for j in ids[:12]],matrices=extra,active=i,emphasis=abs(a)))
 
 
 @register('04.06',14,True,h=('Окно сравнения',.5,.1,2,.1),epsilon=('Полуширина ε',.25,0,1,.05),C=('Штраф C',2,.1,10,.1),gamma=('γ',.7,.1,3,.1))
@@ -89,7 +89,7 @@ def svr(rng,t,e,epsilon,C,gamma,h):
     return scene('Коридор допустимой ошибки','На границе трубки потеря равна нулю, но объект может оставаться опорным.',
         rf'L=\max(0,{abs(r[t]):.3f}-{epsilon})={loss[t]:.3f}',{'Опорных':len(m.support_),'Сумма штрафов':C*sum(loss)},
         ['x','y','Остаток','Потеря'],zip(x,y,r,loss),
-        ids=ids,regression=True,points=np.c_[x,y,np.isin(np.arange(len(x)),m.support_)],active=t,
+        ids=ids,stepLimit=len(y)-1,regression=True,points=np.c_[x,y,np.isin(np.arange(len(x)),m.support_)],active=t,
         lines=[curve('SVR',u,z),curve('Надарая — Ватсон',u,nw),curve('+ ε',u,z+epsilon),curve('− ε',u,z-epsilon)])
 
 

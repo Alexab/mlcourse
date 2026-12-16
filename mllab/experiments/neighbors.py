@@ -25,7 +25,7 @@ def metric(rng,t,e,p,w):
         rf'\rho=( {w}|x_1|^{{{p}}}+|x_2|^{{{p}}})^{{1/{p}}}',
         {'Ближайший':ids[order[0]]+1,'По осям':w**(1/p)+1,'По диагонали':(w+1)**(1/p)},
         ['Объект','x₁','x₂','ρ'],[(i+1,*z,r) for i,z,r in zip(ids,x,d)],
-        **cloud(x,y,ids,focus=[0,0],active=order[min(t,len(x)-1)],lines=[curve('ρ = 1',*v.T),curve('Сосед',*np.vstack(([0,0],x[order[min(t,len(x)-1)]])).T)]))
+        **cloud(x,y,ids,focus=[0,0],stepLimit=len(x)-1,active=order[min(t,len(x)-1)],lines=[curve('ρ = 1',*v.T),curve('Сосед',*np.vstack(([0,0],x[order[min(t,len(x)-1)]])).T)]))
 
 
 def votes(d,y,k,mode):
@@ -51,12 +51,12 @@ def knn(rng,t,e,k,mode,u,v):
     w,s=votes(dist,y,k,mode)
     a,b=s[0]
     idx=np.argsort(dist[0],kind='stable')
-    count=k if t==0 else min(k,t)
-    return scene('Кто определяет ответ?', 'Серая область ничьей не получает класс. При совпадении с запросом в режиме 1/d голосуют только совпавшие соседи. Шаг 0 показывает все связи. Шаги 1…k открывают их по рангу. Итог учитывает все k.',
+    count=min(k,t)
+    return scene('Кто определяет ответ?', 'Серая область ничьей не получает класс. При совпадении с запросом в режиме 1/d голосуют только совпавшие соседи. В начале связи скрыты. Шаги 1…k открывают их по рангу. Итог учитывает все k.',
         rf'\Gamma_A={a:.3f},\quad\Gamma_B={b:.3f}',
         {'Фактическое k':k,'Решение':{0:'A',1:'B',-1:'ничья'}[winner(s)[0]],'Перевес A':a-b},
         ['№','Класс','d','Ранг','Вес'],[(i+1,'AB'[j],r,l+1,z) for i,j,r,l,z in zip(ids,y,dist[0],idx.argsort(),w[0])],
-        **cloud(x,y,ids,focus=q,stepLimit=k,bars=[('A',a),('B',b)],links=[[q,x[i]] for i in idx[:count]],active=idx[count-1],
+        **cloud(x,y,ids,focus=q,stepLimit=k,bars=[('A',a),('B',b)],links=[[q,x[i]] for i in idx[:count]],active=idx[count-1] if count else -1,
             heat=field(lambda a:winner(votes(cdist(a,x),y,k,mode)[1]))))
 
 
@@ -100,9 +100,14 @@ def parzen(rng,t,e,h,kind,adapt,u,v):
           lines=[curve('Ширина',u+r*np.cos(theta),v+r*np.sin(theta))] if r<6 else []))
 
 
-@register('02.05',15, True, mode=('Алгоритм',0,['STOLP','Потенциалы']),h=('Радиус',1,.2,3,.1),delta=('Порог шума',-.7,-1,0,.05))
-def stolp(rng,t,e,mode,h,delta):
-    x,y,ids=points(rng,e,n=12)
+@register('02.05',15, True, mode=('Алгоритм',0,['STOLP','Потенциалы']),sample=('Данные',0,['Две пары облаков','Случайная выборка']),h=('Радиус',1,.2,3,.1),delta=('Порог шума',-.7,-1,0,.05))
+def stolp(rng,t,e,mode,h,delta,sample):
+    base=None
+    if not sample:
+        # The two diagonal islands of each class cannot be covered by one prototype.
+        centers=np.repeat([[-2,-1.7],[1.5,1.3],[-1.5,1.7],[1.9,-1.6]],6,axis=0)
+        base=np.c_[centers+rng.normal(0,.35,(24,2)),np.repeat([0,1],12)]
+    x,y,ids=points(rng,e,base,n=12)
     require_binary(y)
     K=kernel(cdist(x,x)/h,4)
     K0=K.copy()
@@ -116,19 +121,21 @@ def stolp(rng,t,e,mode,h,delta):
             j=np.argmax(np.where(y==cls,margins,-np.inf))
             weights[j]=1
             ok[j]=True
-    last=None
-    for _ in range(t):
+    frames=[(weights.copy(),None)]
+    for step in range(16):
         m=(K@(sign*weights))*sign
         bad=(m<=0) if mode else (m<=0)&ok&(weights==0)
-        if not bad.any():break
-        last=np.argmin(np.where(bad,m,np.inf))
-        weights[last]+=1
+        if not bad.any() or step==15:break
+        selected=np.argmin(np.where(bad,m,np.inf))
+        weights[selected]+=1
+        frames.append((weights.copy(),selected))
+    weights,last=frames[min(t,step)]
     v=sign*weights
     return scene('Сколько объектов оставить?','Учебный STOLP использует нормированный отступ без собственного голоса и сохраняет по представителю каждого класса. В режиме потенциалов шаг усиливает объект с худшим отступом.',
         rf'\Gamma_A-\Gamma_B=\sum_i \gamma_i(1-2y_i)K(d_i/{h})',
         {'Эталонов':np.count_nonzero(weights),'Ошибок и ничьих':np.sum((K@v)*sign<=0)},
         ['№','Отступ LOO','Вес','Текущий M'],[(i+1,m,w,b) for i,m,w,b in zip(ids,margins,weights,(K@v)*sign)],
-        **cloud(x,y,ids,active=last,emphasis=weights,heat=field(lambda a:winner(kernel(cdist(a,x)/h,4)@(np.eye(2)[y]*weights[:,None])))))
+        **cloud(x,y,ids,stepLimit=step,active=last,emphasis=weights,heat=field(lambda a:winner(kernel(cdist(a,x)/h,4)@(np.eye(2)[y]*weights[:,None])))))
 
 
 @register('02.06 X.02',10,h=('Ширина h',.8,.1,3,.1),kind=('Ядро',4,KERNELS),k=('Соседей k',5,1,12,1),n=('Число точек',25,12,80,1))

@@ -43,6 +43,6 @@ if '--upgrade' in sys.argv:
         assert len(record['shortcuts'])==7 and all(Path(link).is_relative_to(temp) for link in record['shortcuts'])
         assert Path(record['runtime_dir'])!=previous and python.is_file()
         assert (db.read_bytes(),project.read_bytes())==original
-        print('dev3 to dev4: files preserved, 6 local menu links and 1 desktop link')
+        print('dev3 to current build: files preserved, 6 local menu links and 1 desktop link')
 else:
     run(out/'Класс № 3 Offline',out)

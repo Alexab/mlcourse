@@ -41,6 +41,8 @@ for path in sorted(ROOT.glob('*.md')):
         if key.strip() in LESSONS:raise ValueError(key)
         LESSONS[key.strip()]=body.strip()
 
+LEADS = dict(line.split(' ',1) for line in (ROOT/'orientation.txt').read_text(encoding='utf8').splitlines() if line.strip())
+
 LAB_MAP=['00.03','02.02','03.05','04.05','05.04','06.03','07.02','09.01','07.06','08.02','11.03','11.05']
 
 
@@ -81,8 +83,8 @@ def lesson(key,seed):
     ex=None
     if key in problems.BANK:
         ex=problems.problem(key,seed,0,example=True)[0]
-    return dict(**unit,body=text,details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
-                steps=m.steps,controls=m.controls,editable=m.editable,example=ex,
+    return dict(**unit,lead=LEADS[key],body=text,details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
+                engine=m.calc.__name__,steps=m.steps,sweep=m.sweep,descending=m.descending,controls=m.controls,editable=m.editable,example=ex,
                 tasks=questions(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
 
 
@@ -91,6 +93,7 @@ def validate():
     for key,u in UNITS.items():
         try:
             model(key)
+            if not LEADS.get(key):errors.append(f'{key} · нет введения')
             if key not in LESSONS and key not in LABS:errors.append(f'{key} · нет объяснения')
             if u['route']=='core' and key not in problems.BANK:errors.append(f'{key} · нет проверки')
             for dep in u['requires']:

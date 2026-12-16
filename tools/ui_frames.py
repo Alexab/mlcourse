@@ -1,0 +1,122 @@
+"""Exercise every playback sequence through Chromium in an isolated profile."""
+from pathlib import Path
+import tempfile
+import threading
+import json
+from playwright.sync_api import sync_playwright
+from mllab.server import create_server
+from mllab.courseware import UNITS
+
+
+def check():
+    out=Path('artifacts')
+    out.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
+        server=create_server(Path(home))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        browser=pw.chromium.launch()
+        p=browser.new_page(viewport={'width':1366,'height':825})
+        p.set_default_timeout(12000)
+        origin=f'http://127.0.0.1:{server.server_port}/'
+        errors=[]
+        p.on('pageerror',lambda e:errors.append(str(e)))
+        p.on('console',lambda m:errors.append(m.text[:180]) if m.type in ['error','warning'] else None)
+        p.on('request',lambda r:errors.append(r.url[:100]) if not r.url.startswith((origin,'blob:','data:')) else None)
+
+        def open_page(key,demo=True):
+            p.goto(origin+('#demo/' if demo else '#lesson/')+key)
+            p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=key)
+            p.wait_for_selector('#formula .katex')
+
+        report={}
+        try:
+            open_page('01.03',False)
+            assert not p.locator('#root a[href^="#demo/"]').count()
+            assert 'Ваш прогноз' not in p.inner_text('#root')
+            assert 'Средняя абсолютная ошибка' in p.inner_text('#explanation')
+            p.locator('#explanation .definition').filter(has_text='MAE').first.click()
+            assert 'Среднее абсолютное' in p.inner_text('dialog')
+            p.click('#closeDialog')
+            p.click('header a[href="#demo"]')
+            p.click('main a[href="#demo/01.05"]')
+            p.wait_for_selector('#leaveDemo')
+            before=p.inner_text('.matrix')
+            p.click('#play')
+            p.wait_for_function("a=>document.querySelector('.matrix').innerText!==a",arg=before)
+            p.click('#play')
+            assert p.locator('.observations>div').count()==12
+            p.click('#leaveDemo')
+            p.wait_for_selector('#another')
+            assert p.url.endswith('#lesson/01.03')
+            for k in UNITS:
+                open_page(k)
+                # Exercise the real playback timer, then advance manually.
+                if p.is_visible('#play'):
+                    p.select_option('#speed','600')
+                result=p.evaluate("""async ()=>{
+                  const el=q=>document.querySelector(q),step=el('#step')
+                  const output={frames:0,played:false,same:[],noGraphChange:[],invalid:[]}
+                  let graphic,description
+                  for(let i=0;i<130;i++){
+                    if(i){
+                      const old=el('#graphic').firstElementChild
+                      if(i===1){
+                        if(!el('#play').innerText.includes('Пуск'))throw Error('Missing start')
+                        el('#play').click()
+                      }else el('#next').click()
+                      const end=performance.now()+8000
+                      while(old===el('#graphic').firstElementChild){
+                        if(performance.now()>end)throw new Error('No step '+i)
+                        await new Promise(r=>setTimeout(r,5))
+                      }
+                      if(i===1){
+                        if(el('#play').innerText.includes('Пауза'))el('#play').click()
+                        if(step.value!=='1'||el('#play').innerText.includes('Пауза'))throw Error('Playback')
+                        output.played=true
+                      }
+                    }
+                    const html=el('#graphic').innerHTML.replace(/clip-[a-z0-9]+/g,'clip')
+                    const msg=el('.frame').innerText
+                    if(/undefined|NaN|Infinity/.test(msg+html)||!msg||!html)output.invalid.push(i)
+                    if(html===graphic)output.noGraphChange.push(i)
+                    if(html===graphic&&msg===description)output.same.push(i)
+                    description=msg;graphic=html
+                    output.frames++
+                    if(el('#next').disabled)break
+                  }
+                  output.end=step.value
+                  if(output.frames===1&&el('.player').offsetHeight)throw Error('static player')
+                  return output
+                }""")
+                report[k]=result
+                if result['same'] or result['invalid'] or result['noGraphChange']:
+                    print(k,result,flush=True)
+                if k in ['01.04','01.05','03.01','03.02','02.05','07.02','08.02','09.08','11.04']:
+                    p.click('#toPlot')
+                    p.screenshot(path=out/('end-'+k+'.png'))
+                if k=='03.06':
+                    p.select_option('[data-key=mode]','1')
+                    p.wait_for_selector('.player',state='hidden')
+                    p.select_option('[data-key=mode]','0')
+                    p.wait_for_selector('.player')
+            for key,step in [('01.03',1),('01.04',11),('01.05',11),('03.01',6),('03.02',8),('11.03',3)]:
+                open_page(key,False)
+                p.locator('#step').evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input'))}",step)
+                p.wait_for_function("n=>document.querySelector('#stepNumber').textContent.startsWith(n+' /')&&document.querySelector('#computation .active')",arg=step)
+                p.wait_for_timeout(300)
+                p.click('#toPlot')
+                p.wait_for_timeout(1300)
+                p.screenshot(path=out/('read-'+key+'.png'))
+            print('Playback:',len(report),'pages,',sum(r['played'] for r in report.values()),'timers,',sum(r['frames'] for r in report.values()),'frames. Errors:',errors[:8])
+            assert not errors
+            assert not any(v['invalid'] or v['same'] or v['noGraphChange'] for v in report.values())
+        finally:
+            (out/'frames.json').write_text(json.dumps(report,indent=2),encoding='utf8')
+            browser.close()
+            server.shutdown()
+            server.server_close()
+            server.service.jobs.close()
+
+
+if __name__=='__main__':
+    check()

@@ -9,11 +9,11 @@ const text=(x,y,s,a={})=>tag('text',{x,y,fill:'#425b5f','font-size':13,'text-anc
 const path=(d,stroke='#94aaa4',w=1,a={})=>tag('path',{d,fill:'none',stroke,'stroke-width':w,...a})
 const svg=(body,h=320,cls='',attr={})=>tag('svg',{viewBox:`0 0 600 ${h}`,class:'plot '+cls,'aria-label':'Схема вычисления',...attr},body)
 
-function matrix(a,box,labels,confusion=false){
+function matrix(a,box,labels,confusion=false,names=null){
  let max=Math.max(1,...a.flat().map(Math.abs))
  return `<div class="matrix"><table>${labels?'<tr><th>'+(confusion?'Факт ↓ / ответ →':'№')+'</th>'+labels.map(x=>`<th>${esc(x)}</th>`).join('')+'</tr>':''}${a.map((row,i)=>`<tr>${labels?`<th>${esc(labels[i])}</th>`:''}${row.map((v,j)=>{
  let sel=box&&i>=box[0]&&j>=box[1]&&i<box[0]+box[2]&&j<box[1]+box[2]
- return `<td style="background:${v<0?'#ffc9ac':'#69caa5'}${Math.round(20+180*Math.abs(v)/max).toString(16).padStart(2,'0')};${sel?'outline:2px solid #ca5e26;outline-offset:-2px':''}">${num(v)}</td>`
+ return `<td style="background:${v<0?'#ffc9ac':'#69caa5'}${Math.round(20+180*Math.abs(v)/max).toString(16).padStart(2,'0')};${sel?'outline:2px solid #ca5e26;outline-offset:-2px':''}">${names?`<b>${esc(names[i][j])}</b>　`:''}${num(v)}</td>`
  }).join('')}</tr>`).join('')}</table></div>`
 }
 function network(n){
@@ -22,18 +22,18 @@ function network(n){
  for(let j=0;j<edges.length;j++){
  let ab=edges[j];if(!ab)continue
  let [[x,y],[u,v]]=ab.map(i=>pos[i])
- let f=j===n.edge
+ let f=n.phase===0?j<6:n.phase===1?j>=6:n.phase===2?j>=6:n.phase===3?j<6:j===n.edge
  out+=path(`M${x} ${y}L${u} ${v}`,f?'#d25c27':'#779892',f?5:1.6)
  let r=y===v?.5:.35
  out+=text(x+r*(u-x),y+r*(v-y)-8,num(n.weights[j]),{'font-weight':f?700:500})
  }
  n.layers.flat().forEach((a,i)=>{
  let [x,y]=pos[i]
- out+=tag('circle',{cx:x,cy:y,r:38,fill:'#e5f4ed',stroke:color(0),'stroke-width':2})
+ out+=tag('circle',{cx:x,cy:y,r:38,fill:([0,3].includes(n.phase)?[2,3].includes(i):[1,2].includes(n.phase)?i===4:n.phase===5)?'#ffdda1':'#e5f4ed',stroke:color(0),'stroke-width':2})
  out+=text(x,y-5,['x₁','x₂','h₁','h₂','p'][i],{'font-size':16,'font-weight':600})+text(x,y+15,num(+a.toFixed(5)))
  if(i>=2){const j=[2,5,8][i-2];out+=text(x,y+56,'b = '+num(n.weights[j]),j===n.edge?{fill:'#b44723','font-weight':700}:{})}
  })
- return svg(out+text(300,315,n.reverse?'← Ошибка распространяется от выхода':'Вычисление от входа к выходу →'),332)
+ return svg(out+text(300,315,['Входы → скрытые нейроны','Скрытые нейроны → выход','← Ошибка выходного нейрона','← Ошибки скрытых нейронов','Численная проверка выбранной производной','Повторный расчёт с новыми весами →'][n.phase]),332)
 }
 function tree(nodes){
  let out='',x=[300,150,450,75,225,375,525],y=[32,114,114,203,203,203,203]
@@ -49,9 +49,9 @@ function dendro(d){
  return svg(d.path.map(([xx,yy])=>path(xx.map((x,j)=>`${j?'L':'M'}${x*5.6+20} ${y(yy[j])}`).join(''),color(0),2)).join('')+
  d.labels.map((v,i)=>text(48+56*i,289,v,{fill:color(d.groups[v]),'font-weight':700,'font-size':16})).join('')+(d.h==null?'':path(`M10 ${y(d.h)}H590`,color(1),2,{'stroke-dasharray':'5 3'})),302)
 }
-function bars(values){
+function bars(values,active){
  let max=Math.max(...values.map(a=>Math.abs(a[1])),1e-10)
- return '<div class="bars">'+values.map(([k,v])=>`<div><span>${esc(k)}</span><b style="background:${color(v<0?1:0)};width:${100*Math.abs(v)/max}%"></b><em>${num(v)}</em></div>`).join('')+'</div>'
+ return '<div class="bars">'+values.map(([k,v],i)=>`<div class="${i===active?'highlight':''}"><span>${esc(k)}</span><b style="background:${color(v<0?1:0)};width:${100*Math.abs(v)/max}%"></b><em>${num(v)}</em></div>`).join('')+'</div>'
 }
 export function cartesian(s,edit=false,isometric=false){
  let pts=s.points||[],curves=s.lines||[], coords=[...pts,...curves.flatMap(l=>l.xy),...(s.centers||[]),...(s.focus?[s.focus]:[])].filter(([a,b])=>a!==null&&b!==null)
@@ -60,7 +60,7 @@ export function cartesian(s,edit=false,isometric=false){
   let a=Math.min(...v),b=Math.max(...v),pad=(b-a)*.09||1
   return [a-pad,b+pad]
  }
- let [x0,x1,y0,y1]=s.heat?.bounds||[...bounds(coords.map(z=>z[0])),...bounds(coords.map(z=>z[1]))]
+ let [x0,x1,y0,y1]=s.bounds||s.heat?.bounds||[...bounds(coords.map(z=>z[0])),...bounds(coords.map(z=>z[1]))]
  const scale=Math.min(530/(x1-x0),275/(y1-y0))
  const width=isometric?scale*(x1-x0):530,height=isometric?scale*(y1-y0):275
  const left=315-width/2,top=156.5-height/2,bottom=top+height,right=left+width
@@ -96,12 +96,25 @@ export function cartesian(s,edit=false,isometric=false){
       }
     }
  }
- for(let i=0;i<=5;i++){
-  const x=left+i*width/5,y=bottom-i*height/5
-  bg+=path(`M${x} ${top}V${bottom} M${left} ${y}H${right}`,'#28463e21')+text(x,bottom+18,num(+(x0+(x1-x0)*i/5).toPrecision(3)))+text(left-5,y+4,num(+(y0+(y1-y0)*i/5).toPrecision(3)),{'text-anchor':'end','font-size':11})
+ function ticks(a,b){
+   const target=(b-a)/6,base=10**Math.floor(Math.log10(target))
+   const step=base*([1,2,2.5,5,10].find(f=>f*base>=target)||10)
+   const start=Math.ceil(a/step-1e-10)
+   return Array.from({length:Math.max(0,Math.floor(b/step+1e-10)-start+1)},(_,i)=>+((start+i)*step).toPrecision(6))
  }
+ for(const v of (s.axes?.[0]==='Степень полинома'?[1,2,3,4,5,6,7,8,9,10,11,12]:ticks(x0,x1))){
+   const x=X(v)
+   bg+=path(`M${x} ${top}V${bottom}`,'#28463e21')+text(x,bottom+18,num(v))
+ }
+ for(const v of ticks(y0,y1)){
+   const y=Y(v)
+   bg+=path(`M${left} ${y}H${right}`,'#28463e21')+text(left-5,y+4,num(v),{'text-anchor':'end','font-size':12})
+ }
+ if(s.axes)bg+=text(left,13,s.axes[1]+' ↑',{'text-anchor':'start','font-weight':600})+text(right,bottom+38,s.axes[0]+' →',{'text-anchor':'end','font-weight':600})
  if(x0<0&&x1>0)bg+=path(`M${X(0)} ${top}V${bottom}`)
  if(y0<0&&y1>0)bg+=path(`M${left} ${Y(0)}H${right}`)
+ for(let [level,x,y,u,v] of s.splits||[])body+=path(`M${X(x)} ${Y(y)}L${X(u)} ${Y(v)}`,level===s.depth?'#303b98':'#627780',level===s.depth?3:1,{'stroke-dasharray':'5 3'})
+ if(s.cursor!=null)body+=path(`M${X(s.cursor)} ${top}V${bottom}`,'#263b68',2.4,{'stroke-dasharray':'7 4'})
  for(let [a,b] of s.links||[]){
    const x=X(b[0]),y=Y(b[1]),dx=x-X(a[0]),dy=y-Y(a[1])
    body+=path(`M${X(a[0])} ${Y(a[1])}L${x} ${y}`,s.continuous?color(1):'#42696199',s.continuous?2.5:1.6,s.continuous?{}:{'stroke-dasharray':'4 3'})
@@ -113,18 +126,22 @@ export function cartesian(s,edit=false,isometric=false){
    if(x===null||y===null){start=true;continue}
    d+=(start?'M':'L')+X(x)+' '+Y(y);start=false
   }
-  body+=path(d,color(i),2.6)
-  legend+=`<span><i class="swatch" style="background:${color(i)}"></i>${esc(l.label)}</span>`
+  if(s.surface){
+    body+=path(d,'white',6)+path(d,'#be4317',3.3)
+    for(let [x,y] of l.xy)body+=tag('circle',{cx:X(x),cy:Y(y),r:3.6,fill:'#be4317',stroke:'white'})
+  }else body+=path(d,color(l.color??i),2.6)
+  legend+=`<span><i class="swatch" style="background:${s.surface?'#be4317':color(l.color??i)}"></i>${esc(l.label)}</span>`
  })
  pts.forEach(([a,b,g],i)=>{
     let x=X(a),y=Y(b),r=pts.length>60?3.5:5.7
+    if(i===s.active)body+=tag('circle',{cx:x,cy:y,r:r+8,fill:'#fff3ae88',stroke:'#273674','stroke-width':2.8})
     if(s.emphasis?.[i]>0||i===s.active)body+=tag('circle',{cx:x,cy:y,r:r+3+Math.min(9,Math.sqrt(s.emphasis?.[i]||0)*2),fill:'none',stroke:i===s.active?'#302927':color(g),'stroke-width':2})
     let attr={'data-point':i,class:'dot',fill:color(g),stroke:'white','stroke-width':1.2}
     let tip=tag('title',{},`${s.labels?.[i]??(s.ids?.[i]??i)+1}${s.clusterMode?' · эталон '+'AB'[s.originalLabels[i]]+' · группа '+(g+1):''} · (${num(a)}, ${num(b)})`)
     body+=g===1?tag('rect',{...attr,x:x-r,y:y-r,width:r*2,height:r*2,rx:1},tip):tag('circle',{...attr,cx:x,cy:y,r},tip)
     if(s.labels||pts.length<=12)body+=text(x,y-11,s.labels?.[i]??(s.ids?.[i]??i)+1)
  })
- for(let [a,b] of [...(s.centers||[]),...(s.focus?[s.focus]:[])]){
+ for(let [a,b] of [...(s.markers||[]),...(s.centers||[]),...(s.focus?[s.focus]:[])]){
     let x=X(a),y=Y(b)
     body+=path(`M${x-8} ${y}h16 M${x} ${y-8}v16`,'white',6)+path(`M${x-8} ${y}h16 M${x} ${y-8}v16`,'#18302f',3)
  }
@@ -133,11 +150,42 @@ export function cartesian(s,edit=false,isometric=false){
  else if(edit&&!s.regression)legend+=' <span>● A　■ B</span>'
  const clip=`clip-${Math.random().toString(36).slice(3)}`
  const trim=isometric?Math.max(0,Math.min(left-55,600-right-30)):0
- return svg(bg+`<clipPath id="${clip}"><rect x="${left-5}" y="${top-7}" width="${width+10}" height="${height+14}"/></clipPath><g clip-path="url(#${clip})">${body}</g>`,323,edit?'edit':'',{viewBox:`${trim} 0 ${600-2*trim} 323`,'data-bounds':JSON.stringify([x0,x1,y0,y1,left,width,bottom,height])})+`<div class="legend">${legend}</div>`
+ return svg(bg+`<clipPath id="${clip}"><rect x="${left-5}" y="${top-7}" width="${width+10}" height="${height+14}"/></clipPath><g clip-path="url(#${clip})">${body}</g>`,s.axes?341:323,edit?'edit':'',{viewBox:`${trim} 0 ${600-2*trim} ${s.axes?341:323}`,'data-bounds':JSON.stringify([x0,x1,y0,y1,left,width,bottom,height])})+`<div class="legend">${legend}</div>`
 }
 
-export function charts(s,edit,key){
+// Orthographic projection of the same sampled loss as the contour map.
+export function surface(s,angle=-26){
+ const z=s.heat.z,hi=Math.max(...z.flat())||1,span=s.heat.bounds[1]
+ const c=Math.cos(angle*Math.PI/180),d=Math.sin(angle*Math.PI/180)
+ const depth=(x,y)=>(x*d+y*c)/span
+ const project=([x,y,q])=>[300+184*(x*c-y*d)/span,315-77*depth(x,y)-190*q/hi]
+ const line=(points,stroke,width=1,attr={})=>path(points.map((p,i)=>(i?'L':'M')+project(p).join(' ')).join(''),stroke,width,attr)
+ const label=(p,str)=>{const [x,y]=project(p);return text(x,y,str,{'font-size':21,'font-weight':650})}
+ let html='',faces=[]
+ const node=(i,j)=>[span*(2*j/(z.length-1)-1),span*(2*i/(z.length-1)-1),z[i][j]]
+ for(let i=0;i<z.length-1;i+=2)for(let j=0;j<z.length-1;j+=2){
+    let face=[node(i,j),node(i+2,j),node(i+2,j+2),node(i,j+2)]
+    const f=face.reduce((v,p)=>v+p[2],0)/(4*hi)
+    faces.push([depth(...node(i+1,j+1)),tag('polygon',{points:face.map(p=>project(p).join(',')).join(' '),
+        stroke:'#397e7d','stroke-width':.85,fill:'hsl('+(155+42*f)+' 45% '+(92-55*Math.sqrt(f))+'%)'})])
+ }
+ html+=line([[-span,0,0],[span,0,0]],'#47706d')+line([[0,-span,0],[0,span,0]],'#47706d')
+ html+=faces.sort((a,b)=>b[0]-a[0]).map(v=>v[1]).join('')
+ const axis=[-span,Math.sign(d||1)*span,0]
+ html+=line([axis,[-span,axis[1],hi]],'#254b54',2)+label([-span,axis[1],hi*1.07],'Q')
+ html+=label([span*1.15,0,z[(z.length-1)/2].at(-1)],'x')+label([0,span*1.13,z.at(-1)[(z.length-1)/2]],'y')
+ const pts=s.surface.filter(([x,y])=>Math.max(Math.abs(x),Math.abs(y))<=span)
+ html+=line(pts,'#fff',8)+line(pts,'#bd3c16',4)
+ pts.forEach((v,i)=>{
+   const [cx,cy]=project(v),last=i===s.surface.length-1
+   html+=tag('circle',{cx,cy,r:last?10:4.5,stroke:'#fff','stroke-width':2,fill:last?'#1e2b4d':'#bd3c16'},tag('title',{},'Q = '+num(v[2])))
+ })
+ return svg(html,440,'surface',{'aria-label':'Траектория на поверхности Q(x, y)'})
+}
+export function charts(s,edit,key,angle){
  let html=cartesian(s,edit,/^(11\.01|02\.0[1-5]|03\.0[123]|04\.0[1-5]|06\.0[56]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
+ if(s.surface)html='<div class="landscape"><div><strong>Поверхность Q(x, y)</strong><div class="mesh">'+surface(s,angle)+'</div></div><div><strong>Вид сверху</strong>'+html+'</div></div>'
+ if(s.preview)html='<h3>Строки '+s.preview.first+'–'+(s.preview.first+s.rows.length-1)+'</h3>'+table(s.columns,s.rows,s.active)+html
  if(s.network)html+=network(s.network)
  if(s.tree)html+=tree(s.tree)
  if(s.dendro)html+=dendro(s.dendro)
@@ -145,8 +193,14 @@ export function charts(s,edit,key){
  if(s.comparison)html+='<h3>'+esc(s.comparison.title)+'</h3>'+cartesian(s.comparison,false,!!s.clusterMode)
  if(s.distances)html+='<h3>Расстояния между текущими группами</h3>'+matrix(s.distances.values,null,s.distances.axes)
  if(s.matrixTitle)html+='<h3>'+esc(s.matrixTitle)+'</h3>'
- if(s.matrix)html+=matrix(s.matrix,s.matrixBox,s.matrixLabels||s.matrixAxes,!!s.matrixLabels)
+ if(s.matrix)html+=matrix(s.matrix,s.matrixBox,s.matrixLabels||s.matrixAxes,!!s.matrixLabels,s.matrixNames)
+ if(s.observations){
+   html+='<h3>Балл, факт и решение по каждой записи</h3><div class="observations">'+s.observations.map(([score,fact,alarm])=>{
+     const cell=fact?(alarm?'TP':'FN'):(alarm?'FP':'TN')
+     return `<div class="${alarm?'alarm':''} ${fact!==alarm?'mistake':''}"><b>${num(score)}</b><span>${fact?'Отказ':'Норма'}</span><strong>${cell}</strong></div>`
+   }).join('')+'</div><small>Тёмная черта сверху означает тревогу. Ошибочные решения выделены оранжевым.</small>'
+ }
  for(let [key,m] of s.matrices||[])html+=`<h3>${esc(key)}</h3>`+matrix(m,key==='Отклик'?s.outputBox:null)
- if(s.bars)html+=bars(s.bars)
+ if(s.bars)html+=bars(s.bars,s.activeBar??(!s.points?s.active:null))
  return html
 }

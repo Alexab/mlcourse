@@ -253,7 +253,7 @@ namespace MLLab.Setup
                     var yes=new Button {Text="Сбросить",Enabled=false,DialogResult=DialogResult.OK,AutoSize=true};
                     var no=new Button {Text="Отмена",DialogResult=DialogResult.Cancel,AutoSize=true};
                     panel.Controls.Add(new Label {AutoSize=true,MaximumSize=new Size(400,0),UseMnemonic=false,
-                        Text="Зачёты, ответы и сохранённые опыты будут сброшены.\n"+workspace+
+                        Text="Зачёты, ответы и сохранённые эксперименты будут сброшены.\n"+workspace+
                         "\n\nБаза сохранится в backups. Проекты и результаты останутся. Сохраните изменения в редакторе.\n\nВведите СБРОС для подтверждения."});
                     panel.Controls.Add(line);
                     var buttons=new FlowLayoutPanel{AutoSize=true};

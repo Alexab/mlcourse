@@ -2,7 +2,7 @@ import numpy as np
 from scipy.special import expit, softmax
 from . import register,scene,curve,field,cloud,points,require_binary
 
-@register('03.01 03.02',32,eta=('Шаг η',.12,.01,.5,.01),mode=('Метод',0,['Градиент','SGD','Momentum','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Шум одного примера',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
+@register('03.01 03.02',32,eta=('Шаг η',.22,.01,.5,.01),mode=('Метод',0,['Полный градиент','SGD · случайный пакет','Инерция (Momentum)','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Разброс градиента',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
 def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v):
     a=1 if shape==0 else 8
     def loss(w):
@@ -16,23 +16,57 @@ def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v):
     path=[w.copy()]
     history=[]
     avg=loss(w)
+    stochastic=mode in (1,2,3)
+    # The 32 terms are eight copies of each sign combination. Their mean is Q.
+    # Drawing with replacement keeps E(g)=grad Q and Var(g_j)=noise²/B.
     for i in range(t+1):
         g=grad(w)
         avg=.8*avg+.2*loss(w)
         sample=grad(w-eta*.8*speed if mode==3 else w)
-        if mode in [1,2,3]:
-            # Same 32 independent perturbations for each step at every batch size.
-            sample+=rng.normal(0,noise,(32,2))[:batch].mean(0)
+        if stochastic:
+            sample+=noise*rng.choice([-1.,1.],(32,2))[:batch].mean(0)
         history.append([i,*w,*g,loss(w),avg,*sample])
-        if i==t or np.linalg.norm(w)>10:break
+        diverged=np.linalg.norm(w)>10
+        done=diverged or (not (stochastic and noise) and np.linalg.norm(g)<1e-6 and
+                          (mode not in (2,3) or np.linalg.norm(speed)<1e-6))
+        if i==t or done:break
         speed=(.8*speed if mode in [2,3] else 0)+sample
         if mode==4:speed/=np.array([max(.5,3*w[0]**2-2) if shape==2 else 1,a])+.5
         w=w-eta*speed
         path.append(w.copy())
-    return scene('Траектория параметров',('Стохастический пример добавляет к Q случайную линейную функцию с нулевым средним. Последние столбцы показывают градиент пакета. ' if mode in [1,2,3] else '')+'Крест — текущая точка. Стрелка показывает направление локального спуска. Следите за шагом вдоль крутой оси. При выходе за радиус 10 расчёт останавливается.',
+    metrics={'Итерация':i,'Q':loss(w),'Норма градиента':np.linalg.norm(g)}
+    compare=None
+    summary='Высота и цвет задают Q. На виде сверху крест отмечает параметры, стрелка — направление минус точного градиента. Оранжевый путь соединяет реальные шаги.'
+    if stochastic:
+        # Staircase for the completed full updates at exactly the same example budget.
+        # Q itself is diagnostic and does not enter the stochastic updates.
+        full=path[0].copy()
+        budget=i*batch
+        spent=[0];exact=[loss(full)]
+        for j in range(1,budget//32+1):
+            spent.extend([32*j]*2)
+            full=full-eta*grad(full)
+            exact.extend([exact[-1],loss(full)])
+            if np.linalg.norm(full)>10:break
+        finished=(len(spent)-1)//2
+        if spent[-1]<budget and np.linalg.norm(full)<=10:
+            spent.append(budget);exact.append(exact[-1])
+        metrics.update({'Примеров':budget,'Полных шагов':finished,'Q полного метода':exact[-1],'EMA':avg})
+        compare=dict(title='Потеря Q в зависимости от числа обработанных примеров',
+                     axes=['Обработано примеров','Потеря Q'],bounds=[0,max(32,budget),0,max(.1,max(exact),max(row[5] for row in history))*1.06],
+                     focus=[budget,loss(w)],markers=[[spent[-1],exact[-1]]],
+                     lines=[curve(['','SGD','Инерция','Нестеров'][mode],np.arange(i+1)*batch,np.array(history)[:,5]),
+                            curve('Полный градиент',spent,exact)])
+        summary+=' Пакет выбирается с возвращением. Для полного шага нужны 32 примера. На нижнем графике сравнивайте высоты при одном бюджете. Время реализации и вычисление Q для показа в бюджет не входят.'
+        if np.linalg.norm(full)>10:summary+=' Полный метод вышел за радиус 10, его линия оборвана.'
+    if done:summary+=' Расчёт остановлен. '+('Точка вышла за радиус 10.' if diverged else 'Норма градиента меньше 10⁻⁶.')
+    span=max(3.2,np.max(np.abs(path))*1.12)
+    bounds=(-span,span,-span,span)
+    return scene('Спуск по поверхности потерь',summary,
         r'Q=\tfrac14(x^2-2)^2+4y^2' if shape==2 else rf'Q=(x^2+{a}y^2)/2',
-        {'Итерация':i,'Q':loss(w),'Норма градиента':np.linalg.norm(g),'EMA':avg},
-        ['Шаг','x','y','∂x','∂y','Q','EMA','g₁ шага','g₂ шага'],history,active=i,focus=w,heat=field(loss),continuous=True,
+        metrics,
+        ['Шаг','x','y','∂x','∂y','Q','EMA','g₁ шага','g₂ шага'],history,active=i,focus=w,heat=field(loss,bounds,n=49),continuous=True,
+        stepLimit=i if done else 32,surface=np.array(history)[:,[1,2,5]],comparison=compare,
         lines=[curve('Путь',*np.array(path).T)],links=[[w,w-g/max(1,np.linalg.norm(g))]])
 
 
@@ -49,7 +83,7 @@ def boundary(rng,t,e,a,b,c):
     return scene('Чему равен отступ?','Штрих соединяет объект с его ортогональной проекцией. В последнем столбце дан ненормированный вес для выборки около границы.' if norm else 'Нулевой вектор не определяет нормаль. Расстояние не задано.',
         rf's={a}x_1+({b})x_2+({c})',{'M':m[i],'M / ‖w‖':d[i],'Ошибок и ничьих':np.sum(m<=0)},
         ['№','s','M','M / ‖w‖','exp(−|M|)'],zip(np.array(ids)+1,s,m,d,np.exp(-abs(m))),
-        **cloud(x,y,ids,active=i,links=[[x[i],projection]],heat=field(lambda u:(u@w+c>=0).astype(int))))
+        **cloud(x,y,ids,stepLimit=len(x)-1,active=i,links=[[x[i],projection]],heat=field(lambda u:(u@w+c>=0).astype(int))))
 
 
 @register('03.04',25,mode=('Правило',0,['Перцептрон','Pocket','ADALINE']),xor=('Данные',1,['ИЛИ','XOR']),eta=('Шаг',.2,.05,1,.05),m=('Проверить отступ',-.5,-2,2,.1))
@@ -109,15 +143,16 @@ def multi(rng,t,e,mode,a,b,c):
         p=softmax(s) if mode==1 else expit(s)
         return scene('Три оценки','Независимые бинарные ответы могут пересекаться. Нормировать их простым делением на сумму и применить softmax к исходным оценкам — разные операции.',
                      r'p_j=e^{s_j}/\sum_k e^{s_k}' if mode==1 else r'p_j=\sigma(s_j)',
-                     {'Сумма':p.sum(),'Первый максимум':'ABC'[p.argmax()]},['Класс','s','exp(s)','Оценка'],zip('ABC',s,np.exp(s),p),bars=list(zip('ABC',p)))
+                     {'Сумма':p.sum(),'Первый максимум':'ABC'[p.argmax()]},['Класс','s','exp(s)','Оценка'],zip('ABC',s,np.exp(s),p),stepLimit=0,bars=list(zip('ABC',p)))
     from sklearn.metrics import roc_curve,roc_auc_score
     y=np.array([0,1,0,1,0,0,1,1,1,0])
     scores=np.array([.02,.16,.29,.43,.48,.53,.62,.78,.85,.67])
-    a=scores>=t/10
+    threshold=np.r_[0.,np.nextafter(np.sort(scores),np.inf)][t]
+    a=scores>=threshold
     fpr,tpr,_=roc_curve(y,scores)
     fp=sum(a&(y==0));tp=sum(a&(y==1))
-    return scene('Движение по ROC','Точка меняется с порогом. Площадь характеризует ранжирование по всем порогам.',
-        rf's\ge {t/10:.1f}',{'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),
+    return scene('Движение по ROC','На каждом шаге порог проходит ещё один балл. По горизонтали доля ложных тревог среди исправных, по вертикали полнота. Площадь характеризует ранжирование по всем порогам.',
+        (r's\ge 0' if t==0 else rf's>{np.sort(scores)[t-1]:.2f}'),{'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),
         lines=[curve('ROC',fpr,tpr),curve('Случайная', [0,1],[0,1])],focus=[fp/5,tp/5])
 
 

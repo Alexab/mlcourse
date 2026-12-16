@@ -207,7 +207,7 @@ def create_server(home,port=0):
             except Exception:
                 import traceback
                 traceback.print_exc()
-                self.send({'error':'Не удалось выполнить операцию. Проверьте параметры опыта.'},500)
+                self.send({'error':'Не удалось выполнить операцию. Проверьте параметры эксперимента.'},500)
 
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     server.service=service

@@ -44,7 +44,7 @@ def backprop(rng,t,e,x1,x2,w1,eta,edge):
     return scene('От входа к градиенту',text[t],formula[t],{'Цель XOR':y,'p':p2 if t==5 else p,'L':new if t==5 else L,'Ошибка проверки':abs(num[edge]-g[edge]) if t>=4 else None,
          **({'½Hⱼⱼwⱼ²':.5*curvature*w[edge]**2,'С линейным членом':.5*curvature*w[edge]**2-g[edge]*w[edge],'ΔL при удалении':actual} if t==4 else {})},
       ['Вес','Исходный','∂L/∂w','Разность','Новый'],[[i+1,v,a if t>=3 else None,b if t>=4 else None,c if t>=5 else None] for i,(v,a,b,c) in enumerate(zip(w,g,num,w2))],active=edge,
-      network={'layers':[[x1,x2],h if t<5 else h2,[p if t<5 else p2]],'weights':w if t<5 else w2,'edge':edge,'reverse':2<=t<5})
+      network={'phase':t,'layers':[[x1,x2],h if t<5 else h2,[p if t<5 else p2]],'weights':w if t<5 else w2,'edge':edge,'reverse':2<=t<5})
 
 
 @register('11.04 X.22',10,scale=('Масштаб весов',1,.1,3,.1),kind=('Активация',1,['Сигмоида','ReLU','Leaky ReLU','PReLU']),slope=('Наклон PReLU',.2,0,1,.05),drop=('Доля отключения',.2,0,.9,.05),train=('Режим',1,['Применение','Inverted dropout','Обычный dropout','Применение обычного']),bn=('Нормализация',0,['Выкл','По пакету']))
@@ -77,7 +77,7 @@ def deep(rng,t,e,scale,kind,slope,drop,train,bn):
     return scene('Что осталось от сигнала?','В каждом слое 24 признака. По горизонтали идёт номер слоя. При обучении PReLU коэффициент отрицательной ветви изменяется градиентом, здесь задаётся вручную. Нормализация по пакету. Назад распространяем градиент одной и той же случайной линейной функции выходов.',
         [r'\tilde h=h',r'\tilde h=m\odot h/(1-p)',r'\tilde h=m\odot h',r'\tilde h=(1-p)h'][train],
         {'Слой':t,'Разброс':rows[t][2],'Доля нулей':rows[t][3],'σ градиента':rows[t][4]},
-        ['Слой','Среднее','σ','Нули','σ градиента'],rows,active=t,
+        ['Слой','Среднее','σ','Нули','σ градиента'],rows,active=t,cursor=t,focus=[t,rows[t][2]],
         lines=[curve('σ активаций',range(11),np.array(rows)[:,2]),curve('σ градиента',range(11),np.array(rows)[:,4])])
 
 

@@ -154,7 +154,7 @@ namespace MLLab.Setup
                 stage(70,"Установка материалов курса");
                 Python(r.Python,dir,s.Log,cancel,"-m","pip","--isolated","--disable-pip-version-check","install",
                     "--no-compile","--no-deps","--no-index",Directory.GetFiles(dir,"mai_course-*.whl").Single());
-                stage(79,"Проверка Python, данных и учебных опытов");
+                stage(79,"Проверка Python, данных и учебных моделей");
                 Python(r.Python,dir,s.Log,cancel,"-m","pip","--isolated","--disable-pip-version-check","check");
                 Python(r.Python,dir,s.Log,cancel,"-m","mllab","doctor");
                 Python(r.Python,dir,s.Log,cancel,"-c","from mllab.courseware import model; print(model('01.01').evaluate({})['title']); import matplotlib");

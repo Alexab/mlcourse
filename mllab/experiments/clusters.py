@@ -32,9 +32,12 @@ def lloyd(rng,t,e,k,shape,labels,start,compare):
         z[marked]=y[marked]
         objective=np.sum((x-mu[z])**2)
         log.append([i,objective,*np.bincount(z,minlength=k)])
-        if i<t:
-            for j in range(k):
-                if (z==j).any():mu[j]=x[z==j].mean(0)
+        next_mu=mu.copy()
+        for j in range(k):
+            if (z==j).any():next_mu[j]=x[z==j].mean(0)
+        stable=np.allclose(next_mu,mu,rtol=0,atol=1e-10)
+        if i==t or (stable and not compare):break
+        mu=next_mu
     p=cdist(x,x)
     same=z[:,None]==z
     mask=np.triu(np.ones_like(p,dtype=bool),1)
@@ -64,7 +67,7 @@ def lloyd(rng,t,e,k,shape,labels,start,compare):
         rf'J=\sum_i\|x_i-\mu_{{z_i}}\|^2={objective:.3f}',
         {'SSE':objective,'Внутри':avg(mask&same),'Между':avg(mask&~same),'ARI':adjusted_rand_score(y,z)},
         ['Шаг','SSE',*[f'n{j+1}' for j in range(k)]],log,
-        comparison=secondary,**cloud(x,z,ids,heat=field(lambda u:cdist(u,mu).argmin(1)),centers=mu,originalLabels=y,clusterMode=True,activeRow=t,emphasis=np.isin(np.arange(len(y)),marked).astype(int),links=list(zip(x,mu[z]))))
+        stepLimit=len(log)-1 if stable and not compare else 12,comparison=secondary,**cloud(x,z,ids,heat=field(lambda u:cdist(u,mu).argmin(1)),centers=mu,originalLabels=y,clusterMode=True,activeRow=t,emphasis=np.isin(np.arange(len(y)),marked).astype(int),links=list(zip(x,mu[z]))))
 
 
 @register('07.03',51,eps=('Радиус ε',.65,.1,2,.05),m=('Минимум точек',4,2,12,1),shape=('Данные',1,['Облака','Луны']))
@@ -142,7 +145,7 @@ def pseudo(rng,t,e,mode,thr,n,flip):
         seen[take]=(s[take]>0).astype(int)
     return scene('Уверенность и ошибки псевдоразметки','Серые точки пока без ответа. Учебная схема co-training чередует две проекции, co-learning усредняет три оценки. За шаг добавляется до четырёх объектов. Подлинные ответы используются только для диагностики.',
         rf'|\Gamma_B-\Gamma_A|>{thr}',{'Меченых':sum(known),'Ошибочных псевдометок':history[-1][2],'Кандидатов':len(candidates)},['Шаг','Известно','Ошибки','Кандидаты'],history,
-        classNames=['A','B'],points=np.c_[x,seen],emphasis=original.astype(int),activeRow=i)
+        stepLimit=i if not len(candidates) else 10,classNames=['A','B'],points=np.c_[x,seen],emphasis=original.astype(int),activeRow=i)
 
 
 @register('07.07',20,subgroup=('Группа XR',0,['Все','Только x ≥ 0','Только x < 0']),mode=('Цель',0,['TSVM','XR']),strength=('Сила ограничения',1,0,5,.1),target=('Ожидаемая доля B',.3,.05,.95,.05))
@@ -188,4 +191,4 @@ def som(rng,t,e,radius):
     for j in range(t):
         k=np.linalg.norm(w-x[j],axis=1).argmin()
         w+=.45*np.exp(-.5*((np.arange(10)-k)/radius)**2)[:,None]*(x[j]-w)
-    return scene('Цепочка прототипов','Победитель и соседи смещаются к текущей точке.',r'w_j\gets w_j+\eta h_{jc}(x-w_j)',{'Среднее расстояние':cdist(x,w).min(1).mean()},['№','x','y'],[[j,*v] for j,v in enumerate(w)],points=np.c_[x,y],centers=w,lines=[curve('Карта',*w.T)])
+    return scene('Цепочка прототипов','Победитель и соседи смещаются к текущей точке.',r'w_j\gets w_j+\eta h_{jc}(x-w_j)',{'Среднее расстояние':cdist(x,w).min(1).mean()},['№','x','y'],[[j,*v] for j,v in enumerate(w)],points=np.c_[x,y],active=t-1,centers=w,lines=[curve('Карта',*w.T)])
