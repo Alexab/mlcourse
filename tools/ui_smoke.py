@@ -1,0 +1,53 @@
+"""Run with python -m tools.ui_smoke (needs Playwright Chromium)."""
+import argparse
+import tempfile
+import threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from mllab.server import create_server
+from mllab.courseware import UNITS
+
+def check(all_pages):
+    output=Path('artifacts')
+    output.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as home,sync_playwright() as pw:
+        server=create_server(Path(home))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        browser=pw.chromium.launch()
+        page=browser.new_page(viewport={'width':1440,'height':940})
+        page.set_default_timeout(5000)
+        errors=[]
+        page.on('console',lambda m:errors.append((page.url,m.text[:180])) if m.type in ['error','warning'] else None)
+        page.on('pageerror',lambda e:errors.append((page.url,str(e)[:180])))
+        url=f'http://127.0.0.1:{server.server_port}/#'
+        try:
+            page.goto(url+'home')
+            page.wait_for_selector('.hero')
+            page.screenshot(path=output/'home.png')
+            for k in UNITS if all_pages else ['01.01','02.02','03.05','05.04','06.01','07.02','11.03','X.14','P.01']:
+                page.goto(url+'lesson/'+k)
+                page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
+                page.wait_for_selector('#formula .katex')
+                assert page.locator('#graphic').inner_html(), k
+                page.click('#next')
+                if k in ['02.02','03.05','05.04','11.03']:
+                    page.screenshot(path=output/(k+'.png'))
+                page.click('[data-tab=code]')
+                page.wait_for_selector('#source')
+                page.click('[data-tab=tasks]')
+                page.click('[data-tab=notes]')
+                page.fill('#note','Сохранение наблюдения')
+            for k,sel in [('history','#html'),('help','#terms'),('labs','.item'),('demo/02.02','#reveal')]:
+                page.goto(url+k);page.wait_for_selector(sel)
+            assert not errors,errors[:10]
+        finally:
+            print(errors[:12])
+            browser.close()
+            server.shutdown()
+            server.server_close()
+            server.service.jobs.close()
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--all',action='store_true')
+    check(parser.parse_args().all)

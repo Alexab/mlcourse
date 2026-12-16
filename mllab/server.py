@@ -1,0 +1,208 @@
+"""Loopback-only HTTP transport for the local course."""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import secrets
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from . import __version__,problems,labs
+from .courseware import UNITS,SOURCES,GLOSSARY,BASE,ROUTES,lesson,model,code
+from .storage import Store
+from .runs import Jobs
+
+UI=BASE/'ui'
+
+
+class Service:
+    def __init__(self,home):
+        self.store=Store(home)
+        self.jobs=Jobs(home)
+        self.session=secrets.token_urlsafe(32)
+        self.lock=threading.RLock()
+
+    def api(self,op,b):
+        db=self.store
+        key=b.get('unit','')
+        if op=='course':
+            return dict(units=list(UNITS.values()),sources=SOURCES,glossary=GLOSSARY,
+                        progress=db.progress(),version=__version__,routes=ROUTES)
+        if op=='report':return db.report()
+        if op=='reset' and b.get('confirm')=='СБРОС':
+            return dict(backup=db.reset())
+        if op=='storage':
+            with db.db() as conn:
+                protected={r[0] for r in conn.execute('SELECT job FROM attempts WHERE job!=""')}
+            root=db.home/'results'
+            candidates=[]
+            for row in root.glob('*/*/run.json'):
+                path=row.parent
+                if path.name in protected or root not in path.resolve().parents:continue
+                size=sum(p.stat().st_size for p in path.iterdir() if p.is_file())
+                candidates.append([path,size])
+            summary=[[p.parent.name,p.name,s] for p,s in candidates]
+            if b.get('delete') and summary==b.get('preview'):
+                # Only app-produced files from the exact reviewed list are eligible.
+                for folder,_ in candidates:
+                    for name in ('output.txt','run.json','solution.py','check.py'):
+                        (folder/name).unlink(missing_ok=True)
+                return dict(deleted=len(candidates))
+            return dict(preview=summary)
+        if key not in UNITS:raise ValueError('Неизвестное занятие')
+        exp=model(key)
+        if op=='scene':
+            return exp.evaluate(b.get('state',{}))
+        if op=='demo':
+            return dict(unit=lesson(key,0),attempt={'id':0,'state':{},'seed':0,'phase':0,'note':'','answers':{},'hints':{}},pins=[],source={'text':code(key,0)})
+        with self.lock:
+            a=db.attempt(key,op=='new')
+            if op in ('open','new'):
+                db.log(key,op)
+                return dict(unit=lesson(key,a['seed']),attempt=a,pins=db.pins(key),source=db.source(a),progress=db.progress())
+            if b.get('aid')!=a['id']:
+                raise ValueError('Попытка изменилась. Откройте занятие заново.')
+            if op=='remember':
+                db.update(a,state=exp.restore(b['state']),note=b['note'][:6000])
+                return dict(ok=True)
+            if op=='pin':
+                db.pin(key,b['label'],exp.evaluate(b['state']))
+                return dict(pins=db.pins(key))
+            if op=='source':return db.source(a)
+            if op=='folder' and os.name=='nt':
+                folder=db.workfile(a).parent
+                if b.get('job'):
+                    j=self.jobs.items[b['job']]
+                    if j['attempt']!=a['id']:raise ValueError('Другая попытка')
+                    folder=j['folder']
+                os.startfile(str(folder))
+                return dict(ok=True)
+            if op=='save':return db.save(a,b['text'],b['hash'])
+            if op=='run':
+                check=labs.harness(key,a['seed']) if key in labs.LABS and b.get('checking') else ''
+                if key in problems.CODE:check=problems.harness(key,a['seed'])
+                return self.jobs.start(key,a['id'],db.source(a)['text'],check)
+            if op in ('job','stop'):
+                jid=b['job']
+                if self.jobs.items[jid]['attempt']!=a['id']:raise ValueError('Другая попытка')
+                j=self.jobs.stop(jid) if op=='stop' else self.jobs.public(jid)
+                if j['status']!='running' and not self.jobs.items[jid].get('recorded'):
+                    db.log(key,'run',j.get('duration',0))
+                    self.jobs.items[jid]['recorded']=True
+                if key in labs.LABS and j['status']=='ok' and j['checking'] and db.source(a)['text']==self.jobs.items[jid]['source']:
+                    if a['phase']<3:db.log(key,'pass')
+                    db.update(a,phase=3,job=jid)
+                    j['passed']=True
+                return j
+            if op=='reflection' and UNITS[key]['route']=='extra':
+                note=b['note'].strip()
+                if len(note)<20:raise ValueError('Запишите наблюдение и его причину. Нужно хотя бы 20 знаков.')
+                db.update(a,phase=3,note=note[:6000])
+                return dict(progress=db.progress())
+            if op=='hint':
+                i=int(b['stage'])
+                levels=a['hints']
+                k=str(i)
+                hints=problems.problem(key,a['seed'],i)[2]
+                ex=problems.problem(key,a['seed'],i,example=True)[0]
+                hints=hints[:2]+[ex['story']+' '+ex['question']+'\n'+ex['code']+' → '+ex['answer']]
+                levels[k]=min(levels.get(k,0)+1,len(hints))
+                db.update(a,hints=levels)
+                db.log(key,'hint')
+                return dict(hint=hints[levels[k]-1],level=levels[k])
+            if op=='check' and key in problems.BANK:
+                verdict=[]
+                phase=0
+                answers=b['answers']
+                for i in range(3):
+                    q,expected,_,_=problems.problem(key,a['seed'],i)
+                    ok=problems.matches(answers.get(str(i),''),expected)
+                    if i==2 and q['codeRequired']:
+                        run=self.jobs.items.get(b.get('job'),{})
+                        ok=(run.get('status')=='ok' and run.get('attempt')==a['id'] and
+                            run['source']==db.source(a)['text'] and
+                            problems.matches((run['output'].strip().splitlines() or [''])[-1],expected))
+                    verdict.append(bool(ok))
+                    if ok and i==phase:phase+=1
+                db.log(key,'pass' if phase==3 else 'check')
+                fields=dict(answers=answers,phase=max(a['phase'],phase))
+                if phase==3 and key in problems.CODE:fields['job']=b['job']
+                if a['phase']<3 or phase==3:db.update(a,**fields)
+                return dict(verdict=verdict,progress=db.progress(),phase=fields['phase'])
+        raise ValueError('Неизвестное действие')
+
+
+def create_server(home,port=0):
+    service=Service(home)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args):pass
+
+        def send(self,data,status=200,ctype='application/json; charset=utf-8'):
+            if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False,allow_nan=False).encode()
+            self.send_response(status)
+            self.send_header('Content-Type',ctype)
+            self.send_header('Content-Length',str(len(data)))
+            self.send_header('Cache-Control','no-store' if 'json' in ctype or 'html' in ctype else 'private, max-age=3600')
+            self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers()
+            try:self.wfile.write(data)
+            except (ConnectionAbortedError,BrokenPipeError,ConnectionResetError):pass
+
+        def local(self):
+            return self.headers.get('Host') in [f'{h}:{self.server.server_port}' for h in ('127.0.0.1','localhost')]
+
+        def do_GET(self):
+            if not self.local():return self.send({},403)
+            path=urlsplit(self.path).path
+            if path=='/':
+                data=(UI/'index.html').read_text(encoding='utf8').replace('__SESSION__',service.session)
+                return self.send(data.encode(),ctype='text/html; charset=utf-8')
+            if path=='/notices':
+                return self.send((BASE/'THIRD_PARTY_NOTICES.md').read_bytes(),ctype='text/plain; charset=utf-8')
+            target=(UI/path.lstrip('/')).resolve()
+            if UI not in target.parents or not target.is_file():return self.send({},404)
+            mime={'.js':'text/javascript','.css':'text/css','.woff2':'font/woff2'}.get(target.suffix,mimetypes.guess_type(str(target))[0] or 'text/plain')
+            return self.send(target.read_bytes(),ctype=mime)
+
+        def do_POST(self):
+            if (not self.local() or not self.path.startswith('/api/') or
+                self.headers.get('X-MLLab')!=service.session or
+                self.headers.get('Origin',f'http://{self.headers.get("Host")}')!=f'http://{self.headers.get("Host")}'):
+                return self.send({},403)
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if size<0 or size>1_000_000:raise ValueError('Слишком большой запрос')
+                op=self.path[5:]
+                if op=='shutdown':
+                    threading.Thread(target=self.server.shutdown,daemon=True).start()
+                    return self.send({})
+                self.send(service.api(op,json.loads(self.rfile.read(size))))
+            except (ValueError,TypeError,KeyError,IndexError,OSError) as exc:
+                self.send({'error':str(exc)},400)
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                self.send({'error':'Не удалось выполнить операцию. Проверьте параметры опыта.'},500)
+
+    server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    server.service=service
+    return server
+
+
+def serve(home,port,launch,fragment):
+    http=create_server(home,port)
+    url=f'http://127.0.0.1:{http.server_port}/#{fragment}'
+    print(url,flush=True)
+    if launch:webbrowser.open(url)
+    try:http.serve_forever()
+    except KeyboardInterrupt:pass
+    finally:
+        http.service.jobs.close()
+        http.server_close()

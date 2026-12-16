@@ -1,0 +1,437 @@
+import {esc,num,charts,table,color} from './plots.js'
+const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
+const root=$('#root'),dlg=$('#dialog')
+let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
+const titles=['Открыто','Практика','Углубление','Освоено']
+const status=n=>n===-1?'Нужна повторная проверка':titles[n]||'Доступно'
+const pct=(n,total)=>`<div class="progress"><div style="width:${100*n/total}%"></div></div>`
+const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);return esc(s)}}
+const box=s=>`<div class="mathbox">${formula(s)}</div>`
+const inline=s=>esc(s).replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\$([^$]+)\$/g,(_,m)=>formula(m.replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'),false))
+const paper=s=>s.split('\n').filter(Boolean).map(l=>l.startsWith('$$')?box(l.slice(2).replace(/\$\$$/,'')):l.startsWith('### ')?'<h3>'+esc(l.slice(4))+'</h3>':'<p>'+inline(l)+'</p>').join('')
+function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,5500)}
+async function api(op,b={}){
+ let res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLLab':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'})
+ let data=await res.json()
+ if(data.error||!res.ok)throw Error(data.error||'Ошибка сервиса')
+ return data
+}
+function call(op,body={},c=current){return api(op,{unit:c.unit.id,aid:c.attempt.id,...body})}
+window.addEventListener('unhandledrejection',e=>{toast(e.reason.message);console.error(e.reason)})
+function download(name,data,type='application/json'){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function modal(title,html){
+ dlg.innerHTML=`<div class="row spread"><h2>${esc(title)}</h2><button id="closeDialog" aria-label="Закрыть">✕</button></div>${html}`
+ $('#closeDialog').onclick=()=>dlg.close()
+ if(!dlg.open)dlg.showModal()
+ dlg.querySelectorAll('a[href^="#"]').forEach(a=>a.onclick=()=>dlg.close())
+}
+function unit(id){return course.units.find(u=>u.id===id)}
+function line(u,where='lesson'){
+ let phase=course.progress[u.id]
+ return `<a class="item ${current?.unit.id===u.id?'current':''}" href="#${where}/${u.id}"><span class="num">${u.id}</span><span>${esc(u.title)}</span><small>${phase===3?'✓ ':''}${phase!=null?status(phase)+' · ':''}${u.minutes} мин</small></a>`
+}
+const group=m=>course.units.filter(u=>u.id.split('.')[0]===m)
+function spark(i){
+ let x=0,paths=''
+ for(const [a,b] of [[11,32],[17,27],[24,33],[31,22],[38,27],[45,13],[60,31],[67,20],[74,28],[78,9],[88,15],[96,5]]){
+ const y=8+((b+Math.round(Math.sin(a*i)*i)+32)%32)
+ paths+=`<circle cx="${a}" cy="${y}" r="2.7" fill="${color(a<52?0:1)}"/>`
+ }
+ return `<svg viewBox="0 0 106 48" aria-hidden="true">${paths}<path d="M4 39 Q${25+i*2} ${12+i*2} 53 24 T101 ${5+i}" stroke="#41645f" fill="none" stroke-width="1.7"/></svg>`
+}
+function hero(){
+ let dots=''
+ for(let i=0;i<60;i++){
+ const x=25+(i*137)%395,y=29+(i*73)%220
+ const v=y-152-65*Math.cos(x/62)
+ if(Math.abs(v)<12)continue
+ dots+=v<0?`<circle cx="${x}" cy="${y}" r="${i%4+3}" fill="#93ddbb" opacity=".85"/>`:`<rect x="${x}" y="${y}" width="9" height="9" rx="1" transform="rotate(45 ${x} ${y})" fill="#ffb584"/>`
+ }
+ return `<svg viewBox="0 0 450 280" aria-hidden="true"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 32V0H32" fill="none" stroke="#fff" opacity=".12"/></pattern></defs><rect width="450" height="280" fill="url(#grid)"/>${dots}<path fill="none" stroke="#f9faf3" stroke-width="3" d="M0 217 C96 217 98 87 195 87 S290 217 390 217 Q425 217 450 185"/><g stroke="#c1f3c9" stroke-width="1.4" fill="none"><circle cx="266" cy="127" r="44"/><circle cx="266" cy="127" r="67" stroke-dasharray="4 5"/></g><path d="M255 127h22M266 116v22" stroke="white" stroke-width="3"/></svg>`
+}
+const core=()=>course.units.filter(u=>u.route==='core')
+function home(){
+ let list=core(),done=list.filter(u=>course.progress[u.id]===3).length
+ let next=list.find(u=>course.progress[u.id]!==3&&u.requires.every(d=>course.progress[d]===3))||list[0]
+ let modules=[...new Set(list.map(u=>u.id.slice(0,2)))]
+ root.innerHTML=`<div class="wrap"><section class="hero"><div><div class="eyebrow">Интерактивный курс　 /　9 лекций</div><h1>Машинное обучение</h1><p>Меняйте данные, вычисляйте прогноз и проверяйте свои гипотезы на работающих моделях.</p><a class="btn" href="#lesson/${next.id}">${done===55?'Повторить':Object.keys(course.progress).length?'Продолжить':'Начать курс'}　${next.id}　→</a></div>${hero()}</section>
+ <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из 55 занятий · около 21 ч</small><button id="routes">Маршруты по темам</button></div></div>
+ <div class="grid">${modules.map((m,i)=>{
+ let items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
+ return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${items.reduce((x,v)=>x+v.minutes,0)} мин</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
+ <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','09','X'].map(m=>`<a class="card" href="#chapter/${m}"><h3>${m==='X'?'Математика и углубление':m+' · '+group(m)[0].module}</h3><small>${group(m).length} зан. · по выбору →</small></a>`).join('')}</div></div>`
+ $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v])=>`<details class="chapter"><summary>${k}</summary>${v.split(' ').map(id=>line(unit(id))).join('')}</details>`).join(''))
+}
+function chapter(m){
+ const items=group(m)
+ root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><h1 class="section">${items[0].module}</h1><p>${m==='P'?'Практические работы с проверкой функций. Сравнения моделей и выводы сохраняются в вашем отчёте.':items[0].route==='core'?'Откройте любое занятие. Внутри вы найдёте опыт, формулы, код и самостоятельную задачу.':'Эта ветка не влияет на результат основного курса.'}</p><div class="panel">${items.map(u=>line(u)).join('')}</div></div>`
+}
+function demos(){
+ root.innerHTML=`<div class="wrap"><h1>Демонстрации преподавателя</h1><p>Любой опыт открывается с исходными настройками. Показ не изменяет работы и прогресс студентов.</p>
+ ${[...new Set(core().map(u=>u.id.slice(0,2)))].map(m=>`<details class="chapter" open><summary>${m} · ${group(m)[0].module}</summary>${group(m).map(u=>line(u,'demo')).join('')}</details>`).join('')}</div>`
+}
+function help(){
+ root.innerHTML=`<div class="wrap"><h1>Справочник</h1><div class="panel section"><h2>Как заниматься</h2>
+ <p>Откройте лекцию, прочтите вопрос и сделайте прогноз. На панели опыта измените один параметр, сравните числа и нажмите «Сохранить опыт». Вернитесь к исходным условиям, чтобы проверить эффект отдельно.</p>
+ <p>В «Практике» три независимых условия. Введите числа с точкой или запятой и округляйте до четырёх знаков после запятой. В занятиях с программным переносом ответом служит последнее число из запуска Python. Дополнительные занятия завершаются записью наблюдения.</p>
+ <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Выйдите из сервиса через меню ⚙.</p>
+ <h2>Словарь</h2><input id="search" placeholder="Например, отступ" aria-label="Поиск термина"><div id="terms"></div></div>
+ <div class="panel"><h2>Данные и источники</h2>${Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')}<p><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a> · <a href="/notices">Уведомления</a> · <a href="/katex/LICENSE">KaTeX</a></p></div></div>`
+ $('#search').oninput=()=>$('#terms').innerHTML=Object.entries(course.glossary).filter(row=>row.join(' ').toLowerCase().includes($('#search').value.toLowerCase())).map(([term,meaning])=>`<p><strong>${esc(term)}</strong>　${inline(meaning)}</p>`).join('')
+ $('#search').oninput()
+}
+async function remember(c=current){
+ if(!c||c.demo||!c.state)return
+ clearTimeout(saveTimer)
+ await call('remember',{state:c.state,note:c.attempt.note},c)
+}
+async function navigate(){
+ if(busy){toast('Остановите программу перед переходом.');history.replaceState(null,'',current.hash);return}
+ let prev=current
+ stop();clearTimeout(sceneTimer)
+ if(prev?.dirty&&!confirm('В редакторе есть несохранённый код. Перейти без сохранения?')){history.replaceState(null,'',prev.hash);return}
+ if(prev)await remember(prev)
+ let [where,key]=location.hash.slice(1).split('/')
+ current=null;serial++;dlg.close();root.className='';window.scrollTo(0,0)
+ all('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(where==='lesson'||where==='chapter'||!where?'home':where)))
+ if(where==='labs')return chapter('P')
+ if(where==='chapter'&&group(key).length)return chapter(key)
+ if(where==='demo'&&!key)return demos()
+ if(where==='help')return help()
+ if(where==='history')return report()
+ if((where==='lesson'||where==='demo')&&unit(key))return openLesson(key,where==='demo')
+ home()
+}
+window.onbeforeunload=e=>{if(current?.dirty){e.preventDefault();e.returnValue=''}}
+window.onpagehide=()=>remember()
+window.onhashchange=navigate
+
+function stop(){clearInterval(play);play=null;if($('#play'))$('#play').textContent='▶'}
+function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,#another,.tabs button,#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
+function rerender(delay=55){
+ const c=current
+ clearTimeout(sceneTimer)
+ const n=++serial
+ sceneTimer=setTimeout(async()=>{
+    try{
+       const result=await call('scene',{state:c.state})
+       if(serial!==n||current!==c)return
+       showResult(c,result)
+    }catch(e){if(serial===n){stop();toast(e.message)}}
+ },delay)
+}
+function updateKnobs(){
+ const s=current.state
+ for(let el of all('[data-key]')){
+   const k=el.dataset.key;el.value=s.params[k]
+   if(el.tagName==='INPUT')$('#val-'+k).value=num(+el.value)
+ }
+ $('#step').value=s.t;$('#stepNumber').textContent=s.t+' / '+current.unit.steps
+ $('#previous').disabled=s.t===0;$('#next').disabled=s.t>=current.unit.steps
+}
+function move(t,manual=true){
+ if(manual)stop()
+ current.state.t=Math.min(current.unit.steps,Math.max(0,+t))
+ updateKnobs();rerender(0)
+}
+function showResult(c,s){
+ c.scene=s;c.state=structuredClone(s.state);c.compare?.()
+ $('#modelTitle').textContent=s.title
+ $('#graphic').innerHTML=charts(s,c.unit.editable,c.unit.id)
+ $('#metrics').innerHTML=Object.entries(s.metrics).map(([k,v])=>`<div><small>${esc(k)}</small><strong>${num(v)}</strong></div>`).join('')
+ $('#formula').innerHTML=box(s.formula)
+ $('#explain').textContent=s.summary
+ $('#computation').innerHTML=(s.rows.length?table(s.columns,s.rows,s.active):'')+(s.corpus?'<p>'+s.corpus.map(esc).join(' · ')+'</p>':'')
+ $('#tablePanel').hidden=!s.rows.length&&!s.corpus
+ updateKnobs()
+ const data=$('#computation .scroll')
+ if(data&&s.active>5)data.scrollTop=(s.active-3)*34
+ for(let el of all('#computation tr[data-i]')){
+   el.onmouseenter=()=>highlight(+el.dataset.i)
+   el.onmouseleave=()=>highlight(-1)
+ }
+ function highlight(i){
+   all('#graphic .dot').forEach((el,j)=>{el.style.strokeWidth=i===j?4:'';el.style.stroke=i===j?'#0c1826':''})
+ }
+ const plot=$('#graphic svg.edit')
+ if(plot){
+   const bounds=JSON.parse(plot.dataset.bounds)
+   function pos(event){
+     const u=new DOMPoint(event.clientX,event.clientY).matrixTransform(plot.getScreenCTM().inverse())
+     return [bounds[0]+(bounds[1]-bounds[0])*Math.max(0,Math.min(1,(u.x-bounds[4])/bounds[5])),bounds[2]+(bounds[3]-bounds[2])*Math.max(0,Math.min(1,(bounds[6]-u.y)/bounds[7]))]
+   }
+   plot.onpointerdown=event=>{
+     stop()
+     const mode=$('#editMode').value
+     let i=event.target.dataset.point
+     let point=i!=null?s.points[i]:null
+     let id=point?s.ids[i]:1+Math.max(...s.ids,...Object.keys(c.state.edits).map(Number))
+     const before=structuredClone(c.state)
+     function apply(value){
+       c.state.edits[id]=value
+       $('#undo').disabled=false
+       c.undo.push(before)
+       rerender(0)
+     }
+     if(mode==='drop'&&point&&s.points.length>2)return apply(null)
+     if(mode==='swap'&&point)return apply([point[0],point[1],1-point[2]])
+     if(mode==='A'||mode==='B')return apply([...pos(event),Number(mode==='B')])
+     if(mode!=='move'||!point)return
+     plot.setPointerCapture(event.pointerId)
+     const circle=document.createElementNS('http://www.w3.org/2000/svg','circle')
+     circle.setAttribute('r',7);circle.setAttribute('fill',color(point[2]));plot.append(circle)
+     plot.onpointermove=e=>{let u=new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse());circle.setAttribute('cx',u.x);circle.setAttribute('cy',u.y)}
+     plot.onpointerup=e=>{plot.onpointermove=null;plot.onpointerup=null;apply([...pos(e),point[2]])}
+   }
+   all('#graphic .dot').forEach((el,i)=>{el.onmouseenter=()=>$('#computation tr[data-i="'+i+'"]')?.classList.add('active');el.onmouseleave=()=>{if(i!==s.active)$('#computation tr[data-i="'+i+'"]')?.classList.remove('active')}})
+ }
+ clearTimeout(saveTimer)
+ saveTimer=setTimeout(()=>remember(c),600)
+}
+function controls(c){
+ const u=c.unit
+ $('#knobs').innerHTML=Object.entries(u.controls).map(([k,a])=>`<label>${esc(a[0])} ${a.length===3?`<select data-key="${k}">${a[2].map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>`:`<output id="val-${k}"></output><input data-key="${k}" type="range" min="${a[2]}" max="${a[3]}" step="${a[4]}">`}</label>`).join('')
+ for(let el of all('[data-key]'))el.oninput=()=>{
+    stop();c.state.params[el.dataset.key]=Number(el.value);updateKnobs();rerender()
+ }
+ $('#step').oninput=e=>move(e.target.value)
+ $('#previous').onclick=()=>move(c.state.t-1)
+ $('#next').onclick=()=>move(c.state.t+1)
+ $('#play').onclick=()=>{
+   if(play)return stop()
+   if(c.state.t>=u.steps)move(0)
+   $('#play').textContent='Ⅱ'
+   play=setInterval(()=>{
+     if(c.state.t>=u.steps)return stop()
+     if(c.state.t===c.scene.state.t)move(c.state.t+1,false)
+   },Number($('#speed').value))
+ }
+ $('#reset').onclick=()=>{stop();c.state=structuredClone(c.initial);c.undo=[];$('#undo').disabled=true;updateKnobs();rerender(0)}
+ $('#undo').onclick=()=>{if(c.undo.length){c.state=c.undo.pop();rerender(0)}$('#undo').disabled=!c.undo.length}
+ $('#zoom').onclick=()=>{root.classList.toggle('full');$('#zoom').textContent=root.classList.contains('full')?'Вернуть текст':'Крупнее'}
+ if($('#fullscreen'))$('#fullscreen').onclick=async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await document.body.requestFullscreen()}
+ $('#exportData').onclick=()=>download(u.id+'-experiment.json',JSON.stringify(c.scene,null,2))
+ $('#exportPic').onclick=()=>{
+   let item=$('#graphic svg')
+   if(!item)return toast('Для этой таблицы доступна выгрузка данных.')
+   const copy=item.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg')
+   download(u.id+'.svg',copy.outerHTML,'image/svg+xml')
+ }
+ $('#pin').onclick=async()=>{
+   let label=prompt('Как назвать опыт?',`Опыт ${c.pins.length+1}`)
+   if(!label)return
+   if(c.demo)c.pins.unshift({label,state:structuredClone(c.scene.state),metrics:c.scene.metrics})
+   else c.pins=(await call('pin',{label,state:c.scene.state})).pins
+   pins(c);toast('Состояние и результаты сохранены')
+ }
+ pins(c)
+}
+function pins(c){
+ const box=$('#pins')
+ box.hidden=!c.pins.length
+ box.innerHTML=`<h3>Сравнение</h3><div class="row"><select id="pinA" aria-label="Первый опыт"></select><select id="pinB" aria-label="Второй опыт"></select><button id="recover">Восстановить первый</button></div><div id="differences"></div>`
+ if(!c.pins.length)return
+ const options=c.pins.map((p,i)=>`<option value="${i}">${esc(p.label)}</option>`).join('')
+ $('#pinA').innerHTML=options;$('#pinB').innerHTML='<option value="-1">Текущий</option>'+options
+ const compare=()=>{
+    let a=c.pins[+$('#pinA').value],b=c.pins[+$('#pinB').value]||c.scene
+    $('#differences').innerHTML=table(['Показатель',a.label,b.label||'Текущий'],[...Object.keys(a.metrics).map(k=>[k,a.metrics[k],b.metrics[k]]),...Object.keys(a.state.params).map(k=>[c.unit.controls[k][0],a.state.params[k],b.state.params[k]])])
+ }
+ $('#pinA').onchange=$('#pinB').onchange=compare
+ $('#recover').onclick=()=>{stop();c.state=structuredClone(c.pins[+$('#pinA').value].state);rerender(0)}
+ c.compare=compare;compare()
+}
+async function openLesson(key,demo=false,newTry=false){
+ const expected=location.hash
+ const r=await api(demo?'demo':newTry?'new':'open',{unit:key})
+ if(location.hash!==expected)return
+ if(r.progress)course.progress=r.progress
+ const c=current={...r,demo,hash:location.hash,undo:[]},u=c.unit,a=c.attempt
+ let missing=u.requires.filter(d=>course.progress[d]!==3)
+ const initial=await call('scene',{state:{seed:demo?0:a.seed}})
+ c.initial=structuredClone(initial.state)
+ const result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
+ if(current!==c)return
+ const m=key.split('.')[0],route=group(m),nextItem=course.units.filter(i=>i.route===u.route)[course.units.filter(i=>i.route===u.route).findIndex(i=>i.id===key)+1]
+ root.className=demo?'demo':''
+ root.innerHTML=`<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
+ <div class="row"><button id="contents">Содержание</button>${demo?'<button id="fullscreen">На весь экран</button>':`<a href="#demo/${key}">Показать на лекции</a>`}</div></div>
+ <div class="row spread intro"><h1>${key}　${esc(u.title)}</h1><span class="muted" id="phase">${demo?'Временный опыт':status(course.progress[key])+' · '+u.minutes+' мин'}</span></div>
+ <div class="study"><div class="reading"><div class="panel">
+ <div class="tabs">${(demo?[['theory','Сценарий'],['code','Python']]:[['theory',u.lab?'Работа':'Теория'],['code','Python'],['tasks',u.lab?'Проверка':'Практика'],['notes','Выводы']]).map(([k,s])=>`<button data-tab="${k}">${s}</button>`).join('')}</div>
+ <div id="theory" data-page>
+ ${!demo&&missing.length?`<details class="compact"><summary>Полезно вспомнить · ${missing.length}</summary>${missing.map(d=>line(unit(d))).join('')}</details>`:''}
+ ${u.predict?`<div class="note"><strong>Ваш прогноз</strong><p>${inline(u.predict)}</p></div>`:''}
+ ${u.lab?`<h2>Задача</h2><p>${esc(u.lab)}</p><button class="primary" data-goto="code">Открыть программу</button>`:''}
+ ${demo?`<button id="reveal">Открыть объяснение</button>`:''}
+ <div class="paper" id="explanation" ${demo?'hidden':''}>${paper(u.body)}
+ ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}
+ ${u.example?`<details class="note"><summary>Вычисление на примере</summary><p>${esc(u.example.story)} ${esc(u.example.question)}</p><pre class="script">${esc(u.example.code)}</pre><b>Ответ　${u.example.answer}</b><p>${esc(u.example.reason)}</p></details>`:''}</div>
+ <h3>Проведите опыт</h3><p>${inline(u.experiment||u.lab||'Сравните результаты для двух наборов параметров.')}</p>
+ <div class="row">${!demo?'<button class="primary" data-goto="tasks">К практике →</button>':''}<button id="references">Источники</button></div>
+ </div>
+ <div id="code" data-page hidden></div><div id="tasks" data-page hidden></div><div id="notes" data-page hidden></div></div>
+ ${!demo?`<div class="row spread section"><button id="another">Новый вариант</button>${nextItem?`<a href="#lesson/${nextItem.id}">Далее · ${nextItem.id} →</a>`:'<a href="#home">К программе →</a>'}</div>`:''}
+ </div><aside class="lab"><div class="panel">
+ <div class="row spread"><h2 id="modelTitle"></h2><div class="row"><button id="zoom">Крупнее</button><button id="reset">Сначала</button></div></div>
+ <div class="figure" id="graphic"></div>
+ <div class="row" ${u.editable?'':'hidden'}><select id="editMode" aria-label="Редактирование"><option value="move">Двигать точки</option><option value="A">Добавить A</option><option value="B">Добавить B</option><option value="swap">Сменить класс</option><option value="drop">Убрать точку</option></select><button id="undo" disabled>Отменить правку</button></div>
+ <div class="player"><button id="previous" title="Шаг назад">‹</button><button id="play" title="Пуск или пауза">▶</button><button id="next" title="Шаг вперёд">›</button><input id="step" aria-label="Шаг опыта" type="range" min="0" max="${u.steps}"><small id="stepNumber"></small><select id="speed" aria-label="Скорость"><option value="1300">½×</option><option value="650" selected>1×</option><option value="325">2×</option></select></div>
+ <div class="knobs" id="knobs"></div>
+ <div id="formula"></div><div class="metrics" id="metrics"></div><p id="explain" class="muted"></p>
+ <details id="tablePanel" open><summary>Вычисления</summary><div id="computation"></div></details>
+ <div class="row"><button id="pin">Сохранить опыт</button><button id="exportData">Данные ↓</button><button id="exportPic">График ↓</button></div><div id="pins"></div>
+ </div></aside></div>`
+ $('#contents').onclick=()=>modal(u.module,route.map(r=>line(r,demo?'demo':'lesson')).join(''))
+ $('#references').onclick=()=>modal('Источники',Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')+'<a href="#help">Словарь и лицензии</a>')
+ if(demo)$('#reveal').onclick=()=>{$('#explanation').hidden=!$('#explanation').hidden;$('#reveal').textContent=$('#explanation').hidden?'Открыть объяснение':'Скрыть объяснение'}
+ else $('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!confirm('Сохранить текущую попытку и начать новую? Прежние подтверждения останутся.'))return;await remember();stop();await openLesson(key,false,true)}
+ c.state=result.state;c.scene=result
+ controls(c);showResult(c,result);editor(c);tasks(c)
+ all('[data-tab]').forEach(x=>x.onclick=()=>goTab(x.dataset.tab))
+ all('[data-goto]').forEach(x=>x.onclick=()=>goTab(x.dataset.goto))
+ goTab('theory')
+}
+function goTab(name){
+ tab=name
+ all('[data-page]').forEach(x=>x.hidden=x.id!==name)
+ all('[data-tab]').forEach(x=>x.classList.toggle('current',x.dataset.tab===name))
+}
+
+
+function progress(c,values){
+ course.progress=values
+ $('#phase').textContent=status(values[c.unit.id])+' · '+c.unit.minutes+' мин'
+}
+function editor(c){
+ const u=c.unit,required=u.tasks.find(q=>q.codeRequired)
+ $('#code').innerHTML=`${required?`<div class="note">${esc(required.story+' '+required.question)}<p>Запишите выражение для result через переменные. При запуске проверим ещё три набора значений.</p></div>`:''}
+ <textarea id="source" class="code" spellcheck="false" wrap="off" aria-label="Программа Python" ${c.demo?'readonly':''}></textarea>
+ ${c.demo?'':`<div id="codeActions" class="row"><button id="run" class="primary">▶ Запустить</button>${u.lab?'<button id="assess">Проверить функцию</button>':''}<button id="halt" disabled>Стоп</button><button id="save">Сохранить</button><button id="reload">Перечитать</button><button id="folder">Папка</button><button id="selectEdit">К правке</button></div>
+ <small id="file"></small><p class="compact">Программа выполняется с вашими правами на этом компьютере. Запускайте только знакомый код. Лимит ${u.lab?60:20} с.</p>
+ <pre class="script" id="console" role="status">Здесь появится результат запуска.</pre>
+ <div class="row"><button id="outputFolder" hidden>Файлы запуска</button><button data-goto="tasks">К проверке →</button></div>`}`
+ const area=$('#source')
+ area.value=c.source.text
+ if(c.demo)return
+ const update=()=>{
+    c.dirty=area.value!==c.source.text
+    $('#file').textContent=(c.dirty?'Есть изменения · ':'')+c.source.path
+ }
+ area.oninput=update;update()
+ area.onkeydown=e=>{
+   if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();area.setRangeText('    ',area.selectionStart,area.selectionEnd,'end');update()}
+ }
+ const select=()=>{
+    const i=area.value.search(/None|raise NotImplementedError|# TODO|result = |state\["t"\]/)
+    if(i<0)return area.focus()
+    area.focus();area.setSelectionRange(i,area.value.startsWith('None',i)?i+4:area.value.indexOf('\n',i))
+    area.scrollTop=Math.max(0,(area.value.substring(0,i).split('\n').length-6)*22)
+ }
+ $('#selectEdit').onclick=select
+ $('#folder').onclick=()=>call('folder')
+ $('#outputFolder').onclick=()=>call('folder',{job:c.job})
+ $('#reload').onclick=async()=>{
+    if(c.dirty&&!confirm('Заменить изменения текстом с диска?'))return
+    c.source=await call('source');area.value=c.source.text;update()
+ }
+ const save=async()=>{
+    const src=await call('save',{text:area.value,hash:c.source.hash},c)
+    c.source=src;update()
+ }
+ $('#save').onclick=async()=>{await save();toast('Программа сохранена')}
+ const run=async checking=>{
+   if(busy)return
+   disabled(true)
+   const log=$('#console')
+   try{
+     await save()
+     $('#outputFolder').hidden=true
+     let j=await call('run',{checking},c)
+     c.job=j.id
+     while(j.status==='running'){
+       log.textContent='Выполняется…\n'+j.output
+       await new Promise(resolve=>setTimeout(resolve,200))
+       j=await call('job',{job:c.job},c)
+     }
+     let state={ok:'Готово',timeout:'Время истекло',cancelled:'Остановлено',error:'Ошибка'}[j.status]
+     log.textContent=state+' · '+j.duration+' с\n'+j.output
+     $('#outputFolder').hidden=false
+     if(j.passed){progress(c,(await api('course')).progress);toast('Функция прошла проверку. Добавьте выводы в отчёт.')}
+     if(required)$('#codeStatus').textContent=j.status==='ok'?'Есть результат. Проверьте ответы.':'Исправьте программу и запустите ещё раз.'
+   }finally{disabled(false)}
+ }
+ $('#run').onclick=()=>run(false)
+ if(u.lab)$('#assess').onclick=()=>run(true)
+ $('#halt').onclick=()=>c.job&&call('stop',{job:c.job})
+}
+function tasks(c){
+ if(c.demo)return
+ const u=c.unit,a=c.attempt
+ $('#notes').innerHTML=`<h3>Что показал опыт?</h3><p>Запишите прогноз, параметры, наблюдение и объяснение расхождений. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="9" aria-label="Выводы"></textarea>
+ ${u.route==='extra'?'<button class="primary" id="reflect">Завершить занятие</button>':'<button id="writeNote">Сохранить выводы</button>'}`
+ $('#note').value=a.note
+ $('#note').oninput=e=>{a.note=e.target.value;clearTimeout(saveTimer);saveTimer=setTimeout(()=>remember(c),600)}
+ if($('#reflect'))$('#reflect').onclick=async()=>{progress(c,(await call('reflection',{note:a.note})).progress);toast('Наблюдение записано')}
+ if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Выводы сохранены')}
+ if(!u.tasks.length){
+   $('#tasks').innerHTML=u.lab?'<h3>Два этапа</h3><p>Сначала запустите код и нажмите «Проверить функцию». Автоматическая проверка оценивает вычисления. Затем опишите условия сравнения, значения метрик и ограничения в выводах.</p><button data-goto="code">К программе</button>':`<p>${inline(u.experiment)}</p><p>Сохраните два опыта, сравните показатели. Чтобы закончить занятие, запишите наблюдение и его причину.</p><button data-goto="notes">Записать вывод</button>`
+   return
+ }
+ $('#tasks').innerHTML=`<p>У каждого пункта свои числа. Округляйте до четырёх знаков после запятой.</p>`+u.tasks.map((q,i)=>`<div class="task">
+ <h3>${['1 · Расчёт','2 · Изменение условий','3 · Перенос'][i]}</h3>
+ <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong></p><div class="row">
+ ${q.codeRequired?'<button data-goto="code">Решить в Python</button><small id="codeStatus">Запустите программу для этого варианта.</small>':`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
+ <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+'<button class="primary" id="submit">Проверить ответы</button>'
+ all('[data-hint]').forEach(x=>x.onclick=async()=>{
+   let i=x.dataset.hint,h=await call('hint',{stage:i})
+   $('#hint'+i).innerHTML=`<div class="note">Шаг ${h.level} из 3<p style="white-space:pre-wrap">${esc(h.hint)}</p></div>`
+ })
+ $('#submit').onclick=async()=>{
+   let answers=Object.fromEntries(u.tasks.map((q,i)=>[i,$('#answer'+i)?.value||'']))
+   let r=await call('check',{answers,job:c.dirty?null:c.job})
+   r.verdict.forEach((v,i)=>{
+      const el=$('#result'+i)
+      el.className='feedback'+(v?'':' bad')
+      el.textContent=v?'✓ Верно':u.tasks[i].codeRequired?'Запустите исправленный код и проверьте снова.':answers[i]?'Проверьте вычисление. Можно открыть подсказку.':'Введите ответ.'
+   })
+   progress(c,r.progress)
+   if(r.verdict.every(Boolean))toast('Все три ответа верны. Занятие освоено.')
+ }
+}
+function reportBody(data){
+ let n=core().filter(u=>data.progress[u.id]===3).length
+ const date=t=>new Date(t*1000).toLocaleString('ru-RU')
+ return `<h1>Машинное обучение · отчёт</h1><p>MLLab ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из 55</p>
+ <div class="panel"><h2>Прогресс</h2>${table(['Занятие','Тема','Результат'],course.units.filter(i=>i.route==='core'||i.id in data.progress).map(i=>[i.id,i.title,status(data.progress[i.id])]))}</div>
+ <h2 class="section">Попытки</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p><p style="white-space:pre-wrap">${esc(a.note)}</p></section>`).join('')}
+ <h2 class="section">Сохранённые опыты</h2>${data.pins.map(p=>`<section class="panel"><h3>${p.unit} · ${esc(p.label)}</h3><p>${date(p.created)} · шаг ${p.state.t} · вариант ${p.state.seed}</p><p>${esc(Object.entries(p.state.params).map(([k,v])=>k+' = '+num(v)).join(', '))}</p>${table(['Показатель','Значение'],Object.entries(p.metrics))}</section>`).join('')}`
+}
+async function report(){
+ let data=await api('report'),body=reportBody(data)
+ root.innerHTML=`<div class="wrap report"><div class="row noprint"><button id="html">Скачать HTML</button><button id="json">JSON с состояниями</button><button id="print">Печать / PDF</button></div>${body}</div>`
+ $('#print').onclick=()=>window.print()
+ $('#json').onclick=()=>download('MLLab.json',JSON.stringify({version:course.version,...data},null,2))
+ $('#html').onclick=()=>download('MLLab.html',`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Отчёт MLLab</title><style>body{font:16px/1.5 system-ui;max-width:900px;margin:auto;padding:2em;color:#183735;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:6px;border-bottom:1px solid #ccc;text-align:left}section,tr{break-inside:avoid}h2{margin-top:2em;color:#086456}</style>${body}</html>`,'text/html')
+}
+$('#options').onclick=async()=>{
+ if(busy||current?.dirty)return toast('Закончите запуск и сохраните программу.')
+ const {preview}=await api('storage')
+ modal('MLLab　'+course.version,`<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
+ <details><summary>Предыдущие запуски · ${preview.length} · ${num(preview.reduce((s,p)=>s+p[2],0)/1024)} КБ</summary>
+ ${table(['Занятие','Запуск','Байт'],preview)}<button id="clean">Очистить перечисленные журналы и копии</button></details>
+ <div class="row section"><button id="clear">Сбросить прогресс</button><button id="exit">Завершить сервис</button></div>`)
+ $('#clean').onclick=async()=>{if(confirm('Удалить копии кода и вывод перечисленных запусков?')){const r=await api('storage',{preview,delete:true});dlg.close();toast(r.deleted===undefined?'Список изменился. Откройте настройки снова.':'Очищено запусков　'+r.deleted)}}
+ $('#clear').onclick=async()=>{
+   const confirm=prompt('Введите СБРОС, чтобы обнулить результаты и журнал.')
+   if(confirm!=='СБРОС')return
+   await remember();current=null;stop();const r=await api('reset',{confirm});course.progress={}
+   history.replaceState(null,'','#home');await navigate();toast('Копия сохранена　'+r.backup)
+ }
+ $('#exit').onclick=async()=>{await remember();stop();current=null;await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
+}
+course=await api('course')
+await navigate()
+
