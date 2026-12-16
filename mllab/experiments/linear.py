@@ -11,7 +11,7 @@ def optimize(rng,t,e,eta,mode,shape,noise,u,v):
     def grad(w):
         x,y=w
         return np.array([x*(x*x-2) if shape==2 else x,a*y])
-    w=np.array([u,v])
+    w=np.array([u,v],dtype=float)
     speed=np.zeros(2)
     path=[w.copy()]
     history=[]

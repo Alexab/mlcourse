@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.integrate import trapezoid
 from scipy.special import expit
 from scipy.stats import norm,beta
 from . import register,scene,curve,field,points,cloud,require_binary
@@ -45,7 +46,7 @@ def density(rng,t,e,h,kind,adapt):
     f=kernel((u[None,:]-x[:,None])/widths[:,None],kind)/(len(x)*widths[:,None])
     return scene('Из точек возникает плотность','Кривая вклада одного наблюдения имеет площадь 1/n. В адаптивном режиме у каждого образца своя ширина по третьему другому соседу. Интеграл на конечном интервале приблизителен.',
         r'\hat p(x)=\sum_iK((x-x_i)/h_i)/(nh_i)',
-        {'Площадь на экране':np.trapz(f.sum(0),u),'Ширина выбранного':widths[t]},['x','h','Вклад при x = 0'],zip(x,widths,f[:,240]),active=t,
+        {'Площадь на экране':trapezoid(f.sum(0),u),'Ширина выбранного':widths[t]},['x','h','Вклад при x = 0'],zip(x,widths,f[:,240]),active=t,
         lines=[curve('Плотность',u,f.sum(0)),curve('Вклад',u,f[t])],points=np.c_[x,np.zeros((len(x),2))])
 
 

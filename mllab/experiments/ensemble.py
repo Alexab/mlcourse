@@ -1,0 +1,92 @@
+import numpy as np
+from sklearn.tree import DecisionTreeClassifier,DecisionTreeRegressor
+from scipy.special import expit
+from . import register,scene,curve,field,points,cloud,require_binary
+
+@register('08.01 X.18',8,True,a=('Вес I',1,0,3,.1),b=('Вес II',1,0,3,.1),c=('Вес III',1,0,3,.1),mix=('Смешивание',0,['Постоянные веса','Зависит от x']))
+def voting(rng,t,e,a,b,c,mix):
+    x,y,ids=points(rng,e)
+    def votes(x):
+        return np.sign(np.c_[x[:,0],x[:,1],x[:,0]-x[:,1]+.3])
+    def result(x):
+        z=votes(x)*[a,b,c]
+        if mix:
+            z[:,0]*=expit(3*x[:,0]);z[:,1]*=expit(-3*x[:,0])
+        return z.sum(1)
+    i=t%len(y)
+    return scene('Голоса трёх моделей','Каждый голос равен +1 или −1 вне границы. В режиме смеси компетентность первых двух меняется с x. При нуле композиция воздерживается.',
+      rf'F(x_{{{i+1}}})={result(x)[i]:.3f}',{'Ошибки или отказы':sum(result(x)*(2*y-1)<=0),'Голос':result(x)[i]},['№','I','II','III','F'],[[j+1,*v,z] for j,v,z in zip(ids,votes(x),result(x))],
+      **cloud(x,y,ids,active=i,heat=field(lambda u:np.where(result(u)==0,-1,result(u)>0))))
+
+
+@register('08.02 08.04 X.16',14,kind=('Алгоритм',0,['AdaBoost','ComBoost']),noise=('Шумовая метка',0,['Нет','Инвертировать']),lo=('Нижняя граница',-2,-6,0,1),hi=('Верхняя граница',1,0,6,1))
+def adaboost(rng,t,e,kind,noise,lo,hi):
+    x,y,_=points(rng,{},n=13)
+    if noise:y[0]=1-y[0]
+    target=2*y-1
+    w=np.full(len(y),1/len(y));F=np.zeros(len(y))
+    models=[]
+    status='Готов к следующему шагу'
+    for i in range(t):
+        M=target*F
+        if kind and i:
+            sel=(lo<M)&(M<=hi)
+            if not sel.any():
+                status='В интервале нет объектов';break
+            w=sel/sel.sum()
+        m=DecisionTreeClassifier(max_depth=1,random_state=i).fit(x,target,sample_weight=w)
+        h=m.predict(x)
+        err=w@(target!=h)
+        if err>=.5-1e-10:
+            status='Нет преимущества над случайным выбором';break
+        alpha=1 if kind else .5*np.log((1-err)/max(err,1e-12))
+        if err<1e-12 and not kind:
+            status='Нулевая ошибка. Для отображения принят предел ε = 10⁻¹²'
+        models.append((alpha,m))
+        F+=alpha*h
+        if not kind:
+            w*=np.exp(-alpha*target*h);w/=sum(w)
+            if err<1e-12:break
+    M=target*F
+    if kind:
+        w=((lo<M)&(M<=hi)).astype(float) if t else np.ones(len(y))
+        w/=max(1,sum(w))
+    def classify(u):
+        z=sum((a*m.predict(u) for a,m in models),start=np.zeros(len(u)))
+        return np.where(abs(z)<1e-10,-1,z>0)
+    return scene('За кем следит очередной пень?',status+'. Размер кольца пропорционален весу. В упрощённом комитетном режиме интервал фиксирует студент, голоса равны.',
+        rf'F_{{{len(models)}}}(x)=\sum_j \alpha_j b_j(x)',
+        {'Пней':len(models),'Последний α':models[-1][0] if models else None,'Ошибок и ничьих':sum(M<=0),'Средняя exp(−M)':np.exp(-M).mean()},
+        ['№','y','F','M','Вес следующего шага'],zip(np.arange(1,len(x)+1),target,F,M,w),points=np.c_[x,y],emphasis=w*len(w),heat=field(classify),bars=[(str(j+1),M[j]) for j in np.argsort(M)])
+
+
+@register('08.03',24,eta=('Темп',.3,.05,1,.05),depth=('Глубина',2,1,4,1),frac=('Доля подвыборки',1,.2,1,.1),kind=('Потеря',0,['Квадрат / 2','Логистическая']))
+def gradient(rng,t,e,eta,depth,frac,kind):
+    x=np.linspace(-3,3,44)
+    y=np.sin(1.7*x)+rng.normal(0,.2,len(x))
+    if kind:y=(y>0).astype(float)
+    f=np.zeros_like(y)
+    for i in range(t+1):
+        p=expit(f) if kind else f
+        r=y-p
+        idx=rng.choice(len(x),int(len(x)*frac),replace=False)
+        tree=DecisionTreeRegressor(max_depth=depth,random_state=i).fit(x[idx,None],r[idx])
+        b=tree.predict(x[:,None])
+        if i<t:f+=eta*b
+    loss=np.mean(np.logaddexp(0,f)-f*y) if kind else .5*(r@r)/len(x)
+    return scene('Поправка к текущей функции','Зелёные кольца указывают подвыборку для следующего дерева. При логистической потере прибавка применяется к логиту F. На графике прогноз показан в масштабе ответа.',
+        rf'F_{{{t+1}}}=F_{{{t}}}+{eta}\,b_{{{t+1}}}',{'Потеря':loss,'MSE приближения':np.mean((r-b)**2),'В подвыборке':len(idx)},
+        ['x','y','F','−g','b','Новый F'],zip(x,y,f,r,b,f+eta*b),points=np.c_[x,y,np.zeros(len(y))],emphasis=np.isin(np.arange(len(y)),idx).astype(int),
+        lines=[curve('Прогноз',x,p),curve('Антиградиент',x,r),curve('Поправка b',x,b)])
+
+
+@register('X.17',10,d=('Степень модели',5,1,9,1),sigma=('Шум',.3,.05,1,.05))
+def bias(rng,t,e,d,sigma):
+    x=np.linspace(-1,1,24);u=np.linspace(-1,1,61)
+    Y=np.sin(4*u)
+    fits=np.array([np.polynomial.Polynomial.fit(x,np.sin(4*x)+rng.normal(0,sigma,len(x)),d)(u) for _ in range(25)])
+    a=np.mean((fits.mean(0)-Y)**2);v=fits.var(0).mean()
+    return scene('Одно правило на разных выборках','Ожидаемая ошибка квадратичной потери на новой зашумлённой точке раскладывается на три части. Здесь средние оценены по 25 независимым обучениям.',
+        r'\mathrm{MSE}=\mathrm{bias}^2+\mathrm{variance}+\sigma^2',
+        {'Смещение²':a,'Разброс':v,'Шум²':sigma**2,'Сумма':a+v+sigma**2},
+        lines=[curve('Истина',u,Y),curve('Средняя',u,fits.mean(0)),curve('Попытка',u,fits[t])])
