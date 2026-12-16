@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mai-course"
+version = "0.9.0.dev1"
+description = "MLLab · Интерактивный курс машинного обучения"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = ["numpy>=1.26,<3","scipy>=1.13,<2","scikit-learn>=1.7,<1.8","pandas>=2.2,<3","matplotlib>=3.9,<4","Markdown>=3.7,<4"]
+
+[project.optional-dependencies]
+test = ["pytest", "playwright", "build"]
+[project.scripts]
+mllab = "mllab.__main__:main"
+[tool.setuptools.packages.find]
+include = ["mllab*"]
+namespaces = false
+[tool.setuptools.package-data]
+mllab = ["ui/*","ui/katex/*","ui/katex/fonts/*","course/*.toml","course/*.md","course/*.json","data/*","*.md"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]

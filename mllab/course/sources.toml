@@ -1,0 +1,45 @@
+[ai4i]
+title = "AI4I 2020 Predictive Maintenance · UCI, 2020"
+url = "https://doi.org/10.24432/C5HS5C"
+license = "CC BY 4.0"
+change = "Исходная таблица. Для классификации исключены идентификаторы и столбцы с типами отказа."
+[robot]
+title = "Freire, Veloso, Barreto · Wall-Following Robot, 2009"
+url = "https://doi.org/10.24432/C57C8W"
+license = "CC BY 4.0"
+change = "Три исходные таблицы без заголовков, синхронные наблюдения."
+[meter]
+title = "Gyamfi, Marshall · Ultrasonic flowmeter diagnostics, 2017"
+url = "https://doi.org/10.24432/C5B895"
+license = "CC BY 4.0"
+change = "Выбран прибор D. Последний столбец содержит метку."
+[iot]
+title = "datresearch · Industrial IoT Fault Detection"
+url = "https://www.kaggle.com/datasets/datresearch/industrial-iot-fault-detection-dataset"
+license = "CC0"
+change = "Исходная таблица, время исключено из признаков."
+[power]
+title = "Tüfekci, Kaya · Combined Cycle Power Plant, 2014"
+url = "https://doi.org/10.24432/C5002N"
+license = "CC BY 4.0"
+change = "Первый лист преобразован в CSV. Другие перестановки строк не объединялись."
+[iris]
+title = "Fisher · Iris, 1936"
+url = "https://doi.org/10.24432/C56C76"
+license = "CC BY 4.0"
+change = "Используется комплект scikit-learn."
+[digits]
+title = "Alpaydin, Kaynak · Optical Recognition of Handwritten Digits, 1998"
+url = "https://doi.org/10.24432/C50P49"
+license = "CC BY 4.0"
+change = "Подмножество из scikit-learn, матрицы 8 × 8."
+[sk]
+title = "scikit-learn · User Guide"
+url = "https://scikit-learn.org/stable/user_guide.html"
+license = "BSD-3-Clause"
+change = "Программная библиотека и справочник."
+[xr]
+title = "Mann, McCallum · Simple, Robust, Scalable Semi-supervised Learning via Expectation Regularization"
+url = "https://people.cs.umass.edu/~mccallum/papers/xr-icml2007.pdf"
+license = "Библиография"
+change = "Ссылка для чтения. Текст и рисунки не распространяются."

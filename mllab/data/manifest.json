@@ -1,0 +1,37 @@
+{
+  "robot2.csv.gz": {
+    "source": "https://archive.ics.uci.edu/static/public/194/wall+following+robot+navigation+data.zip",
+    "file": "sensor_readings_2.data",
+    "sha256_csv": "901f0027c108917e47ee4e67beda95d6e81b598646c05383816db6905915983d"
+  },
+  "robot4.csv.gz": {
+    "source": "https://archive.ics.uci.edu/static/public/194/wall+following+robot+navigation+data.zip",
+    "file": "sensor_readings_4.data",
+    "sha256_csv": "3e2f8ec98af5cc66d31b120222f92c0fbfd5033bbc78e50f8edf74f2e236c9ee"
+  },
+  "robot24.csv.gz": {
+    "source": "https://archive.ics.uci.edu/static/public/194/wall+following+robot+navigation+data.zip",
+    "file": "sensor_readings_24.data",
+    "sha256_csv": "6e9728dedef8b35e31ba0be11aea85aa53bd248ab33652777df81b95a4cc8c00"
+  },
+  "meter.csv.gz": {
+    "source": "https://archive.ics.uci.edu/static/public/433/ultrasonic+flowmeter+diagnostics.zip",
+    "file": "Flowmeters/Meter D",
+    "sha256_csv": "a224fae3e953a1a105df58dfadf1379ab8ce1238a118ec4fa93342639d8e669d"
+  },
+  "ai4i.csv.gz": {
+    "source": "https://archive.ics.uci.edu/static/public/601/ai4i+2020+predictive+maintenance+dataset.zip",
+    "file": "ai4i2020.csv",
+    "sha256_csv": "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e"
+  },
+  "iot.csv.gz": {
+    "source": "https://www.kaggle.com/api/v1/datasets/download/datresearch/industrial-iot-fault-detection-dataset",
+    "file": "industrial_fault_detection_data_1000.csv",
+    "sha256_csv": "01213cc4481ec0c188c0806aff481c1833a1bf6fc50647c1f7038a911fc9d772"
+  },
+  "power.csv.gz": {
+    "source": "https://archive.ics.uci.edu/static/public/294/combined+cycle+power+plant.zip",
+    "file": "CCPP/Folds5x2_pp.xlsx",
+    "sha256_csv": "3c1fc11025f8424f8d95802d8b7086dffd3f73a552c6dcab3d973620986194b2"
+  }
+}
