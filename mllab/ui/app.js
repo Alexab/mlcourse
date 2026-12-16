@@ -593,7 +593,7 @@ async function report(){
 $('#options').onclick=async()=>{
  if(busy||current?.dirty)return toast('Закончите запуск и сохраните программу.')
  const {preview}=await api('storage')
- modal('MLLab　'+course.version,`<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
+ modal('MLLab　'+course.version,`${course.tray?'<p><strong>MLLab работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
  <details><summary>Предыдущие запуски · ${preview.length} · ${num(preview.reduce((s,p)=>s+p[2],0)/1024)} КБ</summary>
  ${table(['Занятие','Запуск','Байт'],preview)}<button id="clean">Очистить перечисленные журналы и копии</button></details>
  <div class="row section"><button id="clear">Сбросить прогресс</button><button id="exit">Завершить сервис</button></div>`)

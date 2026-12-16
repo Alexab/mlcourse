@@ -43,7 +43,8 @@ class Jobs:
             item=dict(id=jid,unit=key,attempt=aid,status='running',output='',process=process,folder=folder,
                       checking=bool(check),source=source,start=time.monotonic())
             self.items[jid]=item
-            threading.Thread(target=self.worker,args=(item,),daemon=True).start()
+            item['worker']=threading.Thread(target=self.worker,args=(item,),daemon=True)
+            item['worker'].start()
             return self.public(jid)
 
     def worker(self,item):
@@ -76,7 +77,7 @@ class Jobs:
 
     def public(self,jid):
         item=self.items[jid]
-        return {k:v for k,v in item.items() if k not in ('process','folder','source','start')}
+        return {k:v for k,v in item.items() if k not in ('process','folder','source','start','worker')}
 
     def stop(self,jid):
         j=self.items[jid]
@@ -86,4 +87,8 @@ class Jobs:
         return self.public(jid)
 
     def close(self):
-        for jid in list(self.items):self.stop(jid)
+        # Flush the last output and status before the tray process exits.
+        with self.lock:
+            for jid in list(self.items):self.stop(jid)
+            for item in self.items.values():
+                if item['worker'].is_alive():item['worker'].join(timeout=3)

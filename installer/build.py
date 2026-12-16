@@ -1,7 +1,6 @@
 """Build the two Windows x64 variants from the same pure Python wheel."""
 from pathlib import Path
 import hashlib
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -40,13 +39,24 @@ def build():
     wheel=max(OUT.glob('mai_course-*.whl'),key=lambda p:p.stat().st_mtime)
     version=wheel.name.split('-')[1]
     result=[wheel]
-    csc=Path(r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe')
+    sys.path.insert(0,str(ROOT))
+    from mllab.winlauncher import SHARED,compile_app
+    shared=sorted(SHARED.glob("*.cs"))
+    launcher=CACHE/'launcher.exe'
+    compile_app(launcher,shared)
+    version_src=CACHE/'BuildVersion.cs'
+    version_src.write_text('namespace MLLab.Setup { static class BuildVersion { public const string Text="'
+        +version+'", Python="'+NAME.split('-')[1].split('+')[0]+'"; } }',encoding='utf8')
+    setup_sources=[p for p in shared if p.name!='Launcher.cs']+sorted((SRC/'windows').glob('*.cs'))+[version_src]
     payload=CACHE/'Payload.zip'
     with tarfile.open(runtime) as tar,zipfile.ZipFile(payload,'w',zipfile.ZIP_DEFLATED,compresslevel=4) as z:
         for member in tar:
             if not member.isfile() or member.name.endswith('.pdb'):continue
             if not member.name.startswith('python/') or '..' in Path(member.name).parts:raise ValueError(member.name)
             with tar.extractfile(member) as f:z.writestr(member.name,f.read())
+        z.write(launcher,'launcher.exe')
+        z.write(SHARED/'app.ico','mllab.ico')
+        z.writestr('wheels.sha256',''.join(f'{digest(dep)}  {dep.name}\n' for dep in sorted(deps)))
         z.write(LOCK,'requirements.lock')
         z.write(wheel,wheel.name)
         for doc in ('README.md','THIRD_PARTY_NOTICES.md','docs/TEACHER.md','docs/PILOT.md'):
@@ -56,12 +66,9 @@ def build():
         if variant=='Offline':
             with zipfile.ZipFile(payload,'a') as z:
                 for dependency in deps:z.write(dependency,'wheels/'+dependency.name)
-        command=[csc,'/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
-            '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
-            '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/out:'+str(setup),
-            '/resource:'+str(payload)+',Payload']
-        if variant=='Lite':command+=['/resource:'+str(LOCK)+',Lite']
-        subprocess.run([*command,SRC/'Setup.cs'],check=True)
+        resources=[(payload,'Payload')]
+        if variant=='Lite':resources.append((LOCK,'Lite'))
+        compile_app(setup,setup_sources,resources)
         result.append(setup)
     (OUT/'SHA256SUMS.txt').write_text(''.join(f'{digest(p)}  {p.name}\n' for p in result),encoding='ascii')
     for p in result:print(p.name,p.stat().st_size)

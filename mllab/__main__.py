@@ -18,10 +18,26 @@ def main():
     parser=argparse.ArgumentParser(description='MLLab · локальная лаборатория машинного обучения')
     parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','pilot','report','list','help'])
     parser.add_argument('option',nargs='?',default='')
-    parser.add_argument('--home',type=Path,default=home_path())
+    parser.add_argument('--home',type=Path)
+    parser.add_argument('--launcher-ready',action='store_true',help=argparse.SUPPRESS)
+    parser.add_argument('--no-tray',action='store_true',help='Работать в терминале без значка Windows')
     parser.add_argument('--port',type=int,default=0)
     parser.add_argument('--no-browser',action='store_true')
     ns=parser.parse_args()
+    fragment={'demo':'demo/01.05','help':'help'}.get(ns.action,ns.option)
+    if os.name=='nt':
+        from .winlauncher import managed,launch
+        installed,profile=managed()
+        if profile and ns.home is None: ns.home=Path(profile)
+    if ns.home is None:ns.home=home_path()
+    if (os.name=='nt' and ns.action in ('ui','demo','help') and not ns.port
+            and not (ns.no_browser or ns.no_tray or ns.launcher_ready)):
+        import subprocess
+        try:
+            launch(ns.home,fragment,installed)
+            return
+        except (OSError,subprocess.CalledProcessError) as exc:
+            print('Запуск без значка Windows.',exc)
     from .courseware import validate,UNITS
     if ns.action=='list':
         for k,v in UNITS.items():print(k,v['title'])
@@ -43,6 +59,6 @@ def main():
             else:print('on' if file.exists() else 'off')
     else:
         from .server import serve
-        serve(ns.home,ns.port,not ns.no_browser,{'demo':'demo/01.05','help':'help'}.get(ns.action,ns.option))
+        serve(ns.home,ns.port,not ns.no_browser and not ns.launcher_ready,fragment,ns.launcher_ready)
 
 if __name__=='__main__':main()

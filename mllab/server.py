@@ -23,6 +23,7 @@ UI=BASE/'ui'
 
 class Service:
     def __init__(self,home):
+        self.tray=False
         self.store=Store(home)
         self.jobs=Jobs(home)
         self.session=secrets.token_urlsafe(32)
@@ -34,13 +35,20 @@ class Service:
         if op=='course':
             return dict(units=list(UNITS.values()),sources=SOURCES,glossary=GLOSSARY,
                         slides=SLIDE_INDEX,detailTitles={k:[d['title'] for d in v] for k,v in DETAILS.items()},
-                        progress=db.progress(),version=__version__,routes=ROUTES,cases=CASES,pilot=(db.home/'progress'/'pilot.on').is_file())
+                        progress=db.progress(),tray=self.tray,version=__version__,routes=ROUTES,cases=CASES,pilot=(db.home/'progress'/'pilot.on').is_file())
         if op=='case':
             with self.lock:
                 return compare(**b)
         if op=='report':return db.report(b.get('code') is True)
-        if op=='reset' and b.get('confirm')=='СБРОС':
-            return dict(backup=db.reset())
+        if op=='stop-active' or (op=='reset' and b.get('confirm')=='СБРОС'):
+            with self.lock:
+                running=next((k for k,j in self.jobs.items.items() if j['status']=='running'),None)
+                if op=='stop-active':
+                    if running is None:raise ValueError('Нет активного задания')
+                    self.jobs.stop(running)
+                    return dict(stopped=True)
+                if running is not None:raise ValueError('Дождитесь окончания задания перед сбросом.')
+                return dict(backup=db.reset())
         if op=='storage':
             with db.db() as conn:
                 protected={r[0] for r in conn.execute('SELECT job FROM attempts WHERE job!=""')}
@@ -206,10 +214,14 @@ def create_server(home,port=0):
     return server
 
 
-def serve(home,port,launch,fragment):
+def serve(home,port,launch,fragment,launcher_ready=False):
     http=create_server(home,port)
     url=f'http://127.0.0.1:{http.server_port}/#{fragment}'
-    print(url,flush=True)
+    if launcher_ready:
+        http.service.tray=True
+        print('MLLAB_READY\t'+json.dumps(dict(url=url.split('#',1)[0],token=http.service.session)),flush=True)
+    else:
+        print(url,flush=True)
     if launch:webbrowser.open(url)
     try:http.serve_forever()
     except KeyboardInterrupt:pass

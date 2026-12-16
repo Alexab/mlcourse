@@ -26,17 +26,21 @@ def verify(variant):
     with installer.open('rb') as f:sha=hashlib.file_digest(f,'sha256').hexdigest()
     print(variant,sha,flush=True)
     env=dict(os.environ,PYTHONUTF8='1')
-    rc=subprocess.run([installer,'/quiet','/local-links',f'/target:{target}'],creationflags=subprocess.CREATE_NO_WINDOW,
+    logfile=BASE/'artifacts'/('setup-'+variant+'.log')
+    rc=subprocess.run([installer,'/log='+str(logfile),'/quiet','/local-links',f'/target:{target}'],creationflags=subprocess.CREATE_NO_WINDOW,
                       env=env,timeout=600).returncode
     if rc!=0:
-        file=max(target.glob('*/install.log'),key=lambda p:p.stat().st_mtime)
-        raise RuntimeError(file.read_text(encoding='utf-8-sig')[-2200:])
+        raise RuntimeError(f'Exit {rc} '+logfile.read_text(encoding='utf-8-sig')[-2200:])
     folder=Path((target/'MLLab-current.txt').read_text(encoding='utf-8-sig'))
     if 'last' in locals():
         assert folder!=last and (last/'python'/'python.exe').is_file()
         assert originals and all(p.read_bytes()==s for p,s in originals.items())
         print('Previous installation and student project files unchanged',flush=True)
-    assert len(list((folder/'Меню').glob('*.lnk')))==4
+    record=json.loads((target/'install.json').read_text(encoding='utf-8-sig'))
+    assert record['product']=='MLLab' and Path(record['runtime_dir'])==folder
+    assert not record['registered_arp'] and len(record['shortcuts'])==6
+    assert all(Path(p).parent==folder/'Меню' and Path(p).is_file() for p in record['shortcuts'])
+    assert (target/'launcher.exe').is_file() and (target/'mllab.ico').is_file()
     py=folder/'python'/'python.exe'
     run=[py,'-I','-X','utf8','-m','mllab']
     print('setup',round(time.monotonic()-t,1),folder,flush=True)
