@@ -142,5 +142,5 @@ def nw(rng,t,e,h,kind,k,n):
     return scene('Локальное среднее','Шаг меняет точку запроса. При нулевом знаменателе кривая прерывается. Нормированные веса при ненулевой сумме складываются в единицу.',
         rf'\hat y({q:.2f})=\frac{{{w[0]@y:.4f}}}{{{total[0]:.4f}}}' if total[0] else r'\sum_i w_i=0',
         {'kNN':mean[0],'Надарая — Ватсон':z[0],'Сумма весов':total[0]},
-        ['x','y','Вес','Вклад'],zip(x,y,w[0],w[0]*y),points=np.c_[x,y,np.zeros(n)],focus=[q,z[0] if total[0] else mean[0]],
+        ['x','y','Вес','Вклад в числитель','Вклад в прогноз'],zip(x,y,w[0],w[0]*y,w[0]*y/total[0] if total[0] else [None]*n),points=np.c_[x,y,np.zeros(n)],focus=[q,z[0] if total[0] else mean[0]],
         lines=[curve('Ядерная',u[1:],z[1:]),curve('kNN',u[1:],mean[1:])])

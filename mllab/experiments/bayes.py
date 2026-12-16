@@ -20,7 +20,7 @@ def bayes(rng,t,e,prior,cost,sigma):
         bars=[('Риск A',cost*p),('Риск B',1-p)])
 
 
-@register('06.03 X.12',5,dup=('Копий первого признака',1,1,5,1),alpha=('Сглаживание',1,0,3,.1),obs=('Второй признак',0,['Нет','Есть']))
+@register('06.03 X.12',5,dup=('Вхождений первого признака',1,1,5,1),alpha=('Сглаживание',1,0,3,.1),obs=('Второй признак',0,['Значение 0','Значение 1']))
 def naive(rng,t,e,dup,alpha,obs):
     k=np.array([[3,0],[8,6]])
     p=(k+alpha)/(10+2*alpha)
@@ -32,6 +32,7 @@ def naive(rng,t,e,dup,alpha,obs):
             s=s+np.log(a)
         rows.append(['x₁' if i<dup else 'x₂',*a,*s,expit(s[1]-s[0])])
     j=min(t,len(rows)-1)
+    rows=[['−∞' if isinstance(v,float) and np.isneginf(v) else v for v in row] for row in rows]
     return scene('Как накапливаются свидетельства','По 10 объектов на класс. Первый признак равен 1 у 3 объектов A и 8 объектов B. Второй встречается у 0 и 6. Равные априорные доли. Копии зависимы, модель считает их независимыми. Логарифм нуля здесь равен −∞.',
         rf'\hat p=(k+{alpha})/(10+2\cdot {alpha})',
         {'P(B) после шага':rows[j][-1],'Итог P(B)':rows[-1][-1]},['Признак','P при A','P при B','log A','log B','P(B|x)'],rows,

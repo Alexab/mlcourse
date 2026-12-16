@@ -15,7 +15,7 @@ def robot(rng,t,e,front,left,limit):
     select=np.flatnonzero((X[:,0]<3)&(X[:,1]<2))
     i=rng.choice(select,90,replace=False)
     return scene('Развилка у стены','Крест — текущий запрос. Фон показывает решение дерева. Контроль составляют последние 1 956 наблюдений.',
-            r'f(x)=\operatorname{tree}(x_1,x_2)',{'Глубина':depth,'Ваше правило':rule,'Дерево':names[pred],'Доля верных':model.score(X[3500:],codes[3500:])},
+            r'f(x)=\operatorname{tree}(x_1,x_2)',{'Глубина':depth,'Ваше правило':rule,'Дерево':names[pred],'Правило на контроле':np.mean(y.iloc[3500:].to_numpy()==np.where(X[3500:,0]<=limit,'Sharp-Right-Turn','Move-Forward')),'Дерево на контроле':model.score(X[3500:],codes[3500:])},
             ['Метка','Решение','Объектов'],[(j,n,sum(codes==j)) for j,n in enumerate(names)],
             points=np.c_[X[i],codes[i]],focus=[front,left],heat=field(model.predict,(0,3,0,2)),lines=[curve('Порог',[limit,limit],[0,2])])
 
@@ -38,9 +38,9 @@ def errors(rng,t,e,slope,b,noise):
     y=x*.75+.5+rng.normal(0,.27,6)
     y[4]+=noise
     fit=x*slope+b
-    r=fit-y
+    r=y-fit
     return scene('Цена отклонения','Пройдите по точкам стрелками. Удвоение остатка увеличивает его квадрат в четыре раза.',
-        rf'r_{{{t+1}}}={fit[t]:.2f}-({y[t]:.2f})={r[t]:.2f}',
+        rf'r_{{{t+1}}}={y[t]:.2f}-({fit[t]:.2f})={r[t]:.2f}',
         {'MAE':np.mean(abs(r)),'MSE':np.mean(r**2),'Остаток':r[t]},
         ['x','y','Прогноз','|r|','r²'],zip(x,y,fit,abs(r),r*r),
         points=np.c_[x,y,np.zeros(6)],lines=[curve('Модель',x,fit),curve('Остаток',[t,t],[y[t],fit[t]])],active=t)

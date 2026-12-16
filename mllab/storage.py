@@ -115,14 +115,18 @@ class Store:
 
     def log(self,key,action,duration=0.):
         if not (self.home/'progress'/'pilot.on').exists():return
-        if key not in UNITS or action not in ('open','run','check','pass','hint','new'):return
+        if key not in UNITS or action not in ('open','run','check','pass','hint','new','active','view','prediction'):return
         with self.db() as db:
             db.execute('INSERT INTO events VALUES(?,?,?,?)',(int(time.time()),key,action,duration))
 
-    def report(self):
+    def report(self,include_code=False):
         with self.db() as db:
             rows=[dict(r) for r in db.execute('SELECT unit,id,revision,created,phase,hints,note,seed FROM attempts ORDER BY id DESC')]
             events=[dict(r) for r in db.execute('SELECT * FROM events ORDER BY created')]
+        if include_code:
+            for a in rows:
+                path=self.home/'projects'/a['unit']/f"{a['id']}-{a['seed']}"/'main.py'
+                if path.exists():a['code']=path.read_text(encoding='utf-8-sig',errors='replace')[:100000]
         return dict(progress=self.progress(),attempts=rows,pins=[s for k in {a['unit'] for a in rows} for s in self.pins(k)],events=events)
 
     def reset(self):

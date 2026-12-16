@@ -32,8 +32,8 @@ class Service:
         key=b.get('unit','')
         if op=='course':
             return dict(units=list(UNITS.values()),sources=SOURCES,glossary=GLOSSARY,
-                        progress=db.progress(),version=__version__,routes=ROUTES)
-        if op=='report':return db.report()
+                        progress=db.progress(),version=__version__,routes=ROUTES,pilot=(db.home/'progress'/'pilot.on').is_file())
+        if op=='report':return db.report(b.get('code') is True)
         if op=='reset' and b.get('confirm')=='СБРОС':
             return dict(backup=db.reset())
         if op=='storage':
@@ -67,6 +67,9 @@ class Service:
                 return dict(unit=lesson(key,a['seed']),attempt=a,pins=db.pins(key),source=db.source(a),progress=db.progress())
             if b.get('aid')!=a['id']:
                 raise ValueError('Попытка изменилась. Откройте занятие заново.')
+            if op=='activity':
+                db.log(key,b['action'],min(15,max(0,float(b.get('duration',0)))))
+                return dict(ok=True)
             if op=='remember':
                 db.update(a,state=exp.restore(b['state']),note=b['note'][:6000])
                 return dict(ok=True)

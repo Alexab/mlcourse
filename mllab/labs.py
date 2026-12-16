@@ -13,6 +13,7 @@ from mllab.datasets import xy
 rng=np.random.default_rng(%d)
 def same(got,want):
     if got is None: raise ValueError("Заполните функцию solve.")
+    if np.shape(got)!=np.shape(want): raise ValueError(f"Форма {np.shape(got)}, ожидалась {np.shape(want)}.")
     np.testing.assert_allclose(got,want,rtol=1e-5,atol=1e-7,err_msg="Проверьте значения и форму ответа.")
 '''%seed+LABS[key]['checks']+'\nprint("Проверены новые примеры и форма результата.")\n'
 

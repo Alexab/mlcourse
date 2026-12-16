@@ -2,8 +2,8 @@ import {esc,num,charts,table,color} from './plots.js'
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
 let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
-const titles=['Открыто','Практика','Углубление','Освоено']
-const status=n=>n===-1?'Нужна повторная проверка':titles[n]||'Доступно'
+const titles=['Изучается','Первый расчёт','Практика выполнена','Освоено']
+const status=n=>n===-1?'Нужна повторная проверка':titles[n]||'Не начато'
 const pct=(n,total)=>`<div class="progress"><div style="width:${100*n/total}%"></div></div>`
 const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);return esc(s)}}
 const box=s=>`<div class="mathbox">${formula(s)}</div>`
@@ -212,7 +212,17 @@ function controls(c){
  $('#undo').onclick=()=>{if(c.undo.length){c.state=c.undo.pop();rerender(0)}$('#undo').disabled=!c.undo.length}
  $('#zoom').onclick=()=>{root.classList.toggle('full');$('#zoom').textContent=root.classList.contains('full')?'Вернуть текст':'Крупнее'}
  if($('#fullscreen'))$('#fullscreen').onclick=async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await document.body.requestFullscreen()}
- $('#exportData').onclick=()=>download(u.id+'-experiment.json',JSON.stringify(c.scene,null,2))
+ $('#exportData').onclick=()=>download(u.id+'-experiment.json',JSON.stringify({...c.scene,unit:u.id,version:course.version},null,2))
+ $('#importData').onclick=()=>$('#importFile').click()
+ $('#importFile').onchange=async e=>{
+   const f=e.target.files[0];if(!f)return
+   if(f.size>4000000)return toast('Выберите JSON одного опыта.')
+   let record
+   try{record=JSON.parse(await f.text())}catch{return toast('Некорректный JSON.')}
+   if(record.unit!==u.id||!record.state)return toast('Нужны данные этого занятия.')
+   stop();const s=await call('scene',{state:record.state},c)
+   if(c===current){c.undo.push(c.state);$('#undo').disabled=false;showResult(c,s);toast(record.version===course.version?'Опыт воспроизведён':'Другая версия. Сверьте результат.')}
+ }
  $('#exportPic').onclick=()=>{
    let item=$('#graphic svg')
    if(!item)return toast('Для этой таблицы доступна выгрузка данных.')
@@ -265,12 +275,13 @@ async function openLesson(key,demo=false,newTry=false){
  ${!demo&&missing.length?`<details class="compact"><summary>Полезно вспомнить · ${missing.length}</summary>${missing.map(d=>line(unit(d))).join('')}</details>`:''}
  ${u.predict?`<div class="note"><strong>Ваш прогноз</strong><p>${inline(u.predict)}</p></div>`:''}
  ${u.lab?`<h2>Задача</h2><p>${esc(u.lab)}</p><button class="primary" data-goto="code">Открыть программу</button>`:''}
- ${demo?`<button id="reveal">Открыть объяснение</button>`:''}
+ ${demo?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка показа · 3–7 мин</summary><p>До показа повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на прогноз, 2–4 мин на опыт, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
  <div class="paper" id="explanation" ${demo?'hidden':''}>${paper(u.body)}
  ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}
  ${u.example?`<details class="note"><summary>Вычисление на примере</summary><p>${esc(u.example.story)} ${esc(u.example.question)}</p><pre class="script">${esc(u.example.code)}</pre><b>Ответ　${u.example.answer}</b><p>${esc(u.example.reason)}</p></details>`:''}</div>
  <h3>Проведите опыт</h3><p>${inline(u.experiment||u.lab||'Сравните результаты для двух наборов параметров.')}</p>
  <div class="row">${!demo?'<button class="primary" data-goto="tasks">К практике →</button>':''}<button id="references">Источники</button></div>
+ ${u.tasks.length?'<div id="predictBox"><button id="predict" class="section">Предсказать изменение</button><div id="forecast"></div></div>':''}
  </div>
  <div id="code" data-page hidden></div><div id="tasks" data-page hidden></div><div id="notes" data-page hidden></div></div>
  ${!demo?`<div class="row spread section"><button id="another">Новый вариант</button>${nextItem?`<a href="#lesson/${nextItem.id}">Далее · ${nextItem.id} →</a>`:'<a href="#home">К программе →</a>'}</div>`:''}
@@ -282,20 +293,26 @@ async function openLesson(key,demo=false,newTry=false){
  <div class="knobs" id="knobs"></div>
  <div id="formula"></div><div class="metrics" id="metrics"></div><p id="explain" class="muted"></p>
  <details id="tablePanel" open><summary>Вычисления</summary><div id="computation"></div></details>
- <div class="row"><button id="pin">Сохранить опыт</button><button id="exportData">Данные ↓</button><button id="exportPic">График ↓</button></div><div id="pins"></div>
+ <div class="row"><button id="pin">Сохранить опыт</button><button id="exportData">Данные ↓</button><button id="importData">Воспроизвести</button><input id="importFile" type="file" accept=".json" hidden><button id="exportPic">График ↓</button></div><div id="pins"></div>
  </div></aside></div>`
  $('#contents').onclick=()=>modal(u.module,route.map(r=>line(r,demo?'demo':'lesson')).join(''))
  $('#references').onclick=()=>modal('Источники',Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')+'<a href="#help">Словарь и лицензии</a>')
+ if(demo)$('#conceal').onclick=()=>{
+   const hidden=root.classList.toggle('conceal')
+   $('#conceal').textContent=hidden?'Показать ответ':'Скрыть ответ'
+ }
  if(demo)$('#reveal').onclick=()=>{$('#explanation').hidden=!$('#explanation').hidden;$('#reveal').textContent=$('#explanation').hidden?'Открыть объяснение':'Скрыть объяснение'}
  else $('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!confirm('Сохранить текущую попытку и начать новую? Прежние подтверждения останутся.'))return;await remember();stop();await openLesson(key,false,true)}
  c.state=result.state;c.scene=result
  controls(c);showResult(c,result);editor(c);tasks(c)
+ if($('#predict'))$('#predict').onclick=()=>predict(c)
  all('[data-tab]').forEach(x=>x.onclick=()=>goTab(x.dataset.tab))
  all('[data-goto]').forEach(x=>x.onclick=()=>goTab(x.dataset.goto))
  goTab('theory')
 }
 function goTab(name){
  tab=name
+ if(course.pilot&&current&&!current.demo)call('activity',{action:'view'})
  all('[data-page]').forEach(x=>x.hidden=x.id!==name)
  all('[data-tab]').forEach(x=>x.classList.toggle('current',x.dataset.tab===name))
 }
@@ -406,15 +423,44 @@ function reportBody(data){
  const date=t=>new Date(t*1000).toLocaleString('ru-RU')
  return `<h1>Машинное обучение · отчёт</h1><p>MLLab ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из 55</p>
  <div class="panel"><h2>Прогресс</h2>${table(['Занятие','Тема','Результат'],course.units.filter(i=>i.route==='core'||i.id in data.progress).map(i=>[i.id,i.title,status(data.progress[i.id])]))}</div>
- <h2 class="section">Попытки</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p><p style="white-space:pre-wrap">${esc(a.note)}</p></section>`).join('')}
- <h2 class="section">Сохранённые опыты</h2>${data.pins.map(p=>`<section class="panel"><h3>${p.unit} · ${esc(p.label)}</h3><p>${date(p.created)} · шаг ${p.state.t} · вариант ${p.state.seed}</p><p>${esc(Object.entries(p.state.params).map(([k,v])=>k+' = '+num(v)).join(', '))}</p>${table(['Показатель','Значение'],Object.entries(p.metrics))}</section>`).join('')}`
+ <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p><p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
+ <h2 class="section">Сохранённые опыты</h2>${data.pins.map(p=>`<section class="panel"><h3>${p.unit} · ${esc(p.label)}</h3><p>${date(p.created)} · шаг ${p.state.t} · вариант ${p.state.seed}</p><p>${esc(Object.entries(p.state.params).map(([k,v])=>k+' = '+num(v)).join(', '))}</p>${table(['Показатель','Значение'],Object.entries(p.metrics))}${p.figure?`<div class="shot">${p.figure}</div>`:''}</section>`).join('')}`
 }
 async function report(){
- let data=await api('report'),body=reportBody(data)
- root.innerHTML=`<div class="wrap report"><div class="row noprint"><button id="html">Скачать HTML</button><button id="json">JSON с состояниями</button><button id="print">Печать / PDF</button></div>${body}</div>`
+ let data={},body='',epoch=0
+ root.innerHTML=`<div class="wrap report"><div class="panel noprint" id="reportOptions">
+ <div class="row"><label><input id="also" type="checkbox" checked> Дополнения и работы</label><label><input id="notesOpt" type="checkbox" checked> Выводы</label>
+ <label><input type="checkbox" id="codeOpt"> Мой код</label><label><input type="checkbox" id="drawOpt" checked> Опыты с графиками</label></div>
+ <div class="row section"><button id="html">Скачать HTML</button><button id="json">JSON с состояниями</button><button id="print">Печать / PDF</button></div></div><div id="preview"></div></div>`
+ const refresh=async()=>{
+    const mine=++epoch
+    const preview=$('#preview'), buttons=all('#reportOptions button')
+    buttons.forEach(el=>el.disabled=true)
+    const opt={extra:$('#also').checked,notes:$('#notesOpt').checked,code:$('#codeOpt').checked,draw:$('#drawOpt').checked}
+    const raw=await api('report',{code:opt.code})
+    const include=id=>opt.extra||unit(id)?.route==='core'
+    const attempts=raw.attempts.filter(a=>include(a.unit))
+    if(!opt.notes)attempts.forEach(a=>delete a.note)
+    const pins=raw.pins.filter(p=>opt.draw&&include(p.unit))
+    const progress=Object.fromEntries(Object.entries(raw.progress).filter(([id])=>include(id)))
+    for(const p of pins){
+      if(epoch!==mine||!preview.isConnected)return
+      try{
+        const s=await api('scene',{unit:p.unit,state:p.state})
+        p.figure=charts(s,false,p.unit)
+      }catch{p.figure='Состояние создано в другой версии.'}
+    }
+    if(epoch!==mine||!preview.isConnected)return
+    data={progress,attempts,pins,date:new Date().toISOString()}
+    body=reportBody(data);preview.innerHTML=body
+    buttons.forEach(el=>el.disabled=false)
+ }
+ $('#reportOptions').onchange=refresh
+ await refresh()
+ if(!$('#html'))return
  $('#print').onclick=()=>window.print()
- $('#json').onclick=()=>download('MLLab.json',JSON.stringify({version:course.version,...data},null,2))
- $('#html').onclick=()=>download('MLLab.html',`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Отчёт MLLab</title><style>body{font:16px/1.5 system-ui;max-width:900px;margin:auto;padding:2em;color:#183735;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:6px;border-bottom:1px solid #ccc;text-align:left}section,tr{break-inside:avoid}h2{margin-top:2em;color:#086456}</style>${body}</html>`,'text/html')
+ $('#json').onclick=()=>download('MLLab.json',JSON.stringify({version:course.version,...data},(k,v)=>k==='figure'?undefined:v,2))
+ $('#html').onclick=()=>download('MLLab.html',`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Отчёт MLLab</title><style>pre{white-space:pre-wrap}svg{width:100%;max-height:430px}.bars div{display:flex;gap:12px}.bars b{height:8px}.swatch{display:inline-block;width:10px;height:10px}body{font:16px/1.5 system-ui;max-width:900px;margin:auto;padding:2em;color:#183735;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:6px;border-bottom:1px solid #ccc;text-align:left}section,tr{break-inside:avoid}h2{margin-top:2em;color:#086456}</style>${body}</html>`,'text/html')
 }
 $('#options').onclick=async()=>{
  if(busy||current?.dirty)return toast('Закончите запуск и сохраните программу.')
@@ -433,5 +479,58 @@ $('#options').onclick=async()=>{
  $('#exit').onclick=async()=>{await remember();stop();current=null;await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
 }
 course=await api('course')
+let lastInput=Date.now(),tick=Date.now()
+for(const event of ['pointerdown','keydown','scroll','input','pointermove'])window.addEventListener(event,()=>lastInput=Date.now(),{passive:true})
+if(course.pilot){
+  $('header .brand').title='Включён локальный журнал пилотного прохождения'
+  setInterval(()=>{
+    let now=Date.now(),duration=(now-tick)/1000;tick=now
+    if(!document.hidden&&current&&!current.demo&&!busy&&now-lastInput<60000)
+       call('activity',{action:'active',duration:Math.min(duration,10)})
+  },10000)
+}
 await navigate()
+
+
+async function predict(c){
+ stop()
+ let base=c.scene,controls=c.unit.controls
+ const panel=$('#forecast')
+ const n=c.challenge=(c.challenge||0)+1
+ const metrics=Object.keys(base.metrics).filter(k=>Number.isFinite(base.metrics[k]))
+ const keys=Object.keys(controls)
+ const state=structuredClone(base.state)
+ if(!metrics.length)return toast('Выберите исходные настройки опыта.')
+ let pick=(n+c.attempt.seed)%keys.length,key=keys[pick],spec=controls[key],x=state.params[key]
+ const isMenu=spec.length===3
+ let vals=isMenu?spec[2].map((s,i)=>i):[spec[2],spec[3],spec[1]]
+ const others=vals.filter(v=>v!==x)
+ if(!others.length)return
+ const v=state.params[key]=others[n%others.length]
+ const display=z=>isMenu?esc(spec[2][z]):num(z)
+ panel.innerHTML='<p>Готовим опыт…</p>'
+ const future=await call('scene',{state},c)
+ if(!panel.isConnected||n!==c.challenge)return
+ const usable=metrics.filter(k=>Number.isFinite(future.metrics[k]))
+ const changes=usable.filter(k=>num(base.metrics[k])!==num(future.metrics[k]))
+ const pool=(changes.length&&n%4!==0)?changes:usable
+ if(!pool.length){panel.textContent='Измените настройки и попробуйте ещё раз.';return}
+ const name=pool[n%pool.length],before=base.metrics[name],after=future.metrics[name]
+ const options=['Уменьшится','Сохранится','Увеличится']
+ const good=num(before)===num(after)?1:after>before?2:0
+ panel.innerHTML=`<div class="note"><p>Изменим только «${esc(spec[0])}» с ${display(x)} на ${display(v)}. Как изменится «${esc(name)}» относительно ${num(before)} при точности панели?</p>
+ <div class="row">${options.map((v,i)=>`<button data-v="${i}">${v}</button>`).join('')}</div><div id="judgement"></div></div>`
+ panel.querySelectorAll('button').forEach(el=>el.onclick=()=>{
+    if(base!==c.scene)return toast('Условия изменились. Запросите новый прогноз.')
+    panel.querySelectorAll('button').forEach(btn=>btn.disabled=true)
+    const right=+el.dataset.v===good
+    if(!c.demo&&course.pilot)call('activity',{action:'prediction'})
+    $('#judgement').innerHTML=`<p><b>${right?'Верно.':'Сверьте с расчётом.'}</b> ${options[good]} при данных условиях. Было ${num(before)}, стало ${num(after)}.</p><button id="compareNow">Показать изменение</button>`
+    $('#compareNow').onclick=()=>{
+      stop();clearTimeout(sceneTimer);serial++
+      c.undo.push(c.state);c.pins.unshift({state:base.state,label:'До прогноза',metrics:base.metrics})
+      pins(c);showResult(c,future);$('#compareNow').disabled=true
+    }
+ })
+}
 

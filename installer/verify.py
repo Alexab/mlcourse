@@ -1,0 +1,64 @@
+"""Install into isolated, non-roaming test folders. Menu links stay inside each folder."""
+from pathlib import Path
+import urllib.request
+import subprocess
+import sys
+import os
+import json
+import re
+import time
+import hashlib
+
+BASE=Path(__file__).resolve().parents[1]
+OUT=BASE/'dist'
+
+
+def verify(variant):
+    installer=max(OUT.glob(f'*-{variant}-x64.exe'),key=lambda p:p.stat().st_mtime)
+    target=BASE/'artifacts'/('Класс № 3 '+variant)
+    t=time.monotonic()
+    with installer.open('rb') as f:sha=hashlib.file_digest(f,'sha256').hexdigest()
+    print(variant,sha,flush=True)
+    env=dict(os.environ,PYTHONUTF8='1')
+    rc=subprocess.run([installer,'/quiet','/local-links',f'/target:{target}'],creationflags=subprocess.CREATE_NO_WINDOW,
+                      env=env,timeout=600).returncode
+    if rc!=0:
+        file=max(target.glob('*/install.log'),key=lambda p:p.stat().st_mtime)
+        raise RuntimeError(file.read_text(encoding='utf-8-sig')[-2200:])
+    folder=Path((target/'MLLab-current.txt').read_text(encoding='utf-8-sig'))
+    assert len(list((folder/'Меню').glob('*.lnk')))==4
+    py=folder/'python'/'python.exe'
+    run=[py,'-I','-X','utf8','-m','mllab']
+    print('setup',round(time.monotonic()-t,1),folder,flush=True)
+    subprocess.run(run+['doctor'],cwd=folder,env=env,check=True)
+    args=run+['ui','--no-browser','--home',str(target/'Личный профиль')]
+    with subprocess.Popen(args,cwd=folder,env=env,stdout=subprocess.PIPE,encoding='utf-8') as app:
+        try:
+            url=app.stdout.readline().strip().split('#')[0]
+            print(url,flush=True)
+            index=urllib.request.urlopen(url).read().decode()
+            session=re.search('name="session" content="([^"]+)',index)[1]
+            def api(op,**b):
+                req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLLab':session})
+                return json.load(urllib.request.urlopen(req,timeout=40))
+            items=api('course')['units']
+            assert len(items)==103
+            for u in items:
+                z=api('scene',unit=u['id'],state={'seed':42,'t':3})
+                assert z['formula']
+            a=api('open',unit='00.04')['attempt']
+            b=dict(unit='00.04',aid=a['id'])
+            j=api('run',**b)
+            while j['status']=='running':
+                time.sleep(.2)
+                j=api('job',job=j['id'],**b)
+            assert j['status']=='ok',j
+            print('103 scenes, Python:',j['output'][-90:])
+            api('shutdown')
+            assert app.wait(timeout=12)==0
+        finally:
+            if app.poll() is None:app.terminate()
+
+
+if __name__=='__main__':
+    for name in sys.argv[1:] or ['Offline','Lite']:verify(name)

@@ -97,3 +97,56 @@ def test_bp():
         np.testing.assert_allclose(grad,num,atol=1e-8)
     assert run('11.01',cross=-2)['metrics']['Ошибок']==0
     assert run('11.05',stride=2)['metrics']['Ширина']==3
+
+def test_sign_and_direction():
+    for t in range(6):
+        result=run('01.03',t)
+        x,y,p,_,_=result['rows'][t]
+        assert result['metrics']['Остаток']==pytest.approx(y-p,abs=1e-7)
+    a,b=run('03.01',1,eta=.2)['rows'][:2]
+    np.testing.assert_allclose(b[1:3],np.array(a[1:3])-.2*np.array(a[3:5]))
+    s=run('03.05',1,w1=0,w2=0,y=1,eta=.2)
+    np.testing.assert_allclose(s['rows'][1][1:5],[.2,-.1,.1,.6])
+
+
+def test_local_regression():
+    for kernel in range(5):
+        view=run('02.06',4,kind=kernel,h=1.5)
+        x,y,w,raw,c=np.asarray(view['rows']).T
+        assert np.dot(w,y)/w.sum()==pytest.approx(view['metrics']['Надарая — Ватсон'],abs=1e-6)
+        assert c.sum()==pytest.approx(view['metrics']['Надарая — Ватсон'],abs=1e-6)
+    assert run('02.05',1)['metrics']['Эталонов']>=2
+
+
+def test_posterior():
+    z=run('06.01',8,prior=.1,cost=9)
+    assert z['metrics']['P(B|x)']==pytest.approx(.1,abs=1e-6)
+    assert z['metrics']['Порог']==.1
+    assert run('06.03',1,obs=1,dup=1,alpha=0)['metrics']['Итог P(B)']==1
+    assert run('06.04',kind=4)['metrics']['Площадь на экране']==pytest.approx(1,abs=.01)
+    assert run('06.06',rho=1,lam=0)['metrics']['Минимальное λᵢ']<=1e-7
+    assert run('06.06',rho=1,lam=.2)['metrics']['Минимальное λᵢ']>=.199
+
+
+def test_density_and_linkage():
+    for eps in [.1,.6,1.3]:
+        s=run('07.03',eps=eps,m=5)
+        assert s['metrics']['Ядер']==sum(r[1]>=5 for r in s['rows'])
+        assert s['metrics']['Шум']==sum(r[-1]==-1 for r in s['rows'])
+    z=run('07.04',9,kind=0)
+    d=np.array(z['matrix'])
+    assert z['rows'][0][3]==pytest.approx(np.min(d[np.triu_indices(10,k=1)]))
+    assert np.min(np.diff(np.array(z['rows'])[:,3]))>=0
+
+
+def test_projection_and_memory():
+    assert run('09.03',rho=1)['rows'][-1][1]<1e-6
+    assert run('09.05',rank=3)['metrics']['Ошибка восстановления']==0
+    for stride in [1,2]:
+        for i in [0,4,8]:
+            s=run('11.05',i,stride=stride)
+            assert sum(r[0]*r[1] for r in s['rows'])==pytest.approx(s['metrics']['Ответ'])
+    for f in [.2,.7,.95]:
+        z=run('11.07',7,mode=1,f=f,w=0)['rows']
+        assert z[7][2]==pytest.approx(z[0][2]*f**7,abs=1e-7)
+

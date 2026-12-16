@@ -1,0 +1,165 @@
+from pathlib import Path
+import sys
+import io
+import contextlib
+import time
+import json
+import sqlite3
+
+import pytest
+
+from mllab import labs,problems
+from mllab.courseware import UNITS, lesson, code, validate, GLOSSARY, ROUTES
+from mllab.server import Service
+
+
+def test_catalog(tmp_path,monkeypatch):
+    assert not validate() and len(GLOSSARY)>=180
+    assert {k for k,u in UNITS.items() if u['route']=='core'}==set(problems.BANK)
+    assert sum(u['minutes'] for u in UNITS.values() if u['route']=='core')==1260
+    assert all(k in UNITS for v in ROUTES.values() for k in v.split())
+    def visit(k,path):
+        assert k not in path
+        for d in UNITS[k]['requires']:visit(d,path+[k])
+    monkeypatch.chdir(tmp_path)
+    for k in UNITS:
+        visit(k,[])
+        if k in labs.LABS:continue
+        material=lesson(k,42)
+        for field in ('body','experiment','predict','pitfall'):assert material[field],k
+        assert '$$' in material['body']
+        with contextlib.redirect_stdout(io.StringIO()):
+            exec(code(k,42),{'__name__':'__main__'})
+
+
+@pytest.mark.parametrize('k',problems.BANK)
+def test_variants(k):
+    for i in range(3):
+        strings=set()
+        for seed in range(60):
+            q,val,hints,_=problems.problem(k,seed,i)
+            assert problems.matches(val,val)
+            assert problems.matches(f'{val:.4f}'.replace('.',','),val)
+            assert not any(problems.matches(x,val) for x in ['',None,'inf','nan',val+2])
+            assert len(hints)==3
+            strings.add(q['story']+q['question'])
+            assert 'answer' not in q and 'code' not in q
+        assert len(strings)>3
+
+
+def complete(s,a,k,job=None):
+    answers={str(i):str(problems.problem(k,a['seed'],i)[1]) for i in range(3)}
+    return s.api('check',dict(unit=k,aid=a['id'],answers=answers,job=job))
+
+
+def run(s,b,src,stop=False):
+    old=s.api('source',b)
+    s.api('save',dict(b,text=src,hash=old['hash']))
+    j=s.api('run',dict(b,checking=True))
+    args=dict(b,job=j['id'])
+    if stop:s.api('stop',args)
+    deadline=time.monotonic()+70
+    while j['status']=='running':
+        assert time.monotonic()<deadline
+        time.sleep(.04)
+        j=s.api('job',args)
+    return j
+
+
+def test_main_route(tmp_path):
+    s=Service(tmp_path/'Курс с пробелами')
+    for k in problems.BANK:
+        a=s.api('open',{'unit':k})['attempt']
+        b=dict(unit=k,aid=a['id'])
+        jid=None
+        if k in problems.CODE:
+            guess=problems.problem(k,a['seed'],2)[1]
+            fixed=run(s,b,code(k,a['seed']).replace('result = None',f'result = {guess}'))
+            assert fixed['status']=='error'
+            expr=problems.BANK[k][1][2][1]
+            j=run(s,b,code(k,a['seed']).replace('result = None','result = '+expr))
+            assert j['status']=='ok',j
+            jid=j['id']
+        r=complete(s,a,k,jid)
+        assert r['verdict']==[True]*3,(k,r)
+    assert Service(s.store.home).store.progress()==dict.fromkeys(problems.BANK,3)
+
+
+def test_persistence(tmp_path):
+    s=Service(tmp_path)
+    k='02.03'
+    s.api('demo',{'unit':k})
+    assert s.api('report',{})['attempts']==[]
+    d=s.api('open',{'unit':k});a=d['attempt']
+    b=dict(unit=k,aid=a['id'])
+    state={'t':2,'params':{'k':2},'seed':42}
+    s.api('remember',dict(b,note='Вывод',state=state))
+    s.api('pin',dict(b,label='Первый',state=state))
+    for i in [1,2,3,3]:
+        assert s.api('hint',dict(b,stage=0))['level']==i
+    assert not s.api('report',{})['events']
+    s=Service(tmp_path)
+    d=s.api('open',{'unit':k})
+    assert d['attempt']['note']=='Вывод' and d['pins'][0]['state']['t']==2
+    path=Path(d['source']['path']);path.write_text('# внешний редактор',encoding='utf8')
+    with pytest.raises(ValueError):s.api('save',dict(b,hash=d['source']['hash'],text=''))
+    complete(s,a,k)
+    s.api('new',b)
+    with pytest.raises(ValueError):s.api('remember',dict(b,note='',state=state))
+    assert s.store.progress()[k]==3
+    backup=s.api('reset',{'confirm':'СБРОС'})['backup']
+    assert s.store.progress()=={} and not s.store.pins(k)
+    with contextlib.closing(sqlite3.connect(backup)) as con:
+        assert con.execute('select count(*) from snapshots').fetchone()[0]==1
+    assert path.read_text(encoding='utf8')=='# внешний редактор'
+
+
+def test_stop(tmp_path):
+    s=Service(tmp_path)
+    k='01.01'
+    a=s.api('open',{'unit':k})['attempt']
+    b=dict(unit=k,aid=a['id'])
+    assert run(s,b,'import time\ntime.sleep(10)',stop=True)['status']=='cancelled'
+    assert run(s,b,'raise ValueError("Ожидаемая ошибка")')['status']=='error'
+    assert run(s,b,'print(33)')['status']=='ok'
+    preview=s.api('storage',{})['preview']
+    assert len(preview)==3
+    assert 'deleted' not in s.api('storage',dict(delete=True,preview=preview[:1]))
+    assert s.api('storage',dict(delete=True,preview=preview))['deleted']==3
+    assert Path(s.api('source',b)['path']).is_file()
+
+
+# Developer-only reference snippets, outside the installed course.
+BODIES=[
+    'texts=[p.read_text(encoding="utf8") for p in paths]; n=list(map(len,texts)); return min(n),max(n),sum(n)/len(n),"".join(texts).count("a")',
+    'return [np.bincount(y[np.argsort(np.linalg.norm(X-q,axis=1))[:k]]).argmax() for q in Q]',
+    'return w+eta*np.mean(X*(y/(1+np.exp(y*(X@w))))[:,None],axis=0)',
+    'return np.exp(-gamma*((X[:,None]-Z)**2).sum(axis=2))',
+    '''g=lambda a:2*np.mean(a)*np.mean(1-a)
+    v=[g(y)-(i*g(y[:i])+(len(y)-i)*g(y[i:]))/len(y) for i in range(1,len(x))]
+    i=np.argmax(np.round(v,12));return (x[i]+x[i+1])/2,v[i]''',
+    '''v=[]
+    for j in np.unique(y):
+        a=X[y==j];d=a.var(0)+1e-9
+        v.append(np.log(len(a))-.5*np.sum(np.log(d)+(Q-a.mean(0))**2/d,axis=1))
+    return np.argmax(v,axis=0)''',
+    'z=np.argmin(((X[:,None]-centers)**2).sum(2),axis=1);return [X[z==i].mean(0) if i in z else c for i,c in enumerate(centers)]',
+    'return np.linalg.pinv(X)@y',
+    'return [p.argmax() if np.diff(np.sort(p)[-2:])[0]>tau else -1 for p in P]',
+    'e=w[y!=pred].sum();v=w*np.exp(-.5*np.log((1-e)/e)*y*pred);return v/v.sum()',
+    'h=expit(W@x);p=expit(v@h);return np.outer((p-y)*p*(1-p)*v*h*(1-h),x)',
+    'return np.einsum("ijkl,kl->ij",np.lib.stride_tricks.sliding_window_view(image,kernel.shape),kernel)',
+]
+
+
+@pytest.mark.parametrize('k',labs.LABS)
+def test_lab(tmp_path,k):
+    s=Service(tmp_path/'Работа 1')
+    a=s.api('open',{'unit':k})['attempt']
+    b=dict(unit=k,aid=a['id'])
+    starter=code(k,a['seed'])
+    assert run(s,b,starter)['status']=='error'
+    assert s.store.progress()[k]==0
+    result=run(s,b,starter.replace('return None',BODIES[int(k[2:])-1]))
+    assert result.get('passed'),result
+    assert s.store.progress()[k]==3

@@ -1,0 +1,70 @@
+"""Build the two Windows x64 variants from the same pure Python wheel."""
+from pathlib import Path
+import hashlib
+import shutil
+import subprocess
+import sys
+import tarfile
+import urllib.request
+import zipfile
+
+ROOT=Path(__file__).resolve().parents[1]
+CACHE=ROOT/'.installer-cache'
+OUT=ROOT/'dist'
+SRC=ROOT/'installer'
+LOCK=SRC/'requirements-win313.lock'
+NAME='cpython-3.13.18+20261201-x86_64-pc-windows-msvc-install_only.tar.gz'
+URL='https://github.com/astral-sh/python-build-standalone/releases/download/20261201/'+NAME.replace('+','%2B')
+SHA='f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10'
+
+
+def digest(path):
+    with open(path,'rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
+
+
+def build():
+    if sys.version_info[:2]!=(3,13) or sys.platform!='win32':raise SystemExit('Required: Windows x64, Python 3.13')
+    CACHE.mkdir(exist_ok=True)
+    OUT.mkdir(exist_ok=True)
+    runtime=CACHE/NAME
+    if not runtime.exists():urllib.request.urlretrieve(URL,runtime)
+    if digest(runtime)!=SHA:raise ValueError('Runtime checksum')
+    wheels=CACHE/'wheels'
+    hashes={l.split('sha256:')[-1] for l in LOCK.read_text().splitlines() if l}
+    def selected():return [p for p in wheels.glob('*.whl') if digest(p) in hashes]
+    if len(selected())!=len(hashes):
+        subprocess.run([sys.executable,'-m','pip','download','--dest',wheels,'--require-hashes','--only-binary=:all:','-r',LOCK],check=True)
+    deps=selected()
+    if len(deps)!=len(hashes):raise ValueError('Dependencies checksum')
+    subprocess.run([sys.executable,'-m','build','--wheel','--no-isolation'],cwd=ROOT,check=True)
+    wheel=max(OUT.glob('mai_course-*.whl'),key=lambda p:p.stat().st_mtime)
+    version=wheel.name.split('-')[1]
+    result=[wheel]
+    csc=Path(r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe')
+    payload=CACHE/'Payload.zip'
+    with tarfile.open(runtime) as tar,zipfile.ZipFile(payload,'w',zipfile.ZIP_DEFLATED,compresslevel=4) as z:
+        for member in tar:
+            if not member.isfile() or member.name.endswith('.pdb'):continue
+            if not member.name.startswith('python/') or '..' in Path(member.name).parts:raise ValueError(member.name)
+            with tar.extractfile(member) as f:z.writestr(member.name,f.read())
+        z.write(LOCK,'requirements.lock')
+        z.write(wheel,wheel.name)
+        for doc in ('README.md','THIRD_PARTY_NOTICES.md','docs/TEACHER.md','docs/PILOT.md'):
+            z.write(ROOT/doc,doc)
+    for variant in ('Lite','Offline'):
+        setup=OUT/f'MLLab-{version}-{variant}-x64.exe'
+        if variant=='Offline':
+            with zipfile.ZipFile(payload,'a') as z:
+                for dependency in deps:z.write(dependency,'wheels/'+dependency.name)
+        command=[csc,'/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
+            '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
+            '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/out:'+str(setup),
+            '/resource:'+str(payload)+',Payload']
+        if variant=='Lite':command+=['/resource:'+str(LOCK)+',Lite']
+        subprocess.run([*command,SRC/'Setup.cs'],check=True)
+        result.append(setup)
+    (OUT/'SHA256SUMS.txt').write_text(''.join(f'{digest(p)}  {p.name}\n' for p in result),encoding='ascii')
+    for p in result:print(p.name,p.stat().st_size)
+
+
+if __name__=='__main__':build()

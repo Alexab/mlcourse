@@ -294,9 +294,13 @@ add('11.08','В корпусе {n} токенов, окно симметричн
 
 def harness(key,seed):
     inputs=[]
-    for i in [1,2,3,0]:
+    for i in range(500):
         q,expected,_,_=problem(key,seed+i,2)
+        if any(matches(expected,y) for _,y in inputs):continue
         inputs.append((q['variables'],expected))
+        if len(inputs)==4:break
+    if len(inputs)<4:raise ValueError('Мало разных вариантов')
+    inputs=inputs[1:]+inputs[:1]
     return f'''from solution import solve
 import math
 for values,expected in {inputs!r}:
