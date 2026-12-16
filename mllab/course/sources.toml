@@ -43,3 +43,56 @@ title = "Mann, McCallum · Simple, Robust, Scalable Semi-supervised Learning via
 url = "https://people.cs.umass.edu/~mccallum/papers/xr-icml2007.pdf"
 license = "Библиография"
 change = "Ссылка для чтения. Текст и рисунки не распространяются."
+[alex]
+title = "Krizhevsky, Sutskever, Hinton · AlexNet"
+url = "https://proceedings.neurips.cc/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html"
+license = "Библиография"
+change = "11.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[vgg]
+title = "Simonyan, Zisserman · VGG"
+url = "https://arxiv.org/abs/1409.1556"
+license = "Библиография"
+change = "11.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[inception]
+title = "Szegedy и соавт. · Inception"
+url = "https://arxiv.org/abs/1409.4842"
+license = "Библиография"
+change = "11.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[resnet]
+title = "He и соавт. · ResNet"
+url = "https://arxiv.org/abs/1512.03385"
+license = "Библиография"
+change = "11.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[word]
+title = "Mikolov и соавт. · векторные представления"
+url = "https://arxiv.org/abs/1301.3781"
+license = "Библиография"
+change = "11.08 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[vae]
+title = "Kingma, Welling · вариационный автоэнкодер"
+url = "https://arxiv.org/abs/1312.6114"
+license = "Библиография"
+change = "X.24 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[bn]
+title = "Ioffe, Szegedy · нормализация пакета"
+url = "https://arxiv.org/abs/1502.03167"
+license = "Библиография"
+change = "X.22 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[dropout]
+title = "Srivastava и соавт. · dropout"
+url = "https://www.jmlr.org/papers/v15/srivastava14a.html"
+license = "Библиография"
+change = "11.04 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[rvm]
+title = "Tipping · метод релевантных векторов"
+url = "https://jmlr.org/papers/v1/tipping01a.html"
+license = "Библиография"
+change = "04.05 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."

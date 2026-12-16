@@ -17,6 +17,12 @@ def verify(variant):
     installer=max(OUT.glob(f'*-{variant}-x64.exe'),key=lambda p:p.stat().st_mtime)
     target=BASE/'artifacts'/('Класс № 3 '+variant)
     t=time.monotonic()
+    profile=target/'Личный профиль'
+    previous=(target/'MLLab-current.txt')
+    if previous.is_file():
+        last=Path(previous.read_text(encoding='utf-8-sig'))
+        versions=[p for p in (profile/'projects').glob('*/*/main.py')]
+        originals={p:p.read_bytes() for p in versions}
     with installer.open('rb') as f:sha=hashlib.file_digest(f,'sha256').hexdigest()
     print(variant,sha,flush=True)
     env=dict(os.environ,PYTHONUTF8='1')
@@ -26,6 +32,10 @@ def verify(variant):
         file=max(target.glob('*/install.log'),key=lambda p:p.stat().st_mtime)
         raise RuntimeError(file.read_text(encoding='utf-8-sig')[-2200:])
     folder=Path((target/'MLLab-current.txt').read_text(encoding='utf-8-sig'))
+    if 'last' in locals():
+        assert folder!=last and (last/'python'/'python.exe').is_file()
+        assert originals and all(p.read_bytes()==s for p,s in originals.items())
+        print('Previous installation and student project files unchanged',flush=True)
     assert len(list((folder/'Меню').glob('*.lnk')))==4
     py=folder/'python'/'python.exe'
     run=[py,'-I','-X','utf8','-m','mllab']
@@ -43,6 +53,8 @@ def verify(variant):
                 return json.load(urllib.request.urlopen(req,timeout=40))
             items=api('course')['units']
             assert len(items)==103
+            assert api('case',name='iot',kind='forest')['metrics']['Контроль']==.56
+            assert api('case',name='meter',kind='qda')['lowRank']
             for u in items:
                 z=api('scene',unit=u['id'],state={'seed':42,'t':3})
                 assert z['formula']

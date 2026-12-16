@@ -76,6 +76,25 @@ export function cartesian(s,edit=false,isometric=false){
       ctx.fillRect(j,z.length-1-i,1,1)
     }))
     bg=tag('image',{x:left,y:top,width,height,preserveAspectRatio:'none',href:c.toDataURL()})
+    if(s.continuous){
+      // Linear interpolation along grid edges for each level set.
+      for(let f of [.004,.015,.04,.08,.14,.24,.4,.65]){
+        const level=lo+(hi-lo)*f
+        let contour=''
+        for(let i=0;i<z.length-1;i++)for(let j=0;j<z[i].length-1;j++){
+          const values=[z[i][j],z[i][j+1],z[i+1][j+1],z[i+1][j]]
+          const x=[0,1,1,0],y=[0,0,1,1];let draw=false
+          for(let a=0;a<4;a++){
+            const b=(a+1)%4
+            if((values[a]<level)===(values[b]<level))continue
+            const r=(level-values[a])/(values[b]-values[a])
+            contour+=(draw?'L':'M')+(left+width*(j+x[a]+r*(x[b]-x[a]))/(z[i].length-1))+' '+(bottom-height*(i+y[a]+r*(y[b]-y[a]))/(z.length-1))
+            draw=!draw
+          }
+        }
+        bg+=path(contour,'#155c555c',1)
+      }
+    }
  }
  for(let i=0;i<=5;i++){
   const x=left+i*width/5,y=bottom-i*height/5
@@ -83,7 +102,11 @@ export function cartesian(s,edit=false,isometric=false){
  }
  if(x0<0&&x1>0)bg+=path(`M${X(0)} ${top}V${bottom}`)
  if(y0<0&&y1>0)bg+=path(`M${left} ${Y(0)}H${right}`)
- for(let [a,b] of s.links||[])body+=path(`M${X(a[0])} ${Y(a[1])}L${X(b[0])} ${Y(b[1])}`,'#42696199',1.6,{'stroke-dasharray':'4 3'})
+ for(let [a,b] of s.links||[]){
+   const x=X(b[0]),y=Y(b[1]),dx=x-X(a[0]),dy=y-Y(a[1])
+   body+=path(`M${X(a[0])} ${Y(a[1])}L${x} ${y}`,s.continuous?color(1):'#42696199',s.continuous?2.5:1.6,s.continuous?{}:{'stroke-dasharray':'4 3'})
+   if(s.continuous&&Math.hypot(dx,dy)>6)body+=tag('path',{d:'M0 0L-10 -4V4Z',fill:color(1),transform:`translate(${x} ${y}) rotate(${Math.atan2(dy,dx)*180/Math.PI})`})
+ }
  curves.forEach((l,i)=>{
   let start=true,d=''
   for(let [x,y] of l.xy){
@@ -111,7 +134,7 @@ export function cartesian(s,edit=false,isometric=false){
 }
 
 export function charts(s,edit,key){
- let html=cartesian(s,edit,/^(11\.01|02\.0[1-5]|03\.03|04\.0[1-5]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
+ let html=cartesian(s,edit,/^(11\.01|02\.0[1-5]|03\.0[123]|04\.0[1-5]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
  if(s.network)html+=network(s.network)
  if(s.tree)html+=tree(s.tree)
  if(s.dendro)html+=dendro(s.dendro)

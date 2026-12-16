@@ -42,6 +42,8 @@ def test_variants(k):
             assert problems.matches(f'{val:.4f}'.replace('.',','),val)
             assert not any(problems.matches(x,val) for x in ['',None,'inf','nan',val+2])
             assert len(hints)==3
+            story,items=problems.BANK[k]
+            assert all('{'+v+'}' in story+items[i][0] for v in q['variables'])
             strings.add(q['story']+q['question'])
             assert 'answer' not in q and 'code' not in q
         assert len(strings)>3

@@ -6,7 +6,7 @@ const titles=['Изучается','Первый расчёт','Практика
 const status=n=>n===-1?'Нужна повторная проверка':titles[n]||'Не начато'
 const pct=(n,total)=>`<div class="progress"><div style="width:${100*n/total}%"></div></div>`
 const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);return esc(s)}}
-const box=s=>`<div class="mathbox">${formula(s)}</div>`
+const box=s=>`<div class="mathbox" tabindex="0" title="Прокрутите длинную формулу или нажмите для увеличения">${formula(s)}</div>`
 const inline=s=>esc(s).replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\$([^$]+)\$/g,(_,m)=>formula(m.replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'),false))
 const paper=s=>s.split('\n').filter(Boolean).map(l=>l.startsWith('$$')?box(l.slice(2).replace(/\$\$$/,'')):l.startsWith('### ')?'<h3>'+esc(l.slice(4))+'</h3>':'<p>'+inline(l)+'</p>').join('')
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,5500)}
@@ -34,19 +34,32 @@ function line(u,where='lesson'){
 }
 const group=m=>course.units.filter(u=>u.id.split('.')[0]===m)
 function spark(i){
- let x=0,paths=''
- for(const [a,b] of [[11,32],[17,27],[24,33],[31,22],[38,27],[45,13],[60,31],[67,20],[74,28],[78,9],[88,15],[96,5]]){
- const y=8+((b+Math.round(Math.sin(a*i)*i)+32)%32)
- paths+=`<circle cx="${a}" cy="${y}" r="2.7" fill="${color(a<52?0:1)}"/>`
- }
- return `<svg viewBox="0 0 106 48" aria-hidden="true">${paths}<path d="M4 39 Q${25+i*2} ${12+i*2} 53 24 T101 ${5+i}" stroke="#41645f" fill="none" stroke-width="1.7"/></svg>`
+ const g=color(0),o=color(1),slate='#617b78'
+ const dot=(x,y,k=0,r=2.6)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${color(k)}"/>`
+ const line=(d,stroke=slate,opts='')=>`<path d="${d}" stroke="${stroke}" stroke-width="1.55" fill="none" ${opts}/>`
+ const ring=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#087a6910" stroke="${g}" stroke-dasharray="3 2"/>`
+ const cluster=(x,y,k)=>[[0,-5],[6,2],[-7,5],[-10,-4],[14,-3]].map(([u,v])=>dot(x+u,y+v,k)).join('')
+ const net=([x,a],[y,b])=>a.map(t=>b.map(v=>line(`M${x} ${t}L${y} ${v}`,'#9bafad')).join('')).join('')
+ const a=[20,[13,35]],b=[53,[6,24,42]],c=[86,[24]]
+ const icons=[
+  cluster(25,27,0)+cluster(80,19,1)+line('M6 39C24 7 62 44 97 5'),
+  ring(53,23,20)+cluster(47,20,0)+dot(68,16,1)+cluster(83,34,1)+line('M50 24h9M54.5 19.5v9'),
+  line('M9 5Q52 78 94 5',g)+line('M16 15L88 43',o)+dot(37,23,1,3.8),
+  cluster(25,19,0)+cluster(78,29,1)+line('M66 3L35 45')+line('M53 3L22 45M79 3L48 45',slate,'stroke-dasharray="3 2"'),
+  line('M53 5L28 23M53 5L78 23M15 42L28 23L41 42M65 42L78 23L91 42')+[[53,5],[28,23],[78,23],[15,42],[41,42],[65,42],[91,42]].map(([x,y],j)=>dot(x,y,j>4?1:0,4)).join(''),
+  line('M3 42C29 42 21 5 38 5S48 42 79 42',g)+line('M28 42C52 42 53 12 70 12S80 42 104 42',o),
+  ring(26,26,17)+ring(79,20,17)+cluster(25,26,0)+cluster(78,20,1),
+  line('M5 38H32V30H55V17H76V9H101',g)+line('M5 31H24V22H49V25H82V15H101',o)+line('M5 42L98 4',slate,'stroke-dasharray="3 2"'),
+  net(a,b)+net(b,c)+[a,b,c].map(([x,ys],j)=>ys.map(y=>dot(x,y,j%2,4.2)).join('')).join('')
+ ]
+ return `<svg viewBox="0 0 106 48" aria-hidden="true">${icons[i]}</svg>`
 }
 function hero(){
  let dots=''
- for(let i=0;i<60;i++){
- const x=25+(i*137)%395,y=29+(i*73)%220
+ for(let i=0;i<76;i++){
+ const x=25+(i*137)%395,y=21+((i*71+i*i*13)%232)
  const v=y-152-65*Math.cos(x/62)
- if(Math.abs(v)<12)continue
+ if(Math.abs(v)<13)continue
  dots+=v<0?`<circle cx="${x}" cy="${y}" r="${i%4+3}" fill="#93ddbb" opacity=".85"/>`:`<rect x="${x}" y="${y}" width="9" height="9" rx="1" transform="rotate(45 ${x} ${y})" fill="#ffb584"/>`
  }
  return `<svg viewBox="0 0 450 280" aria-hidden="true"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 32V0H32" fill="none" stroke="#fff" opacity=".12"/></pattern></defs><rect width="450" height="280" fill="url(#grid)"/>${dots}<path fill="none" stroke="#f9faf3" stroke-width="3" d="M0 217 C96 217 98 87 195 87 S290 217 390 217 Q425 217 450 185"/><g stroke="#c1f3c9" stroke-width="1.4" fill="none"><circle cx="266" cy="127" r="44"/><circle cx="266" cy="127" r="67" stroke-dasharray="4 5"/></g><path d="M255 127h22M266 116v22" stroke="white" stroke-width="3"/></svg>`
@@ -108,10 +121,16 @@ async function navigate(){
 window.onbeforeunload=e=>{if(current?.dirty){e.preventDefault();e.returnValue=''}}
 window.onpagehide=()=>remember()
 window.onhashchange=navigate
+function enlarge(e){
+ const el=e.target.closest('.mathbox')
+ if(el&&root.contains(el))modal('Формула','<div class="mathbox" style="font-size:1.25em;overflow:auto" tabindex="0">'+el.innerHTML+'</div>')
+}
+root.addEventListener('click',enlarge)
+root.addEventListener('keydown',e=>{if(e.key==='Enter')enlarge(e)})
 
 function stop(){clearInterval(play);play=null;if($('#play'))$('#play').textContent='▶'}
 function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,#another,.tabs button,#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
-function rerender(delay=55){
+function rerender(delay=22){
  const c=current
  clearTimeout(sceneTimer)
  const n=++serial

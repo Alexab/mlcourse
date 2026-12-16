@@ -73,3 +73,4 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 @media(max-width:670px){.study>*,.lab,.reading,.player,.knobs,.row,.panel{min-width:0}.row select,select,input{max-width:100%}.player input{min-width:50px}.katex-display{margin:.5em 0}.tabs{overflow:auto}.paper{overflow-wrap:anywhere}.tabs button{white-space:nowrap}}
 .bonusFields{display:grid;gap:7px}.bonusFields input{min-width:0;width:100%}#tryBonus{margin-top:13px}
 .pixel{cursor:pointer}.pixel:hover,.pixel:focus{box-shadow:inset 0 0 0 2px var(--green)}
+.mathbox{cursor:zoom-in}dialog .mathbox{cursor:auto}.demo .figure{min-height:110px}
