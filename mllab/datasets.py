@@ -1,0 +1,27 @@
+"""Read the packaged data without a download or a per-user cache."""
+from pathlib import Path
+from functools import lru_cache
+
+DATA=Path(__file__).with_name("data")
+
+@lru_cache(maxsize=12)
+def table(name):
+    import pandas as pd
+    if name in ('iris','digits'):
+        from sklearn.datasets import load_iris, load_digits
+        return (load_iris if name=='iris' else load_digits)(as_frame=True).frame
+    if name in ('robot2','robot4','robot24'):
+        n=int(name[5:])
+        columns=[f'US{i+1}' for i in range(n)] if n==24 else ['front','left','right','back'][:n]
+        return pd.read_csv(DATA/(name+'.csv.gz'),names=columns+['class'])
+    if name=='meter':
+        return pd.read_csv(DATA/'meter.csv.gz',sep=r'\s+',header=None,names=[f'x{i+1}' for i in range(43)]+['state'])
+    if name in ('ai4i','iot','power'):
+        return pd.read_csv(DATA/(name+'.csv.gz'))
+    raise ValueError('Неизвестный набор данных')
+
+def xy(name):
+    df=table(name)
+    if name=='ai4i':
+        return df.iloc[:,2:8].copy(),df.iloc[:,8].copy()
+    return df.iloc[:,int(name=='iot'):-1].copy(),df.iloc[:,-1].copy()
