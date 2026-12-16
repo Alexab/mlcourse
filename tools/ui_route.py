@@ -1,0 +1,97 @@
+"""Black-box tour of all credit screens, using the installed Windows Python.
+
+The oracle reads only the temporary test profile to identify generated variants.
+It enters answers exclusively through the browser. No real student profile is used.
+"""
+from pathlib import Path
+import tempfile
+import sqlite3
+import time
+import subprocess
+import ast
+from contextlib import closing
+from playwright.sync_api import sync_playwright
+from mllab import problems
+from mllab.courseware import UNITS
+
+
+def check():
+    out=Path('artifacts')
+    latest=out/'Класс № 3 Offline'/'MLLab-current.txt'
+    folder=Path(latest.read_text(encoding='utf-8-sig'))
+    with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
+        browser=pw.chromium.launch()
+        page=browser.new_page(viewport=dict(width=1440,height=900))
+        page.set_default_timeout(12000)
+        failures=[]
+        page.on('pageerror',lambda e:failures.append(str(e)))
+        page.on('console',lambda msg:failures.append(msg.text) if msg.type in ('warning','error') else None)
+        page.route('https://**',lambda route:route.abort())
+        cmd=[folder/'python'/'python.exe','-I','-X','utf8','-m','mllab','--home',home,'--no-browser']
+        with subprocess.Popen(cmd,cwd=folder,encoding='utf8',stdout=subprocess.PIPE) as p:
+            try:
+                url=p.stdout.readline().strip().split('#')[0]+'#'
+                print('Testing',folder,flush=True)
+                def tab(name):page.click('[data-tab='+name+']')
+                times=[]
+                for k in problems.BANK:
+                    page.goto(url+'lesson/'+k)
+                    page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
+                    with closing(sqlite3.connect(Path(home)/'progress'/'learn.sqlite')) as db:
+                        seed=db.execute('SELECT seed FROM attempts WHERE unit=? AND active=1',(k,)).fetchone()[0]
+                    if k in problems.CODE:
+                        tab('code')
+                        src=page.input_value('#source')
+                        page.fill('#source',src.replace('result = None','result = '+problems.BANK[k][1][2][1]))
+                        start=time.perf_counter()
+                        page.click('#run')
+                        page.wait_for_function('()=>document.querySelector("#console").textContent.includes("Готово")')
+                        times.append(time.perf_counter()-start)
+                    tab('tasks')
+                    for i in range(2 if k in problems.CODE else 3):
+                        answer=problems.problem(k,seed,i)[1]
+                        page.fill('#answer'+str(i),f'{answer:.5f}')
+                    page.click('#submit')
+                    page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
+                    if k.endswith('.01'):print('Passed',k,flush=True)
+                page.goto(url+'home')
+                page.get_by_text('55 из 55',exact=False).wait_for()
+                page.screenshot(path=out/'complete.png')
+                print('55/55, slowest core code in seconds',round(max(times),3),flush=True)
+                for k,item in UNITS.items():
+                    if item['route']!='extra':continue
+                    page.goto(url+'lesson/'+k)
+                    page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
+                    tab('notes')
+                    page.fill('#note','Синтетическая запись для проверки сохранения курса '+k)
+                    page.click('#reflect')
+                    page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
+                # Load reference bodies outside the distributed wheel. Do not copy
+                # reference programs into the student's profile or the product.
+                testcode=ast.parse(Path('tests/test_learning.py').read_text(encoding='utf-8'))
+                examples=next(ast.literal_eval(stmt.value) for stmt in testcode.body
+                              if isinstance(stmt,ast.Assign) and stmt.targets[0].id=='BODIES')
+                for i,body in enumerate(examples,1):
+                    k=f'P.{i:02d}'
+                    page.goto(url+'lesson/'+k)
+                    page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
+                    tab('code')
+                    src=page.input_value('#source')
+                    page.fill('#source',src.replace('return None',body))
+                    page.click('#assess')
+                    page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")',timeout=65000)
+                print('12/12 lab functions',flush=True)
+                page.goto(url+'history')
+                page.get_by_text('Попытки · 103',exact=True).wait_for()
+                page.click('#options')
+                page.click('#exit')
+                p.wait(timeout=12)
+                assert p.returncode==0
+                print('36/36 extra, browser diagnostics',failures)
+                assert not failures
+            finally:
+                browser.close()
+                if p.poll() is None:p.terminate()
+
+
+if __name__=='__main__':check()
