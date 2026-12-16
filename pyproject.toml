@@ -16,7 +16,7 @@ test = ["pytest", "playwright", "build"]
 mllab = "mllab.__main__:main"
 [tool.setuptools.packages.find]
 include = ["mllab*"]
-namespaces = false
+namespaces = true
 [tool.setuptools.package-data]
 mllab = ["ui/*","ui/katex/*","ui/katex/fonts/*","course/*.toml","course/*.md","course/*.json","data/*","*.md"]
 [tool.pytest.ini_options]

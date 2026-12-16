@@ -105,19 +105,19 @@ export function cartesian(s,edit=false,isometric=false){
     let x=X(a),y=Y(b)
     body+=path(`M${x-8} ${y}h16 M${x} ${y-8}v16`,'white',6)+path(`M${x-8} ${y}h16 M${x} ${y-8}v16`,'#18302f',3)
  }
- if(edit)legend+=' <span>● A　■ B</span>'
+ if(edit&&!s.regression)legend+=' <span>● A　■ B</span>'
  const clip=`clip-${Math.random().toString(36).slice(3)}`
  return svg(bg+`<clipPath id="${clip}"><rect x="${left-5}" y="${top-7}" width="${width+10}" height="${height+14}"/></clipPath><g clip-path="url(#${clip})">${body}</g>`,323,edit?'edit':'',{'data-bounds':JSON.stringify([x0,x1,y0,y1,left,width,bottom,height])})+`<div class="legend">${legend}</div>`
 }
 
 export function charts(s,edit,key){
- let html=cartesian(s,edit,/^(02\.0[1-5]|03\.03|04\.0[1-5]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
+ let html=cartesian(s,edit,/^(11\.01|02\.0[1-5]|03\.03|04\.0[1-5]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
  if(s.network)html+=network(s.network)
  if(s.tree)html+=tree(s.tree)
  if(s.dendro)html+=dendro(s.dendro)
  if(s.inset)html+='<h3>Покрытие правил · n по горизонтали, p по вертикали</h3>'+cartesian({points:s.inset.map(p=>[...p,0]),focus:s.insetFocus})
  if(s.matrix)html+=matrix(s.matrix,s.matrixBox,s.matrixLabels)
- for(let [key,m] of s.matrices||[])html+=`<h3>${esc(key)}</h3>`+matrix(m)
+ for(let [key,m] of s.matrices||[])html+=`<h3>${esc(key)}</h3>`+matrix(m,key==='Отклик'?s.outputBox:null)
  if(s.bars)html+=bars(s.bars)
  return html
 }

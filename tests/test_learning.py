@@ -95,7 +95,7 @@ def test_persistence(tmp_path):
     state={'t':2,'params':{'k':2},'seed':42}
     s.api('remember',dict(b,note='Вывод',state=state))
     s.api('pin',dict(b,label='Первый',state=state))
-    for i in [1,2,3,3]:
+    for i in [1,2,3,4,4]:
         assert s.api('hint',dict(b,stage=0))['level']==i
     assert not s.api('report',{})['events']
     s=Service(tmp_path)
@@ -163,3 +163,58 @@ def test_lab(tmp_path,k):
     result=run(s,b,starter.replace('return None',BODIES[int(k[2:])-1]))
     assert result.get('passed'),result
     assert s.store.progress()[k]==3
+
+def test_version_and_pilot(tmp_path,monkeypatch):
+    s=Service(tmp_path)
+    (tmp_path/'progress'/'pilot.on').touch()
+    k='01.01'
+    a=s.api('open',dict(unit=k))['attempt']
+    s.api('activity',dict(unit=k,aid=a['id'],action='active',duration=8))
+    complete(s,a,k)
+    former=s.store.workfile(a)
+    report=s.store.report()
+    assert [r['action'] for r in report['events']]==['open','active','pass']
+    assert set(report['events'][0])=={'created','action','unit','duration'}
+    assert s.store.progress()[k]==3
+    monkeypatch.setitem(problems.BANK,k,(problems.BANK[k][0]+' Уточнение.',problems.BANK[k][1]))
+    assert s.store.progress()[k]==-1
+    other=s.api('open',dict(unit=k))['attempt']
+    assert other['id']!=a['id'] and former.is_file()
+    assert s.store.progress()[k]==-1
+    complete(s,other,k)
+    assert s.store.progress()[k]==3
+
+
+def test_new_attempt(tmp_path):
+    s=Service(tmp_path)
+    for k in problems.BANK:
+        a=s.api('open',dict(unit=k))['unit']['tasks']
+        b=s.api('new',dict(unit=k))['unit']['tasks']
+        assert all((u['story'],u['question'])!=(v['story'],v['question']) for u,v in zip(a,b))
+
+
+def test_transfer():
+    from mllab.transfer import KEYS,check,task
+    from mllab.courseware import model
+    settings={'02.02':(0,dict(mode=1)),'02.04':(0,dict(kind=1,u=3,v=3,h=.1)),
+              '04.01':(0,dict(line=1,angle=0,bias=0)),'05.04':(0,dict(xor=1,left=1,right=1)),
+              '06.02':(8,dict(cost=8)),'11.01':(0,dict(cross=-2))}
+    for k in KEYS:
+        for i in range(20):
+            q,val,_=task(k,i)
+            if q.get('live'):
+                step,params=settings[k]
+                z=model(k).evaluate(dict(seed=i,params=params,t=step))
+                assert check(k,i,[],z)['correct'],(k,i)
+            else:
+                assert check(k,i,val,None)['correct'] and not check(k,i,[],None)['correct']
+
+
+def test_applied():
+    from mllab.cases import compare
+    assert compare('ai4i')['metrics']['Расхождений меток']==27
+    assert compare('iot','forest')['metrics']['Контроль']==.56
+    assert compare('meter','qda')['lowRank']
+    assert compare('robot2','tree','group',3)['metrics']['Уникальных строк X']==5177
+    assert compare('robot2','tree','time',3)['metrics']['Контроль']<1
+

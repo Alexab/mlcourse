@@ -36,12 +36,18 @@ def impurity(y,kind):
 
 @register('05.03 05.04 X.10',6,root=('Первый порог',3,1,7,1),left=('Слева порог y',1,0,3,1),right=('Справа порог y',2,0,3,1),kind=('Критерий',0,['Джини','Энтропия']),xor=('Данные',0,['Восемь объектов','XOR']))
 def tree(rng,t,e,root,left,right,kind,xor):
-    x=np.arange(1,9)
-    z=np.array([0,2,1,3,0,3,1,2])
-    y=np.array([0,0,0,1,1,1,1,0]) if not xor else ((x<=4)^(z<=1)).astype(int)
+    if xor:
+        x=np.array([1,1,8,8])
+        z=np.array([0,3,0,3])
+        y=np.array([0,1,1,0])
+    else:
+        x=np.arange(1,9)
+        z=np.array([0,2,1,3,0,3,1,2])
+        y=np.array([0,0,0,1,1,1,1,0])
+    n=len(x)
     def split(k):
-        a,b=y[:k],y[k:]
-        g=impurity(y,kind)-k/8*impurity(a,kind)-(8-k)/8*impurity(b,kind)
+        a,b=y[x<=k],y[x>k]
+        g=impurity(y,kind)-len(a)/n*impurity(a,kind)-len(b)/n*impurity(b,kind)
         return [k, len(a)-sum(a),sum(a),len(b)-sum(b),sum(b),g]
     rows=[split(k) for k in range(1,8)]
     def leaf(u):
@@ -50,11 +56,12 @@ def tree(rng,t,e,root,left,right,kind,xor):
     leaves=leaf(data)
     cls=[int(np.mean(y[leaves==i])>.5) if (leaves==i).any() else -1 for i in range(4)]
     pred=lambda u:np.array(cls)[leaf(u)]
+    a,b=y[x<=root],y[x>root]
     return scene('От порога к четырём листьям','Цвет фона — большинство в листе, серый означает пустой лист. Критерий в таблице измеряет только первое разбиение. Стрелками сравнивайте кандидатов. При равенстве голосов выбирается A.',
-        rf'\Delta I={impurity(y,kind):.3f}-\frac{{{root}}}8\cdot {impurity(y[:root],kind):.3f}-\frac{{{8-root}}}8\cdot {impurity(y[root:],kind):.3f}',
-        {'Прирост':rows[root-1][-1],'Лучший порог':max(rows,key=lambda a:a[-1])[0],'Ошибок':sum(pred(data)!=y),'Кандидат':rows[t][-1]},
+        rf'\Delta I={impurity(y,kind):.3f}-\frac{{{len(a)}}}{{{n}}}\cdot {impurity(a,kind):.3f}-\frac{{{len(b)}}}{{{n}}}\cdot {impurity(b,kind):.3f}',
+        {'Прирост':rows[root-1][-1],'Лучший порог':'все равны' if xor else max(rows,key=lambda a:a[-1])[0],'Ошибок':sum(pred(data)!=y),'Кандидат':rows[t][-1]},
         ['k','A слева','B слева','A справа','B справа','ΔI'],rows,
-        points=np.c_[x,z,y],heat=field(pred,(0,9,-1,4)),active=t,lines=[curve('Корень',[root+.5]*2,[-1,4])],
+        points=np.c_[x,z,y],heat=field(pred,(0,9,-1,4)),activeRow=t,lines=[curve('Корень',[root+.5]*2,[-1,4])],
         tree=[f'x ≤ {root}',f'y ≤ {left}',f'y ≤ {right}',*['AB–'[i] for i in cls]],bars=[(str(r[0]),r[-1]) for r in rows])
 
 

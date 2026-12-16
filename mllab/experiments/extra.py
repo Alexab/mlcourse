@@ -22,10 +22,10 @@ def least(rng,t,e,a,b,sigma):
     y=1.2*x+.4+rng.normal(0,.35,8)
     w=np.linalg.lstsq(X,y,rcond=None)[0]
     z=a*x+b
-    r=X@w-y
+    r=y-X@w
     sse=(z-y)@(z-y)
     return scene('Ортогональный остаток','В оптимуме остаток перпендикулярен каждому столбцу X. Шум наблюдений здесь фиксирован. Измените предполагаемое σ и сравните отрицательное логарифмическое правдоподобие.',
-       r'X^\top(Xw-y)=0',{'RSS':sse,'−log L':len(x)*np.log(np.sqrt(2*np.pi)*sigma)+sse/(2*sigma**2),'xᵀr':x@r,'Σr':sum(r)},
+       r'X^\top(y-Xw)=0',{'RSS':sse,'−log L':len(x)*np.log(np.sqrt(2*np.pi)*sigma)+sse/(2*sigma**2),'xᵀr вашей прямой':x@(y-z),'Σr вашей прямой':sum(y-z),'xᵀr МНК':x@r,'Σr МНК':sum(r)},
        ['x','y','Ваш ответ','МНК','Остаток МНК'],zip(x,y,z,X@w,r),active=t,points=np.c_[x,y,np.zeros(8)],lines=[curve('Ваша прямая',x,z),curve('МНК',x,X@w)])
 
 

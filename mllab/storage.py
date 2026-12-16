@@ -8,7 +8,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from .courseware import UNITS, revision, code
+from .courseware import UNITS, revision, code, questions
 from .state_lock import StateLock
 
 
@@ -52,9 +52,17 @@ class Store:
         with self.db() as db:
             r=db.execute('SELECT * FROM attempts WHERE unit=? AND active=1 ORDER BY id DESC LIMIT 1',(key,)).fetchone()
             if new or not r or r['revision']!=rev:
+                seed=secrets.randbelow(2**30)
+                if r and UNITS[key]['route']=='core':
+                    old=questions(key,r['seed'])
+                    for delta in range(128):
+                        test=questions(key,seed+delta)
+                        if all((x['story'],x['question'])!=(y['story'],y['question']) for x,y in zip(old,test)):
+                            seed+=delta
+                            break
                 db.execute('UPDATE attempts SET active=0 WHERE unit=?',(key,))
                 aid=db.execute('INSERT INTO attempts(unit,revision,seed,created) VALUES(?,?,?,?)',
-                    (key,rev,secrets.randbelow(2**30),int(time.time()))).lastrowid
+                    (key,rev,seed,int(time.time()))).lastrowid
                 r=db.execute('SELECT * FROM attempts WHERE id=?',(aid,)).fetchone()
             result=dict(r)
             for k in ['answers','hints','state']:result[k]=json.loads(result[k])

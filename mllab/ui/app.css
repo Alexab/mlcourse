@@ -64,10 +64,12 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 [hidden]{display:none!important}.compact{font-size:14px}.stack{display:grid;gap:10px}.matrix{max-width:100%;overflow:auto}.matrix td,.matrix th{min-width:36px;text-align:center;padding:5px}
 @media(min-width:1200px){.demo .lab .panel{padding:22px}.reading .panel{padding:27px}}
 @media(max-width:980px){.study,.demo .study{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-template-columns:1.35fr 1fr}.hero>div{padding:24px}.reading .panel{padding:17px}nav a{font-size:14px}}
-@media(max-width:670px){.hero,.grid{display:block}.card{margin-bottom:10px}.hero svg{display:none}header{height:auto;flex-wrap:wrap;padding:9px 12px;gap:5px}nav{order:3;overflow:auto;width:100%;gap:18px;height:40px}main{margin-top:14px}.panel{padding:14px}.knobs{grid-template-columns:1fr}.player{flex-wrap:wrap}.item{flex-wrap:wrap}.brand{font-size:20px}.item small{white-space:normal}.intro h1{font-size:24px}.plot{min-height:164px}}
+@media(max-width:670px){.hero,.grid{display:block}.card{margin-bottom:10px}.hero svg{display:none}header{height:auto;flex-wrap:wrap;padding:9px 12px;gap:5px}nav{order:3;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:4px;width:100%;height:auto}nav a{min-height:33px}main{margin-top:14px}.panel{padding:14px}.knobs{grid-template-columns:1fr}.player{flex-wrap:wrap}.item{flex-wrap:wrap}.brand{font-size:20px}.item small{white-space:normal}.intro h1{font-size:24px}.plot{min-height:164px}}
 @media print{body{background:white}header,button,.noprint,.tabs,#toast{display:none!important}.study,.grid{display:block}.scroll{max-height:none;overflow:visible}.panel,.card{break-inside:avoid;padding:8px}.report p{overflow-wrap:anywhere}main{width:100%;margin:0}tr{break-inside:avoid}*{print-color-adjust:exact}}
 .conceal #formula,.conceal #metrics,.conceal #explain,.conceal #tablePanel,.conceal #pins{display:none}
 #file,.report p,.paper p,#terms{overflow-wrap:anywhere}
 .report td,.report th{white-space:normal}.report .scroll{max-height:none}
 #reportOptions input{accent-color:var(--green)}.report .shot{max-width:640px;margin:auto}
 @media(max-width:670px){.study>*,.lab,.reading,.player,.knobs,.row,.panel{min-width:0}.row select,select,input{max-width:100%}.player input{min-width:50px}.katex-display{margin:.5em 0}.tabs{overflow:auto}.paper{overflow-wrap:anywhere}.tabs button{white-space:nowrap}}
+.bonusFields{display:grid;gap:7px}.bonusFields input{min-width:0;width:100%}#tryBonus{margin-top:13px}
+.pixel{cursor:pointer}.pixel:hover,.pixel:focus{box-shadow:inset 0 0 0 2px var(--green)}

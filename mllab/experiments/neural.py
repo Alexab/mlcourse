@@ -44,22 +44,46 @@ def backprop(rng,t,e,x1,x2,w1,eta,edge):
 def deep(rng,t,e,scale,kind,slope,drop,train,bn):
     x=rng.normal(size=(48,24))
     rows=[]
+    tape=[]
     for i in range(11):
         rows.append([i,x.mean(),x.std(),np.mean(x==0)])
-        z=x@rng.normal(0,scale/np.sqrt(24),(24,24))
-        if bn:z=(z-z.mean(0))/np.sqrt(z.var(0)+1e-5)
+        if i==10:break
+        w=rng.normal(0,scale/np.sqrt(24),(24,24))
+        z=x@w
+        std=np.sqrt(z.var(0)+1e-5)
+        if bn:z=(z-z.mean(0))/std
         x=expit(z) if kind==0 else np.maximum(z,0)+np.minimum(z,0)*[0,0,.01,slope][kind]
         mask=rng.random(x.shape)>=drop
-        if train in (1,2):x=x*mask/(1-drop if train==1 else 1)
-        if train==3:x=x*(1-drop)
-    return scene('Что осталось от сигнала?','В каждом слое 24 признака. По горизонтали идёт номер слоя. При обучении PReLU коэффициент отрицательной ветви изменяется градиентом, здесь задаётся вручную. Нормализация показана по текущему пакету.',
-        r'\tilde h=m\odot h/(1-p)',{'Слой':t,'Разброс':rows[t][2],'Доля нулей':rows[t][3]},['Слой','Среднее','σ','Нули'],rows,active=t,lines=[curve('σ',range(11),np.array(rows)[:,2])])
+        mult=[1,mask/(1-drop),mask,1-drop][train]
+        der=x*(1-x) if kind==0 else np.where(z>0,1,[0,0,.01,slope][kind])
+        tape.append((w,z,std,der*mult))
+        x=x*mult
+    # Backpropagate the same random linear probe at the output of layer 10.
+    g=rng.normal(size=x.shape)
+    rows[10].append(g.std())
+    for i in reversed(range(10)):
+        w,z,std,der=tape[i]
+        g=g*der
+        if bn:g=(g-g.mean(0)-z*(g*z).mean(0))/std
+        g=g@w.T
+        rows[i].append(g.std())
+    return scene('Что осталось от сигнала?','В каждом слое 24 признака. По горизонтали идёт номер слоя. При обучении PReLU коэффициент отрицательной ветви изменяется градиентом, здесь задаётся вручную. Нормализация по пакету. Назад распространяем градиент одной и той же случайной линейной функции выходов.',
+        [r'\tilde h=h',r'\tilde h=m\odot h/(1-p)',r'\tilde h=m\odot h',r'\tilde h=(1-p)h'][train],
+        {'Слой':t,'Разброс':rows[t][2],'Доля нулей':rows[t][3],'σ градиента':rows[t][4]},
+        ['Слой','Среднее','σ','Нули','σ градиента'],rows,active=t,
+        lines=[curve('σ активаций',range(11),np.array(rows)[:,2]),curve('σ градиента',range(11),np.array(rows)[:,4])])
 
 
-@register('11.05',24,kind=('Фильтр',0,['Вертикаль','Горизонталь','Среднее','Контраст']),pixel=('Центральный пиксель',1,0,1,.1),stride=('Шаг',1,1,2,1),pool=('Объединение',0,['Максимум','Среднее']))
+@register('11.05',24,True,kind=('Фильтр',0,['Вертикаль','Горизонталь','Среднее','Контраст']),pixel=('Центральный пиксель',1,0,1,.1),stride=('Шаг',1,1,2,1),pool=('Объединение',0,['Максимум','Среднее']))
 def conv(rng,t,e,kind,pixel,stride,pool):
     img=np.zeros((7,7));img[1:6,3:6]=1;img[3,3]=pixel
     k=np.array([[[-1,0,1]]*3,[[-1,-1,-1],[0,0,0],[1,1,1]],np.ones((3,3))/9,[[0,-1,0],[-1,5,-1],[0,-1,0]]])[kind]
+    k=k.astype(float)
+    for index,change in e.items():
+        i=int(index)
+        if change is not None and 0<=i<58:
+            if i<49:img.flat[i]=np.clip(change[0],0,1)
+            else:k.flat[i-49]=np.clip(change[0],-9,9)
     z=correlate2d(img,k,mode='valid')[::stride,::stride]
     r,c=np.unravel_index(t%z.size,z.shape)
     patch=img[r*stride:r*stride+3,c*stride:c*stride+3]
@@ -67,7 +91,7 @@ def conv(rng,t,e,kind,pixel,stride,pool):
     return scene('Свёрточный слой','Рамка показывает выбранное окно без дополнения границ. Операция использует прямой порядок весов, как кросс-корреляция. Объединение применяется к левому верхнему блоку 2 × 2.',
         rf'z_{{{r},{c}}}=\sum_{{ij}} x_{{ij}}k_{{ij}}={z[r,c]:.4f}',{'Ширина':len(z),'Ответ':z[r,c],'Pooling':block.max() if not pool else block.mean()},
         ['Вход','Вес','Произведение'],zip(patch.ravel(),k.ravel(),(patch*k).ravel()),
-        matrix=img,matrixBox=[r*stride,c*stride,3],matrices=[['Ядро',k],['Отклик',z]])
+        pixelEditor=True,outputBox=[r,c,1],matrix=img,matrixBox=[r*stride,c*stride,3],matrices=[['Ядро',k],['Отклик',z]])
 
 
 @register('11.06',7,mode=('Структура',0,['Сигнал','Кольцо','Граф со связями']),hops=('Слоёв',1,1,4,1))

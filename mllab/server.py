@@ -12,10 +12,11 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__,problems,labs
+from . import __version__,problems,labs,transfer
 from .courseware import UNITS,SOURCES,GLOSSARY,BASE,ROUTES,lesson,model,code
 from .storage import Store
 from .runs import Jobs
+from .cases import CASES,compare
 
 UI=BASE/'ui'
 
@@ -32,7 +33,10 @@ class Service:
         key=b.get('unit','')
         if op=='course':
             return dict(units=list(UNITS.values()),sources=SOURCES,glossary=GLOSSARY,
-                        progress=db.progress(),version=__version__,routes=ROUTES,pilot=(db.home/'progress'/'pilot.on').is_file())
+                        progress=db.progress(),version=__version__,routes=ROUTES,cases=CASES,pilot=(db.home/'progress'/'pilot.on').is_file())
+        if op=='case':
+            with self.lock:
+                return compare(**b)
         if op=='report':return db.report(b.get('code') is True)
         if op=='reset' and b.get('confirm')=='СБРОС':
             return dict(backup=db.reset())
@@ -107,13 +111,15 @@ class Service:
                 if len(note)<20:raise ValueError('Запишите наблюдение и его причину. Нужно хотя бы 20 знаков.')
                 db.update(a,phase=3,note=note[:6000])
                 return dict(progress=db.progress())
+            if op=='transfer':
+                return transfer.check(key,a['seed'],b.get('values',[]),exp.evaluate(b['state']))
             if op=='hint':
                 i=int(b['stage'])
                 levels=a['hints']
                 k=str(i)
                 hints=problems.problem(key,a['seed'],i)[2]
                 ex=problems.problem(key,a['seed'],i,example=True)[0]
-                hints=hints[:2]+[ex['story']+' '+ex['question']+'\n'+ex['code']+' → '+ex['answer']]
+                hints=[hints[1],hints[0],hints[2]]+[ex['story']+' '+ex['question']+'\n'+ex['code']+' → '+ex['answer']]
                 levels[k]=min(levels.get(k,0)+1,len(hints))
                 db.update(a,hints=levels)
                 db.log(key,'hint')

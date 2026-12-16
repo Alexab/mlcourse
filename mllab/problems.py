@@ -37,8 +37,8 @@ def problem(key, seed, stage, *, example=False):
     public={'story':prompt.format(**v),'question':title.format(**v),'stage':stage,
             'codeRequired':key in CODE and stage==2,'variables':params}
     answer=f'{val:.8g}'
-    hints=[hint,'Выпишите только величины, нужные для последнего вопроса. В коде им соответствуют '+
-           ', '.join(params)+'.',f'Для другого варианта можно разобрать такое вычисление в Python: {expr}']
+    hints=[hint,'Выпишите величины, нужные для вопроса. В записи Python они обозначены так\n'+
+           ', '.join(f'{name} = {value}' for name,value in params.items()),f'Формула в Python с переменными из условия\n{expr}\n{hint}']
     if example:
         public.update(code=header+'result = '+expr+'\nprint(result)\n',answer=answer,reason=hint)
     return public,val,hints,header

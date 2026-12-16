@@ -96,6 +96,7 @@ async function navigate(){
  let [where,key]=location.hash.slice(1).split('/')
  current=null;serial++;dlg.close();root.className='';window.scrollTo(0,0)
  all('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(where==='lesson'||where==='chapter'||!where?'home':where)))
+ if(where==='cases')return applied()
  if(where==='labs')return chapter('P')
  if(where==='chapter'&&group(key).length)return chapter(key)
  if(where==='demo'&&!key)return demos()
@@ -143,20 +144,46 @@ function showResult(c,s){
  $('#metrics').innerHTML=Object.entries(s.metrics).map(([k,v])=>`<div><small>${esc(k)}</small><strong>${num(v)}</strong></div>`).join('')
  $('#formula').innerHTML=box(s.formula)
  $('#explain').textContent=s.summary
- $('#computation').innerHTML=(s.rows.length?table(s.columns,s.rows,s.active):'')+(s.corpus?'<p>'+s.corpus.map(esc).join(' · ')+'</p>':'')
+ $('#computation').innerHTML=(s.rows.length?table(s.columns,s.rows,s.activeRow??s.active):'')+(s.corpus?'<p>'+s.corpus.map(esc).join(' · ')+'</p>':'')
  $('#tablePanel').hidden=!s.rows.length&&!s.corpus
  updateKnobs()
  const data=$('#computation .scroll')
  if(data&&s.active>5)data.scrollTop=(s.active-3)*34
  for(let el of all('#computation tr[data-i]')){
-   el.onmouseenter=()=>highlight(+el.dataset.i)
+   el.onmouseenter=()=>{if(s.activeRow==null)highlight(+el.dataset.i)}
    el.onmouseleave=()=>highlight(-1)
  }
  function highlight(i){
-   all('#graphic .dot').forEach((el,j)=>{el.style.strokeWidth=i===j?4:'';el.style.stroke=i===j?'#0c1826':''})
+   if(!s.clusterMode)all('#graphic .dot').forEach((el,j)=>{el.style.strokeWidth=i===j?4:'';el.style.stroke=i===j?'#0c1826':''})
+ }
+ if(s.pixelEditor){
+    $('#editMode').hidden=true
+    const tables=all('#graphic .matrix table')
+    tables.slice(0,2).forEach((el,k)=>el.querySelectorAll('td').forEach((cell,j)=>{
+       let id=k?49+j:j
+       cell.classList.add('pixel')
+       cell.tabIndex=0
+       cell.title=k?'Изменить значение ядра':'Изменить пиксель'
+       cell.onclick=()=>{
+         const input=prompt(k?'Коэффициент от −9 до 9':'Яркость от 0 до 1',cell.textContent)
+         if(!input)return
+         const value=Number(input.replace(',','.'))
+         if(!Number.isFinite(value)||value<(k?-9:0)||value>(k?9:1))return toast('Значение вне диапазона')
+         stop();c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+         c.state.edits[id]=[value,0,0];rerender(0)
+       }
+       cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}
+    }))
  }
  const plot=$('#graphic svg.edit')
  if(plot){
+   if(s.regression&&$('#editMode').options.length>3)$('#editMode').innerHTML='<option value="move">Двигать точки</option><option value="A">Добавить точку</option><option value="drop">Убрать точку</option>'
+   if(s.clusterMode){
+      const mode=$('#editMode'),choice=mode.value
+      mode.querySelectorAll('[value^="center"]').forEach(el=>el.remove())
+      s.centers.forEach((v,j)=>mode.add(new Option('Задать центр '+(j+1),'center'+j)))
+      mode.value=choice;if(!mode.value)mode.value='move'
+   }
    const bounds=JSON.parse(plot.dataset.bounds)
    function pos(event){
      const u=new DOMPoint(event.clientX,event.clientY).matrixTransform(plot.getScreenCTM().inverse())
@@ -167,7 +194,8 @@ function showResult(c,s){
      const mode=$('#editMode').value
      let i=event.target.dataset.point
      let point=i!=null?s.points[i]:null
-     let id=point?s.ids[i]:1+Math.max(...s.ids,...Object.keys(c.state.edits).map(Number))
+     if(s.clusterMode&&point)point=[point[0],point[1],s.originalLabels[i]]
+     let id=point&&mode!=='A'&&mode!=='B'?s.ids[i]:1+Math.max(...s.ids,...Object.keys(c.state.edits).map(Number))
      const before=structuredClone(c.state)
      function apply(value){
        c.state.edits[id]=value
@@ -175,6 +203,7 @@ function showResult(c,s){
        c.undo.push(before)
        rerender(0)
      }
+     if(mode.startsWith('center')){id=-1-Number(mode.slice(6));c.state.t=0;return apply([...pos(event),0])}
      if(mode==='drop'&&point&&s.points.length>2)return apply(null)
      if(mode==='swap'&&point)return apply([point[0],point[1],1-point[2]])
      if(mode==='A'||mode==='B')return apply([...pos(event),Number(mode==='B')])
@@ -185,7 +214,7 @@ function showResult(c,s){
      plot.onpointermove=e=>{let u=new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse());circle.setAttribute('cx',u.x);circle.setAttribute('cy',u.y)}
      plot.onpointerup=e=>{plot.onpointermove=null;plot.onpointerup=null;apply([...pos(e),point[2]])}
    }
-   all('#graphic .dot').forEach((el,i)=>{el.onmouseenter=()=>$('#computation tr[data-i="'+i+'"]')?.classList.add('active');el.onmouseleave=()=>{if(i!==s.active)$('#computation tr[data-i="'+i+'"]')?.classList.remove('active')}})
+   if(!s.clusterMode)all('#graphic .dot').forEach((el,i)=>{el.onmouseenter=()=>$('#computation tr[data-i="'+i+'"]')?.classList.add('active');el.onmouseleave=()=>{if(i!==s.active)$('#computation tr[data-i="'+i+'"]')?.classList.remove('active')}})
  }
  clearTimeout(saveTimer)
  saveTimer=setTimeout(()=>remember(c),600)
@@ -194,7 +223,13 @@ function controls(c){
  const u=c.unit
  $('#knobs').innerHTML=Object.entries(u.controls).map(([k,a])=>`<label>${esc(a[0])} ${a.length===3?`<select data-key="${k}">${a[2].map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>`:`<output id="val-${k}"></output><input data-key="${k}" type="range" min="${a[2]}" max="${a[3]}" step="${a[4]}">`}</label>`).join('')
  for(let el of all('[data-key]'))el.oninput=()=>{
-    stop();c.state.params[el.dataset.key]=Number(el.value);updateKnobs();rerender()
+    stop()
+    if(c.scene.clusterMode&&el.dataset.key==='start')for(let j=1;j<=5;j++)delete c.state.edits[-j]
+    if(c.scene.pixelEditor){
+      if(el.dataset.key==='pixel')delete c.state.edits[24]
+      if(el.dataset.key==='kind')for(let i=49;i<58;i++)delete c.state.edits[i]
+    }
+    c.state.params[el.dataset.key]=Number(el.value);updateKnobs();rerender()
  }
  $('#step').oninput=e=>move(e.target.value)
  $('#previous').onclick=()=>move(c.state.t-1)
@@ -402,9 +437,10 @@ function tasks(c){
  <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong></p><div class="row">
  ${q.codeRequired?'<button data-goto="code">Решить в Python</button><small id="codeStatus">Запустите программу для этого варианта.</small>':`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
  <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+'<button class="primary" id="submit">Проверить ответы</button>'
+ if(u.bonus)bonus(c,u.bonus)
  all('[data-hint]').forEach(x=>x.onclick=async()=>{
    let i=x.dataset.hint,h=await call('hint',{stage:i})
-   $('#hint'+i).innerHTML=`<div class="note">Шаг ${h.level} из 3<p style="white-space:pre-wrap">${esc(h.hint)}</p></div>`
+   $('#hint'+i).innerHTML=`<div class="note">Шаг ${h.level} из 4<p style="white-space:pre-wrap">${esc(h.hint)}</p></div>`
  })
  $('#submit').onclick=async()=>{
    let answers=Object.fromEntries(u.tasks.map((q,i)=>[i,$('#answer'+i)?.value||'']))
@@ -532,5 +568,71 @@ async function predict(c){
       pins(c);showResult(c,future);$('#compareNow').disabled=true
     }
  })
+}
+
+
+function applied(){
+ const methods={const:'Постоянный класс',tree:'Дерево',forest:'Лес · 60 деревьев',knn:'5 соседей',logit:'Логистическая регрессия',lda:'LDA · автоматическое сжатие',qda:'QDA · добавка 0,2'}
+ const opts=d=>Object.entries(d).map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')
+ root.innerHTML=`<div class="wrap"><h1>Инженерные задачи</h1><p>Сравнивайте модели на одних и тех же контрольных блоках. Таблица результатов сохраняется до выхода из раздела.</p>
+ <div class="panel"><div class="knobs"><label>Данные<select id="dataset">${opts(Object.fromEntries(Object.entries(course.cases).map(([k,a])=>[k,a[0]])))}</select></label>
+ <label>Модель<select id="estimator">${opts(methods)}</select></label>
+ <label id="splitGroup">Разбиение<select id="split"><option value="random">Случайное</option><option value="group">Группы одинаковых измерений</option><option value="time">По порядку наблюдений</option></select></label>
+ <label id="depthGroup">Макс. глубина<input type="number" id="depth" min="1" max="10" value="5"></label>
+ <label id="cutoffGroup">Порог тревоги<input id="cutoff" type="number" value="0.5" min="0" max="1" step="0.05"></label>
+ <label id="penaltyGroup">Цена пропуска<input id="penalty" type="number" value="8" min="1" max="100" step="1"></label></div>
+ <div id="caseInfo"></div><div class="row"><button id="estimate" class="primary">Проверить на пяти блоках</button><button id="caseSave" disabled>Скачать сравнение</button></div>
+ <p class="muted" id="caseJob"></p></div><div id="caseHistory"></div><div id="caseResult"></div></div>`
+ const history=[]
+ const draw=()=>{
+    const k=$('#dataset').value,[title,links,question]=course.cases[k]
+    $('#splitGroup').hidden=!k.startsWith('robot')
+    $('#depthGroup').hidden=$('#estimator').value!=='tree'
+    $('#cutoffGroup').hidden=$('#penaltyGroup').hidden=k!=='ai4i'
+    $('#caseInfo').innerHTML=`<p>${esc(question)}</p><p class="row">Связанные занятия　${links.split(' ').map(id=>`<a href="#lesson/${id}">${id}</a>`).join('')}</p>`
+ }
+ $('#dataset').onchange=$('#estimator').onchange=draw;draw()
+ $('#caseSave').onclick=()=>download('MLLab-сравнение.json',JSON.stringify(history,null,2))
+ $('#estimate').onclick=async()=>{
+    const name=$('#dataset').value,kind=$('#estimator').value,split=name.startsWith('robot')?$('#split').value:'random'
+    const numbers=all('.knobs label:not([hidden]) input')
+    if(!numbers.every(el=>el.value&&el.reportValidity()))return toast('Проверьте параметры.')
+    const args={name,kind,split,depth:+$('#depth').value,threshold:+$('#cutoff').value,cost:+$('#penalty').value}
+    const currentJob=$('#caseJob'),button=$('#estimate')
+    button.disabled=true;currentJob.textContent='Обучаем пять моделей на CPU…'
+    try{
+       const r=await api('case',args)
+       if(!currentJob.isConnected)return
+       const title=course.cases[name][0],desc=methods[kind]+(kind==='tree'?' · '+args.depth:'')
+       const source=course.sources[r.source]
+       currentJob.textContent='Готово. Для следующего сравнения измените один параметр.'
+       history.unshift({args,r,title,desc})
+       $('#caseSave').disabled=false
+       $('#caseHistory').innerHTML=`<div class="panel"><h2>Сравнение</h2>${table(['Набор','Модель','Разбиение','Порог','Обучение','Контроль','F1 макро','Цена'],history.map(({args:a,r:z,title,desc})=>[title,desc,{random:'Стратификация',group:'Группы',time:'Порядок'}[a.split],a.name==='ai4i'?a.threshold:'—',z.metrics['Обучение'],z.metrics['Контроль'],z.metrics['Macro-F1'],z.metrics['Стоимость']??'—']))}</div>`
+       $('#caseResult').innerHTML=`<div class="panel"><h2>${title} · ${desc}</h2>${r.lowRank?'<p class="warn">В одном или нескольких классах недостаточно независимых наблюдений для оценки полной ковариации. Сравните с LDA и проверьте устойчивость QDA.</p>':''}<p>Среднее по пяти блокам. ${{random:'Стратификация с перемешиванием, random_state=42.',group:'Одинаковые векторы признаков остаются в одном блоке.',time:'Обучаемся на прошлом и проверяем на следующих строках.'}[split]} Стандартизация для kNN, логистической модели и дискриминантного анализа оценивается на обучающей части каждого блока.</p>
+       <div class="metrics">${Object.entries(r.metrics).map(([k,v])=>`<div><small>${esc(k)}</small><strong>${num(v)}</strong></div>`).join('')}</div>
+       ${table(['Блок','В обучении','В контроле','Accuracy обучения','Accuracy контроля','F1 макро'],r.rows)}
+       <h3>Матрица ошибок · только контроль</h3>${charts({matrix:r.matrix,matrixLabels:r.classes},false,'')}
+       ${r.rules?`<details><summary>Первые уровни дерева из блока 1</summary><pre class="script">${esc(r.rules)}</pre></details>`:''}
+       <p>Если для класса нет верных положительных ответов, вклад в F1 здесь равен нулю. Повторный выбор настроек по этим блокам требует дополнительной независимой проверки.</p>
+       <a href="${source.url}" target="_blank" rel="noopener">${esc(source.title)}</a> · ${esc(source.license)}</div>`
+    }finally{button.disabled=false}
+ }
+}
+
+
+function bonus(c,q){
+ let controls=''
+ if(q.options)controls=`<div class="stack">${q.options.map((v,i)=>`<label><input name="variant" value="${i}" type="radio"> ${esc(v)}</label>`).join('')}</div>`
+ if(q.count)controls=`<div class="bonusFields" style="grid-template-columns:repeat(${q.cols},1fr)">${Array.from({length:q.count},(_,i)=>`<input aria-label="Ячейка ${i+1}">`).join('')}</div>`
+ $('#tasks').insertAdjacentHTML('beforeend',`<div class="note" id="bonus"><strong>Дополнительная задача</strong><p style="white-space:pre-line">${esc(q.prompt)}</p>${controls}
+ <button id="tryBonus">${q.live?'Проверить опыт':'Сверить решение'}</button><p id="bonusResult" role="status"></p></div>`)
+ $('#tryBonus').onclick=async()=>{
+    const values=all(q.options?'#bonus input:checked':'#bonus input').map(x=>x.value)
+    const result=await call('transfer',{values,state:c.state})
+    const target=$('#bonusResult')
+    target.textContent=(result.correct?'Верно. ':'Пока не получилось. ')+result.why
+    target.className=result.correct?'feedback':'feedback bad'
+ }
 }
 

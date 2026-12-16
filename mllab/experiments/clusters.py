@@ -18,11 +18,13 @@ def dataset(rng,shape):
 @register('07.01 07.02 07.05',12,True,k=('Число групп',2,2,5,1),shape=('Геометрия',1,['Облака','Луны']),labels=('Известных меток',0,0,16,1),start=('Старт',0,['Разнесённый','Близкие центры','Случайный']))
 def lloyd(rng,t,e,k,shape,labels,start):
     x,y=dataset(rng,shape)
-    x,y,ids=points(rng,e,np.c_[x,y])
+    x,y,ids=points(rng,{j:v for j,v in e.items() if int(j)>=0},np.c_[x,y])
     k=min(len(x),k)
     marked=rng.permutation(len(y))[:labels]
     init=[np.linspace(0,len(y)-1,k).astype(int),cdist(x,x[:1])[:,0].argsort()[:k],rng.choice(len(y),k,replace=False)][start]
     mu=x[init].copy()
+    for i in range(k):
+        if e.get(str(-1-i)):mu[i]=e[str(-1-i)][:2]
     log=[]
     for i in range(t+1):
         dist=cdist(x,mu)
@@ -41,7 +43,7 @@ def lloyd(rng,t,e,k,shape,labels,start):
         rf'J=\sum_i\|x_i-\mu_{{z_i}}\|^2={objective:.3f}',
         {'SSE':objective,'Внутри':avg(mask&same),'Между':avg(mask&~same),'ARI':adjusted_rand_score(y,z)},
         ['Шаг','SSE',*[f'n{j+1}' for j in range(k)]],log,
-        **cloud(x,z,ids,heat=field(lambda u:cdist(u,mu).argmin(1)),centers=mu,emphasis=np.isin(np.arange(len(y)),marked).astype(int),links=list(zip(x,mu[z]))))
+        **cloud(x,z,ids,heat=field(lambda u:cdist(u,mu).argmin(1)),centers=mu,originalLabels=y,clusterMode=True,activeRow=t,emphasis=np.isin(np.arange(len(y)),marked).astype(int),links=list(zip(x,mu[z]))))
 
 
 @register('07.03',51,eps=('Радиус ε',.65,.1,2,.05),m=('Минимум точек',4,2,12,1),shape=('Данные',1,['Облака','Луны']))

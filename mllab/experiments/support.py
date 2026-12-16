@@ -48,25 +48,41 @@ def quadratic(rng,t,e,kind,C,gamma,degree):
     f=np.c_[x[:,0]**2,np.sqrt(2)*x[:,0]*x[:,1],x[:,1]**2]
     i=t%len(y)
     a=np.zeros(len(y));a[m.support_]=m.dual_coef_[0]
+    # The matrix uses the same editable observations, not the display grid.
+    extra=[]
+    if kind==2:
+        from sklearn.model_selection import StratifiedKFold
+        folds=min(3,int(np.bincount(y).min()))
+        if folds>=2:
+            boxes=list(StratifiedKFold(folds,shuffle=True,random_state=42).split(x,y))
+            grid=[[np.mean([SVC(C=c,gamma=h).fit(x[tr],y[tr]).score(x[va],y[va])
+                    for tr,va in boxes]) for h in (.1,.5,1,3)] for c in (.1,1,3,10)]
+            extra=[['Средняя доля верных · C по строкам 0,1 / 1 / 3 / 10 и γ по столбцам 0,1 / 0,5 / 1 / 3',grid]]
     return scene('Скалярные произведения','Для однородного квадратичного ядра три столбца φ образуют явное отображение. В остальных режимах они служат для сравнения. Ниже показана матрица Грама.',
           r'f_i=\sum_j\alpha_j y_jK_{ij}+b',{'Опорных':len(m.support_),'f':g[i]@a+m.intercept_[0],'Макс. |K−ΦΦᵀ|':abs(g-f@f.T).max()},
           ['№','x²','√2 xy','y²','αy','Вклад в f'],[(j+1,*v,z,z*k) for j,v,z,k in zip(ids,f,a,g[i])],
-          **cloud(x,y,ids,heat=field(m.predict),matrix=g[:12,:12],active=i,emphasis=abs(a)))
+          **cloud(x,y,ids,heat=field(m.predict),matrix=g[:12,:12],matrices=extra,active=i,emphasis=abs(a)))
 
 
-@register('04.06',14,epsilon=('Полуширина ε',.25,0,1,.05),C=('Штраф C',2,.1,10,.1),gamma=('γ',.7,.1,3,.1))
-def svr(rng,t,e,epsilon,C,gamma):
+@register('04.06',14,True,h=('Окно сравнения',.5,.1,2,.1),epsilon=('Полуширина ε',.25,0,1,.05),C=('Штраф C',2,.1,10,.1),gamma=('γ',.7,.1,3,.1))
+def svr(rng,t,e,epsilon,C,gamma,h):
     x=np.linspace(-3,3,15)
     y=np.sin(1.7*x)+rng.normal(0,.3,len(x))
+    xys,_,ids=points(rng,e,np.c_[x,y,np.zeros(len(y))])
+    x,y=xys.T
+    t=t%len(y)
     m=SVR(C=C,epsilon=epsilon,gamma=gamma).fit(x[:,None],y)
     u=np.linspace(-3,3,121)
-    z=m.predict(u[:,None]);r=m.predict(x[:,None])-y
+    d=((x-u[:,None])/h)**2
+    weights=np.exp(-.5*(d-d.min(axis=1,keepdims=True)))
+    nw=weights@y/weights.sum(1)
+    z=m.predict(u[:,None]);r=y-m.predict(x[:,None])
     loss=np.maximum(0,abs(r)-epsilon)
     return scene('Коридор допустимой ошибки','На границе трубки потеря равна нулю, но объект может оставаться опорным.',
         rf'L=\max(0,{abs(r[t]):.3f}-{epsilon})={loss[t]:.3f}',{'Опорных':len(m.support_),'Сумма штрафов':C*sum(loss)},
         ['x','y','Остаток','Потеря'],zip(x,y,r,loss),
-        points=np.c_[x,y,np.isin(np.arange(len(x)),m.support_)],active=t,
-        lines=[curve('SVR',u,z),curve('+ ε',u,z+epsilon),curve('− ε',u,z-epsilon)])
+        ids=ids,regression=True,points=np.c_[x,y,np.isin(np.arange(len(x)),m.support_)],active=t,
+        lines=[curve('SVR',u,z),curve('Надарая — Ватсон',u,nw),curve('+ ε',u,z+epsilon),curve('− ε',u,z-epsilon)])
 
 
 @register('X.06',10,a=('Наклон',1,.2,4,.1),b=('Сдвиг',0,-3,3,.1))

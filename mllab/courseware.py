@@ -6,7 +6,7 @@ import tomllib
 from pathlib import Path
 from functools import lru_cache
 
-from . import problems
+from . import problems,transfer
 from .experiments import load
 from .labs import LABS
 
@@ -77,7 +77,7 @@ def lesson(key,seed):
         ex=problems.problem(key,seed,0,example=True)[0]
     return dict(**unit,body=text,predict=field('?'),experiment=field('!'),pitfall=field('~'),
                 steps=m.steps,controls=m.controls,editable=m.editable,example=ex,
-                tasks=questions(key,seed),lab=LABS.get(key,{}).get('description'))
+                tasks=questions(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
 
 
 def validate():
