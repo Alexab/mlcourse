@@ -40,7 +40,7 @@ def test_reader_code(k,monkeypatch,tmp_path,capsys):
     assert capsys.readouterr().out.strip(),k
 
 
-@pytest.mark.parametrize('i,n',enumerate([2,3,4,6,12]))
+@pytest.mark.parametrize('i,n',list(enumerate([2,3,4,6,12])))
 def test_folds(i,n):
     x=np.linspace(-1,1,12)
     y=x**2+.15*np.sin(17*x)

@@ -32,7 +32,10 @@ def check():
             try:
                 url=p.stdout.readline().strip().split('#')[0]+'#'
                 print('Testing',folder,flush=True)
-                def tab(name):page.click('[data-tab='+name+']')
+                def tab(name):
+                    page.wait_for_selector('#formula .katex',state='attached')
+                    page.locator(f'[data-tab="{name}"]').click()
+                    page.wait_for_selector(f'[data-page][id="{name}"]:visible')
                 times=[]
                 for k,unit in UNITS.items():
                     if unit['route']!='core':continue
@@ -63,6 +66,7 @@ def check():
                     if item['route']!='extra':continue
                     page.goto(url+'lesson/'+k)
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
+                    print('Extra',k,flush=True)
                     tab('notes')
                     page.fill('#note','Синтетическая запись для проверки сохранения курса '+k)
                     page.click('#reflect')
@@ -90,6 +94,10 @@ def check():
                 assert p.returncode==0
                 print('36/36 extra, browser diagnostics',failures)
                 assert not failures
+            except Exception:
+                print(page.url,failures,flush=True)
+                page.screenshot(path=out/'route-error.png')
+                raise
             finally:
                 browser.close()
                 if p.poll() is None:p.terminate()

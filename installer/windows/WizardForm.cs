@@ -279,7 +279,7 @@ namespace MLCourse.Setup
             var about = Para("MLCourse открывается в браузере на этом компьютере. В программу входят основные занятия, "
                 + "дополнительные темы и лабораторные работы. Для лекций есть режим «Демонстрация».\n\n"
                 + "Установщик подготовит изолированное окружение Python, формулы, наборы данных и графики. "
-                + "Проекты и прежние результаты сохраняются. У новой программы отдельный профиль без переноса оценок из dev5.\n\n"
+                + "У MLCourse своя папка данных. При обновлении программа по умолчанию сохраняет проекты и прогресс.\n\n"
                 + "После запуска значок MLCourse в области уведомлений позволит вернуться в курс или завершить работу.", 0);
             var net = Para(s.IsLite
                     ? "Lite возьмёт проверенные пакеты из локальной папки, кэша или загрузит с PyPI. После установки интернет не требуется."
@@ -534,7 +534,7 @@ namespace MLCourse.Setup
                 tbDir.Enabled=bDir.Enabled=tbUser.Enabled=bUser.Enabled=chkDesktopLearn.Enabled=chkDesktopMain.Enabled=resetProgress.Enabled=false;
             var menuText = Below(Para("В меню «Пуск» появятся ярлыки курса, демонстраций, консоли, справочника, диагностики и удаления.", 0, 0, Color.DimGray), resetProgress, 12);
             if (s.Report.Existing != null)
-                Below(Para("Найдена версия " + s.Report.Existing.Version + ". Прогресс dev5 останется отдельно. Для доступа к проектам оставьте прежнюю папку данных.",
+                Below(Para("Найдена версия " + s.Report.Existing.Version + ". Для доступа к проектам и прогрессу оставьте прежнюю папку данных.",
                      0, 0, Color.DarkGreen), menuText, 8);
             next.Text = s.Options.Action == "repair" ? "Восстановить"
                 : s.Options.Action == "modify" ? "Изменить" : "Установить";
