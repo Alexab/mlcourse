@@ -1,6 +1,6 @@
 """Check in-flow diagrams and return positions using a disposable student profile."""
 from tools.reading import visit
-from mllab.courseware import READING
+from mlcourse.courseware import READING
 
 
 def check():

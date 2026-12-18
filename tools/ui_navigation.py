@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import threading
 from playwright.sync_api import sync_playwright
-from mllab.server import create_server
+from mlcourse.server import create_server
 
 
 def check():

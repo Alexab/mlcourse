@@ -32,7 +32,7 @@ def managed():
         if meta.is_file() and (parent/'launcher.exe').is_file():
             try:
                 record=json.loads(meta.read_text(encoding='utf-8-sig'))
-                if record['product']=='MLLab' and exe==Path(record['python_exe']):
+                if record['product']=='MLCourse' and exe==Path(record['python_exe']):
                     return parent/'launcher.exe', record.get('user_dir')
             except (OSError,ValueError,TypeError,KeyError):
                 continue
@@ -45,7 +45,7 @@ def local_launcher():
     for path in sorted(SHARED.glob('*')):
         if path.is_file():
             digest.update(path.read_bytes())
-    folder=Path(os.environ['LOCALAPPDATA'])/'MLLab'/'launchers'/digest.hexdigest()[:16]
+    folder=Path(os.environ['LOCALAPPDATA'])/'MLCourse'/'launchers'/digest.hexdigest()[:16]
     folder.mkdir(exist_ok=True,parents=True)
     target=folder/'launcher.exe'
     if not target.is_file():

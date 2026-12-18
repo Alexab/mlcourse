@@ -26,8 +26,8 @@ def digest(path):
 def course_wheel(path=None):
     """Build locally or reuse an explicit file from the same package release."""
     sys.path.insert(0,str(ROOT))
-    from mllab import __version__
-    name=f'mai_course-{__version__}-py3-none-any.whl'
+    from mlcourse import __version__
+    name=f'mlcourse-{__version__}-py3-none-any.whl'
     if path is None:
         subprocess.run([sys.executable,'-m','build','--wheel','--no-isolation'],cwd=ROOT,check=True)
         path=OUT/name
@@ -35,11 +35,13 @@ def course_wheel(path=None):
     if path.name!=name:
         raise ValueError(f'Expected local wheel {name}')
     with zipfile.ZipFile(path) as archive:
-        info=BytesParser().parsebytes(archive.read(f'mai_course-{__version__}.dist-info/METADATA'))
-        if info['Name']!='mai-course' or info['Version']!=__version__:
+        if any(not entry.startswith(('mlcourse/',f'mlcourse-{__version__}.dist-info/')) for entry in archive.namelist()):
+            raise ValueError('Unexpected wheel contents. Use a clean build directory.')
+        info=BytesParser().parsebytes(archive.read(f'mlcourse-{__version__}.dist-info/METADATA'))
+        if info['Name']!='mlcourse' or info['Version']!=__version__:
             raise ValueError('Course wheel metadata mismatch')
         for asset in ('course/catalog.toml','ui/index.html','data/manifest.json','windows/Launcher.cs'):
-            archive.getinfo('mllab/'+asset)
+            archive.getinfo('mlcourse/'+asset)
     target=OUT/name
     if path!=target:
         import shutil
@@ -63,12 +65,12 @@ def build(path=None):
     deps=selected()
     if len(deps)!=len(hashes):raise ValueError('Dependencies checksum')
     result=[wheel]
-    from mllab.winlauncher import SHARED,compile_app
+    from mlcourse.winlauncher import SHARED,compile_app
     shared=sorted(SHARED.glob("*.cs"))
     launcher=CACHE/'launcher.exe'
     compile_app(launcher,shared)
     version_src=CACHE/'BuildVersion.cs'
-    version_src.write_text('namespace MLLab.Setup { static class BuildVersion { public const string Text="'
+    version_src.write_text('namespace MLCourse.Setup { static class BuildVersion { public const string Text="'
         +version+'", Python="'+NAME.split('-')[1].split('+')[0]+'"; } }',encoding='utf8')
     setup_sources=[p for p in shared if p.name!='Launcher.cs']+sorted((SRC/'windows').glob('*.cs'))+[version_src]
     payload=CACHE/'Payload.zip'
@@ -78,14 +80,14 @@ def build(path=None):
             if not member.name.startswith('python/') or '..' in Path(member.name).parts:raise ValueError(member.name)
             with tar.extractfile(member) as f:z.writestr(member.name,f.read())
         z.write(launcher,'launcher.exe')
-        z.write(SHARED/'app.ico','mllab.ico')
+        z.write(SHARED/'app.ico','mlcourse.ico')
         z.writestr('wheels.sha256',''.join(f'{digest(dep)}  {dep.name}\n' for dep in sorted(deps)))
         z.write(LOCK,'requirements.lock')
         z.write(wheel,wheel.name)
         for doc in ('README.md','THIRD_PARTY_NOTICES.md','docs/TEACHER.md','docs/PILOT.md'):
             z.write(ROOT/doc,doc)
     for variant in ('Lite','Offline'):
-        setup=OUT/f'MLLab-{version}-{variant}-x64.exe'
+        setup=OUT/f'MLCourse-{version}-{variant}-x64.exe'
         if variant=='Offline':
             with zipfile.ZipFile(payload,'a') as z:
                 for dependency in deps:z.write(dependency,'wheels/'+dependency.name)
@@ -99,5 +101,5 @@ def build(path=None):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--wheel',type=Path,help='Existing local mai_course wheel')
+    parser.add_argument('--wheel',type=Path,help='Existing local mlcourse wheel')
     build(parser.parse_args().wheel)

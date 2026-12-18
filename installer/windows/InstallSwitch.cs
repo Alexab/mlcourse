@@ -6,7 +6,7 @@ using System.Text;
 using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     // Write-ahead backups cover every externally visible switch operation.
     internal sealed class InstallSwitch
@@ -33,7 +33,7 @@ namespace MLLab.Setup
             var value = new Dictionary<string, object> {
                 { "files", files }, { "registry", registry }, { "committed", committed }
             };
-            value["product"]="MLLab";
+            value["product"]="MLCourse";
             string temp = journal + ".tmp";
             using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
             {
@@ -95,7 +95,7 @@ namespace MLLab.Setup
             if (!File.Exists(journal)) throw new IOException("Нет журнала восстановления: " + directory);
             var serializer = new JavaScriptSerializer();
             var value = serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(journal, Encoding.UTF8));
-            if (Json.Str(value,"product")!="MLLab") throw new IOException("Неизвестный журнал установки.");
+            if (Json.Str(value,"product")!="MLCourse") throw new IOException("Неизвестный журнал установки.");
             if (!Convert.ToBoolean(value["committed"]))
             {
                 var files = ((System.Collections.IEnumerable)value["files"]).Cast<Dictionary<string, object>>().Reverse();
@@ -103,10 +103,10 @@ namespace MLLab.Setup
                 {
                     string target = (string)item["target"];
                     string name=Path.GetFileName(target);
-                    bool shortcut=name.StartsWith("MLLab — ") && name.EndsWith(".lnk");
+                    bool shortcut=name.StartsWith("MLCourse — ") && name.EndsWith(".lnk");
                     bool metadata=Engine.SameDirectory(Path.GetDirectoryName(target),programDir)
-                        && new[]{"install.json","MLLab-current.txt","launcher.exe","uninstall.exe","mllab.ico"}.Contains(name);
-                    if (!shortcut && !metadata) throw new IOException("Проверьте журнал переключения MLLab.");
+                        && new[]{"install.json","MLCourse-current.txt","launcher.exe","uninstall.exe","mlcourse.ico"}.Contains(name);
+                    if (!shortcut && !metadata) throw new IOException("Проверьте журнал переключения MLCourse.");
                     if (Convert.ToBoolean(item["existed"]))
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -122,7 +122,7 @@ namespace MLLab.Setup
                 {
                     RegistryKey root = Convert.ToBoolean(registry["all_users"]) ? Registry.LocalMachine : Registry.CurrentUser;
                     string path = (string)registry["path"];
-                    if (path!=Uninstaller.ArpPath) throw new IOException("Проверьте запись MLLab в журнале.");
+                    if (path!=Uninstaller.ArpPath) throw new IOException("Проверьте запись MLCourse в журнале.");
                     root.DeleteSubKeyTree(path, false);
                     if (Convert.ToBoolean(registry["existed"]))
                         using (var key = root.CreateSubKey(path))

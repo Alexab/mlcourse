@@ -4,14 +4,14 @@ using System.IO;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     /// <summary>Active runtime pointer and installation metadata, stored beside the launcher.</summary>
     internal sealed class InstallRecord
     {
         public const string FileName = "install.json";
         public const int CurrentSchemaVersion = 2;
-        public const string DefaultArpKeyName = "MLLab";
+        public const string DefaultArpKeyName = "MLCourse";
 
         public int SchemaVersion = CurrentSchemaVersion;
         public string InstallId = Guid.NewGuid().ToString("N");
@@ -24,7 +24,7 @@ namespace MLLab.Setup
         public string Python = "";               // interpreter inside the active runtime
         public string BasePython = "";
         public string LockSha256 = "";
-        public string UserDir = "";              // blank means Documents\MLLab for each launching user
+        public string UserDir = "";              // blank means Documents\MLCourse for each launching user
         public string UserDataPolicy = "preserve";
         public bool AllUsers;
         public bool RegisteredArp;
@@ -53,7 +53,7 @@ namespace MLLab.Setup
             Directory.CreateDirectory(ProgramDir);
             var d = new Dictionary<string, object>
             {
-                { "product", "MLLab" }, { "schema_version", CurrentSchemaVersion }, { "install_id", InstallId },
+                { "product", "MLCourse" }, { "schema_version", CurrentSchemaVersion }, { "install_id", InstallId },
                 { "product_version", Version }, { "build_id", BuildId },
                 { "program_dir", ProgramDir }, { "active_runtime", RuntimeId },
                 { "runtime_dir", RuntimeDir }, { "python_mode", Mode }, { "python_exe", Python },
@@ -86,7 +86,7 @@ namespace MLLab.Setup
             try
             {
                 var d = Json.Parse(File.ReadAllText(path, Encoding.UTF8));
-                if (Json.Str(d, "product") != "MLLab") return null;
+                if (Json.Str(d, "product") != "MLCourse") return null;
                 string fullDir = Path.GetFullPath(programDir);
                 string recordedDir = Json.Str(d, "program_dir");
                 string runtimeDir = Json.Str(d, "runtime_dir");
@@ -150,13 +150,13 @@ namespace MLLab.Setup
         {
             var current = Load(dir);
             if (current != null || File.Exists(PathIn(dir))) return current;
-            string marker = Path.Combine(dir, "MLLab-current.txt");
+            string marker = Path.Combine(dir, "MLCourse-current.txt");
             if (!File.Exists(marker)) return null;
             string active = Path.GetFullPath(File.ReadAllText(marker, Encoding.UTF8).Trim());
             if (!SameDirectory(Path.GetDirectoryName(active), dir) ||
                 !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(active), @"^app-\d{8}-\d{6}-[a-f0-9]{5}$") ||
                 !Directory.Exists(active) || !File.Exists(Path.Combine(active, "requirements.lock"))) return null;
-            var wheel = Array.Find(Directory.GetFiles(active, "mai_course-*.whl"), x=>true);
+            var wheel = Array.Find(Directory.GetFiles(active, "mlcourse-*.whl"), x=>true);
             if (wheel == null) return null;
             return new InstallRecord { Legacy = true, Version = Path.GetFileName(wheel).Split('-')[1],
                 ProgramDir = Path.GetFullPath(dir), RuntimeDir = active, RuntimeId = Path.GetFileName(active),
@@ -171,7 +171,7 @@ namespace MLLab.Setup
 
         public static string DefaultUserDir()
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MLLab");
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MLCourse");
         }
     }
 

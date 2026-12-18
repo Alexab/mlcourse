@@ -7,11 +7,11 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     internal static class Program
     {
-        public const string Title="Установка MLLab";
+        public const string Title="Установка MLCourse";
 
         [STAThread]
         static int Main(string[] args)
@@ -35,7 +35,7 @@ namespace MLLab.Setup
                 // of a registered user installation or the user's desktop.
                 if (options.LocalLinks && string.IsNullOrEmpty(options.Dir))
                     throw new ArgumentException("Для /local-links требуется явный каталог /dir.");
-                using (var mutex = new Mutex(false,@"Local\MLLab-Setup"))
+                using (var mutex = new Mutex(false,@"Local\MLCourse-Setup"))
                 {
                     try { if (!mutex.WaitOne(0)) return ExitCodes.Busy; }
                     catch (AbandonedMutexException) { }
@@ -73,8 +73,8 @@ namespace MLLab.Setup
         public PythonInfo Existing;
         public static string DefaultProgramDir(bool everyone)
         {
-            return everyone ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"MLLab")
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","MLLab");
+            return everyone ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"MLCourse")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","MLCourse");
         }
     }
 
@@ -90,7 +90,7 @@ namespace MLLab.Setup
         {
             Options=o;
             IsLite=Assembly.GetExecutingAssembly().GetManifestResourceInfo("Lite")!=null;
-            Log=new Log(Path.GetFullPath(o.LogFile??Path.Combine(Path.GetTempPath(),"MLLabSetup-"+Guid.NewGuid().ToString("N")+".log")));
+            Log=new Log(Path.GetFullPath(o.LogFile??Path.Combine(Path.GetTempPath(),"MLCourseSetup-"+Guid.NewGuid().ToString("N")+".log")));
         }
 
         static string RegisteredDir(bool all)
@@ -155,7 +155,7 @@ namespace MLLab.Setup
                 if (Directory.Exists(dir) && (File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)
                     return "Выберите обычный каталог программы.";
                 var old=InstallRecord.Detect(dir);
-                if (Options.Action!="install" && old==null) return "Не найдена установка MLLab для выбранного действия.";
+                if (Options.Action!="install" && old==null) return "Не найдена установка MLCourse для выбранного действия.";
                 if (old==null && Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
                     return "Выберите новую или пустую папку программы.";
                 if (old!=null && old.AllUsers!=p.AllUsers) return "Нельзя менять область установки в той же папке.";
@@ -166,7 +166,7 @@ namespace MLLab.Setup
                 if (!Engine.Absolute(home) || Engine.Nested(home,dir) || Engine.Nested(dir,home))
                     return "Папка данных и папка программы должны быть отдельными. Укажите полные пути.";
                 if (!p.OwnPython && (p.Existing==null || !p.Existing.Suitable || Engine.Nested(p.Existing.Exe,dir)))
-                    return "Для отдельного окружения выберите доступный CPython 3.13 x64 вне каталога MLLab.";
+                    return "Для отдельного окружения выберите доступный CPython 3.13 x64 вне каталога MLCourse.";
                 if (Options.Action=="repair" && (p.OwnPython!=(old.Mode=="own") ||
                     (!p.OwnPython && !Engine.SameDirectory(p.Existing.Exe,old.BasePython)) ||
                     p.ResetProgress || !Engine.SameDirectory(home,old.ResolveUserDir()) ||
@@ -176,9 +176,9 @@ namespace MLLab.Setup
                     return "Для проверки используйте отдельную незарегистрированную установку.";
                 if (p.RegisterArp && !string.IsNullOrEmpty(RegisteredDir(p.AllUsers)) &&
                     !Engine.SameDirectory(RegisteredDir(p.AllUsers),dir))
-                    return "Другая копия MLLab уже зарегистрирована. Выберите её каталог для обновления.";
+                    return "Другая копия MLCourse уже зарегистрирована. Выберите её каталог для обновления.";
                 if (old!=null && LearnTrayControl.IsRunning(old.LauncherExe))
-                    return "Сохраните работу и завершите MLLab через значок в области уведомлений.";
+                    return "Сохраните работу и завершите MLCourse через значок в области уведомлений.";
                 return null;
             }
             catch(Exception e) { return e.Message; }
@@ -197,17 +197,17 @@ namespace MLLab.Setup
         public int Remove(bool interactive)
         {
             var r=Report.Existing;
-            if (r==null || r.Legacy) throw new InvalidOperationException("Не найдена установка MLLab с поддержкой удаления.");
+            if (r==null || r.Legacy) throw new InvalidOperationException("Не найдена установка MLCourse с поддержкой удаления.");
             if (NeedsElevation(new InstallPlan{AllUsers=r.AllUsers}))
             {
                 if (!interactive) return ExitCodes.NeedAdmin;
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.UninstallExe){UseShellExecute=true,Verb="runas"});
                 return ExitCodes.Ok;
             }
-            if (interactive && MessageBox.Show("Удалить MLLab "+r.Version+" из папки\n"+r.ProgramDir+"?\nДанные и проекты останутся.",
+            if (interactive && MessageBox.Show("Удалить MLCourse "+r.Version+" из папки\n"+r.ProgramDir+"?\nДанные и проекты останутся.",
                 Program.Title,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return ExitCodes.Cancelled;
             bool ok=Uninstaller.Remove(r,Log.Write);
-            if (interactive) MessageBox.Show(ok?"Программа удалена. Учебные данные сохранены.":"Удаление не завершено. Закройте MLLab и повторите попытку.\n"+Log.Path,Program.Title);
+            if (interactive) MessageBox.Show(ok?"Программа удалена. Учебные данные сохранены.":"Удаление не завершено. Закройте MLCourse и повторите попытку.\n"+Log.Path,Program.Title);
             return ok?ExitCodes.Ok:ExitCodes.Error;
         }
     }

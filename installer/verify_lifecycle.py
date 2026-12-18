@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 def verify():
     artifacts=ROOT/'artifacts'
     artifacts.mkdir(exist_ok=True)
-    kit=max((ROOT/'dist').glob('*-Offline-x64.exe'),key=lambda p:p.stat().st_mtime)
+    kit=max((ROOT/'dist').glob('MLCourse-*-Offline-x64.exe'),key=lambda p:p.stat().st_mtime)
     with tempfile.TemporaryDirectory(prefix='Тест ',dir=artifacts) as tmp:
         base=Path(tmp)
         app=base/'Программа'
@@ -28,12 +28,12 @@ def verify():
             data=json.loads((app/'install.json').read_text(encoding='utf-8'))
             assert Path(data['user_dir'])==profile
             assert not data['registered_arp']
-            assert Path(data['runtime_dir'])==Path((app/'MLLab-current.txt').read_text(encoding='utf-8-sig'))
+            assert Path(data['runtime_dir'])==Path((app/'MLCourse-current.txt').read_text(encoding='utf-8-sig'))
             assert all(Path(s).is_relative_to(app) and Path(s).is_file() for s in data['shortcuts'])
             return data
         def snapshot():
             d=record()
-            names=['MLLab-current.txt','install.json','launcher.exe','mllab.ico',*d['shortcuts']]
+            names=['MLCourse-current.txt','install.json','launcher.exe','mlcourse.ico',*d['shortcuts']]
             return [(name,hashlib.sha256((app/name).read_bytes()).digest()) for name in names]
         setup('/action=repair',ok=False)
         assert not app.exists()
@@ -42,7 +42,7 @@ def verify():
         assert first['python_mode']=='existing' and len(first['shortcuts'])==8
         python=Path(first['python_exe'])
         assert python.is_relative_to(app) and 'venv' in python.parts
-        subprocess.run([python,'-I','-c','from mllab.storage import Store; import sys; s=Store(sys.argv[1]); '
+        subprocess.run([python,'-I','-c','from mlcourse.storage import Store; import sys; s=Store(sys.argv[1]); '
                         'a=s.attempt("00.01"); s.workfile(a); s.update(a,note="test version",phase=3)',profile],check=True)
         db=profile/'progress/learn-v6.sqlite'
         project=next(profile.rglob('main.py'))

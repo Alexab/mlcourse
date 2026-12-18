@@ -2,8 +2,8 @@
 import math
 import numpy as np
 import pytest
-from mllab.courseware import READING, SOURCES, ROUTES, UNITS, lesson, model, code
-from mllab import problems
+from mlcourse.courseware import READING, SOURCES, ROUTES, UNITS, lesson, model, code
+from mlcourse import problems
 
 
 def test_reading_order_and_links():
@@ -33,7 +33,7 @@ def test_reading_order_and_links():
 def test_reader_code(k,monkeypatch,tmp_path,capsys):
     monkeypatch.chdir(tmp_path)
     source=code(k,77)
-    assert 'mllab.experiments' not in source
+    assert 'mlcourse.experiments' not in source
     if k in problems.CODE:
         source=lesson(k,77)['example']['code']
     exec(compile(source,k,'exec'),{'__name__':'__main__'})

@@ -36,9 +36,9 @@ internal static class WizardSmoke
         Application.SetCompatibleTextRenderingDefault(false);
         Console.OutputEncoding=System.Text.Encoding.UTF8;
         var setup=Assembly.LoadFile(Path.GetFullPath(args[0]));
-        var options=setup.GetType("MLLab.Setup.Options").GetMethod("Parse").Invoke(null,new object[]{new[]{"/local-links","/dir="+Path.GetFullPath(args[1])}});
-        var session=Activator.CreateInstance(setup.GetType("MLLab.Setup.Session"),new object[]{options});
-        using (wizard=(Form)Activator.CreateInstance(setup.GetType("MLLab.Setup.WizardForm"),new object[]{session}))
+        var options=setup.GetType("MLCourse.Setup.Options").GetMethod("Parse").Invoke(null,new object[]{new[]{"/local-links","/dir="+Path.GetFullPath(args[1])}});
+        var session=Activator.CreateInstance(setup.GetType("MLCourse.Setup.Session"),new object[]{options});
+        using (wizard=(Form)Activator.CreateInstance(setup.GetType("MLCourse.Setup.WizardForm"),new object[]{session}))
         {
             wizard.Opacity=0;wizard.ShowInTaskbar=false;
             wizard.Show(); Application.DoEvents();
@@ -80,7 +80,7 @@ internal static class WizardSmoke
             wizard.Close();
         }
         var launcher=Assembly.LoadFile(Path.GetFullPath(Path.Combine(args[1],"launcher.exe")));
-        var context=launcher.GetType("MLLab.Setup.Program+LearningTrayContext");
+        var context=launcher.GetType("MLCourse.Setup.Program+LearningTrayContext");
         var tray=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(context);
         using(var menu=(ContextMenuStrip)context.GetMethod("BuildMenu",flags).Invoke(tray,null))
         {
@@ -94,9 +94,9 @@ internal static class WizardSmoke
             }
         }
         // Simulate an interrupted switch in a separate disposable directory.
-        var tx=setup.GetType("MLLab.Setup.InstallSwitch");
+        var tx=setup.GetType("MLCourse.Setup.InstallSwitch");
         string dir=Directory.CreateDirectory(Path.Combine(args[2],Guid.NewGuid().ToString("N"))).FullName;
-        string pointer=Path.Combine(dir,"MLLab-current.txt");
+        string pointer=Path.Combine(dir,"MLCourse-current.txt");
         string marker=Path.Combine(dir,"install.json");
         File.WriteAllText(pointer,"before");
         var transaction=Activator.CreateInstance(tx,new object[]{dir});

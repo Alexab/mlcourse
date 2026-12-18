@@ -2,7 +2,7 @@
 import re
 import numpy as np
 import pytest
-from mllab.courseware import UNITS, LEADS, lesson, model
+from mlcourse.courseware import UNITS, LEADS, lesson, model
 
 
 def test_order_and_openings():

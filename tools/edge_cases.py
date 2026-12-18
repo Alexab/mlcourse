@@ -1,7 +1,7 @@
 """Check each control in isolation at both endpoints and every categorical choice."""
 import json
 import warnings
-from mllab.courseware import UNITS,model
+from mlcourse.courseware import UNITS,model
 
 
 def check():

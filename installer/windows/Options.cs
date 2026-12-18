@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     internal sealed class Options
     {
@@ -101,7 +101,7 @@ namespace MLLab.Setup
         }
 
         public const string Help =
-            "MLLab-<version>-Offline-x64.exe | MLLab-<version>-Lite-x64.exe\n" +
+            "MLCourse-<version>-Offline-x64.exe | MLCourse-<version>-Lite-x64.exe\n" +
             "[/quiet | /passive] [/action=install|repair|modify|uninstall]\n" +
             "[/mode=own|existing] [/python=<python.exe>] [/source=<wheels>]\n" +
             "[/dir=<path>] [/user=<path>] [/allusers] [/log=<path>]\n" +

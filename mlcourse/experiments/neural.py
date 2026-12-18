@@ -241,7 +241,7 @@ def hidden_gradient(rng,t,e,x1,x2,y,w1,edge):
 
 @register('P.12',48,kind=('Фильтр',0,['По горизонтали 2 × 2','По вертикали 2 × 2','По горизонтали 3 × 2']))
 def image_lab(rng,t,e,kind):
-    from mllab.datasets import xy
+    from mlcourse.datasets import xy
     img=xy('digits')[0].values[0].reshape(8,8)
     kernel=np.array(([[-1,1]]*2,[[-1,-1],[1,1]],[[-1,1]]*3)[kind])
     h,w=kernel.shape

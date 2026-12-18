@@ -1,7 +1,7 @@
 """Create a local, offline before/after viewer from two captures of tools.reading."""
 import json
 from pathlib import Path
-from mllab.courseware import UNITS, READING, SOURCES
+from mlcourse.courseware import UNITS, READING, SOURCES
 
 
 BASE=Path('artifacts')
@@ -49,7 +49,7 @@ def generate():
                          source=SOURCES['teaching_'+r['ref']]['title'],
                          before=capture('dev5',PREVIOUS[k]),after=capture('dev6',k)))
     assert len(set(PREVIOUS.values()))==103
-    html="""<!doctype html><html lang="ru"><meta charset="utf-8"><title>MLLab · Сверка занятий dev6</title>
+    html="""<!doctype html><html lang="ru"><meta charset="utf-8"><title>MLCourse · Сверка занятий dev6</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 body{font:16px/1.5 system-ui;color:#162f32;background:#f3f6f5;margin:0}

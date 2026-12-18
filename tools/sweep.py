@@ -6,7 +6,7 @@ from statistics import median
 import time
 import warnings
 
-from mllab.courseware import MODELS
+from mlcourse.courseware import MODELS
 
 
 def run():

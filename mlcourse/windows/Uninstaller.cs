@@ -5,11 +5,11 @@ using System.Linq;
 using System.Text;
 using Microsoft.Win32;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     /// <summary>
     /// Удаление программы: ярлыки, запись в «Программы и компоненты», папка программы.
-    /// Работы пользователя («Документы\MLLab») не трогаются.
+    /// Работы пользователя («Документы\MLCourse») не трогаются.
     /// </summary>
     internal static class Uninstaller
     {
@@ -22,7 +22,7 @@ namespace MLLab.Setup
                 (File.GetAttributes(rec.ProgramDir) & FileAttributes.ReparsePoint) != 0) return false;
             if (LearnTrayControl.IsRunning(rec.LauncherExe))
             {
-                log("Закройте MLLab через значок в области уведомлений и повторите удаление.");
+                log("Закройте MLCourse через значок в области уведомлений и повторите удаление.");
                 return false;
             }
             // Only version directories prepared by this installation. Never recurse into
@@ -30,7 +30,7 @@ namespace MLLab.Setup
             foreach (string dir in Directory.GetDirectories(rec.ProgramDir, "app-*"))
             {
                 if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
-                string owner = Path.Combine(dir, ".mllab-runtime");
+                string owner = Path.Combine(dir, ".mlcourse-runtime");
                 if (!File.Exists(owner) || File.ReadAllText(owner) != rec.InstallId) continue;
                 if (Directory.Exists(Path.Combine(dir,"progress")) || Directory.Exists(Path.Combine(dir,"projects")))
                 {
@@ -43,9 +43,9 @@ namespace MLLab.Setup
             foreach (string link in rec.Shortcuts)
                 if (OwnedLink(link, rec)) TryDelete(link, log);
             if (!string.IsNullOrEmpty(rec.StartMenuDir) && Directory.Exists(rec.StartMenuDir)
-                && Path.GetFileName(rec.StartMenuDir)=="MLLab" && !Directory.EnumerateFileSystemEntries(rec.StartMenuDir).Any())
+                && Path.GetFileName(rec.StartMenuDir)=="MLCourse" && !Directory.EnumerateFileSystemEntries(rec.StartMenuDir).Any())
                 Directory.Delete(rec.StartMenuDir);
-            foreach (string file in new[] {"launcher.exe","uninstall.exe","mllab.ico","MLLab-current.txt",InstallRecord.FileName})
+            foreach (string file in new[] {"launcher.exe","uninstall.exe","mlcourse.ico","MLCourse-current.txt",InstallRecord.FileName})
             {
                 string path=Path.Combine(rec.ProgramDir, file);
                 for (int i=0;File.Exists(path);i++)
@@ -60,7 +60,7 @@ namespace MLLab.Setup
 
         public static bool OwnedLink(string link, InstallRecord rec)
         {
-            if (!File.Exists(link) || !Path.GetFileName(link).StartsWith("MLLab — ") ||
+            if (!File.Exists(link) || !Path.GetFileName(link).StartsWith("MLCourse — ") ||
                 !link.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)) return false;
             Type type = Type.GetTypeFromProgID("WScript.Shell");
             object shell = Activator.CreateInstance(type);
@@ -126,7 +126,7 @@ namespace MLLab.Setup
         {
             const int attempts = 30;
             const int delayMs = 500;
-            string installRecord = Path.Combine(dir, ".mllab-runtime");
+            string installRecord = Path.Combine(dir, ".mlcourse-runtime");
             bool preserveInstallRecord = File.Exists(installRecord);
             for (int attempt = 0; attempt < attempts; attempt++)
             {

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     /// <summary>Запуск процессов (Python, pip) с очищенным окружением и записью вывода в журнал.</summary>
     internal static class Proc

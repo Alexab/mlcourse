@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 from playwright.sync_api import sync_playwright
 
-root = Path(__file__).resolve().parents[1] / 'mllab'
+root = Path(__file__).resolve().parents[1] / 'mlcourse'
 sizes = [16,20,24,32,40,48,64,128,256]
 index = struct.pack('<HHH',0,1,len(sizes))
 images = bytearray()

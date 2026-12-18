@@ -11,13 +11,13 @@ def home_path():
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as k:
                 root=Path(os.path.expandvars(winreg.QueryValueEx(k,'Personal')[0]))
         except OSError:pass
-    return root/'MLLab'
+    return root/'MLCourse'
 
 
 def main():
-    parser=argparse.ArgumentParser(description='MLLab · локальная лаборатория машинного обучения')
+    parser=argparse.ArgumentParser(description='MLCourse · локальная лаборатория машинного обучения')
     from . import __version__
-    parser.add_argument('--version',action='version',version=f'mai-course {__version__}')
+    parser.add_argument('--version',action='version',version=f'mlcourse {__version__}')
     parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','pilot','report','list','help'])
     parser.add_argument('option',nargs='?',default='')
     parser.add_argument('--home',type=Path)

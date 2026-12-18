@@ -5,9 +5,9 @@ import gzip
 import numpy as np
 import pytest
 
-from mllab.datasets import DATA, xy
-from mllab.experiments import load
-from mllab.experiments.neural import backward
+from mlcourse.datasets import DATA, xy
+from mlcourse.experiments import load
+from mlcourse.experiments.neural import backward
 
 MODELS=load()
 

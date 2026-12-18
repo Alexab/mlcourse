@@ -12,7 +12,7 @@ exe=out/'WizardSmoke.exe'
 compiler=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 subprocess.run([compiler,'/target:exe','/nologo','/codepage:65001','/out:'+str(exe),
                 root/'installer/tests/WizardSmoke.cs'],check=True)
-setup=max((root/'dist').glob('*-Offline-x64.exe'),key=lambda p:p.stat().st_mtime)
+setup=max((root/'dist').glob('MLCourse-*-Offline-x64.exe'),key=lambda p:p.stat().st_mtime)
 def run(*args):
     p=subprocess.run([exe,setup,*args],timeout=200,creationflags=subprocess.CREATE_NO_WINDOW,capture_output=True)
     print(p.stdout.decode('utf-8-sig',errors='replace'))
@@ -26,15 +26,15 @@ if '--upgrade' in sys.argv:
         temp=Path(scratch)
         app=temp/'Курс'
         profile=temp/'Студент'
-        old=root/'dist/MLLab-0.9.0.dev3-Offline-x64.exe'
+        old=setup
         subprocess.run([old,'/quiet','/local-links',f'/target:{app}'],timeout=160,
                        creationflags=subprocess.CREATE_NO_WINDOW,check=True)
-        previous=Path((app/'MLLab-current.txt').read_text(encoding='utf-8-sig'))
+        previous=Path((app/'MLCourse-current.txt').read_text(encoding='utf-8-sig'))
         python=previous/'python/python.exe'
-        subprocess.run([python,'-I','-c','from mllab.storage import Store; import sys; s=Store(sys.argv[1]); '
+        subprocess.run([python,'-I','-c','from mlcourse.storage import Store; import sys; s=Store(sys.argv[1]); '
                         'a=s.attempt("07.04");s.workfile(a);s.update(a,phase=3,note="saved before upgrade")',
                         profile],check=True)
-        db=profile/'progress/learn.sqlite'
+        db=profile/'progress/learn-v6.sqlite'
         project=next(profile.rglob('main.py'))
         original=db.read_bytes(),project.read_bytes()
         run(app,temp,profile)
@@ -43,6 +43,6 @@ if '--upgrade' in sys.argv:
         assert len(record['shortcuts'])==7 and all(Path(link).is_relative_to(temp) for link in record['shortcuts'])
         assert Path(record['runtime_dir'])!=previous and python.is_file()
         assert (db.read_bytes(),project.read_bytes())==original
-        print('dev3 to current build: files preserved, 6 local menu links and 1 desktop link')
+        print('MLCourse reinstall: files preserved, 6 local menu links and 1 desktop link')
 else:
-    run(out/'Класс № 3 Offline',out)
+    run(out/'MLCourse Класс № 3 Offline',out)

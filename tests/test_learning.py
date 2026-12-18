@@ -8,9 +8,9 @@ import sqlite3
 
 import pytest
 
-from mllab import labs,problems
-from mllab.courseware import UNITS, lesson, code, validate, GLOSSARY, ROUTES
-from mllab.server import Service
+from mlcourse import labs,problems
+from mlcourse.courseware import UNITS, lesson, code, validate, GLOSSARY, ROUTES
+from mlcourse.server import Service
 
 
 def test_catalog(tmp_path,monkeypatch):
@@ -197,8 +197,8 @@ def test_new_attempt(tmp_path):
 
 
 def test_transfer():
-    from mllab.transfer import KEYS,check,task
-    from mllab.courseware import model
+    from mlcourse.transfer import KEYS,check,task
+    from mlcourse.courseware import model
     settings={'02.02':(0,dict(mode=1)),'02.04':(0,dict(kind=1,u=3,v=3,h=.1)),
               '04.01':(0,dict(line=1,angle=0,bias=0)),'05.05':(0,dict(xor=1,left=1,right=1)),
               '06.02':(8,dict(cost=8)),'11.01':(0,dict(cross=-2))}
@@ -214,7 +214,7 @@ def test_transfer():
 
 
 def test_applied():
-    from mllab.cases import compare
+    from mlcourse.cases import compare
     assert compare('ai4i')['metrics']['Расхождений меток']==27
     assert compare('iot','forest')['metrics']['Контроль']==.56
     assert compare('meter','qda')['lowRank']

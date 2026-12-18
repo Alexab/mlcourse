@@ -3,17 +3,17 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     // Framework 4.7+ reads high-DPI switches from the AppDomain configuration.
     // Keep a single distributed EXE: configure a fresh domain before WinForms starts.
     internal static class DpiBootstrap
     {
-        const string DomainName = "MLLab.HighDpi";
+        const string DomainName = "MLCourse.HighDpi";
         public static int? Run(string[] args)
         {
             if (AppDomain.CurrentDomain.FriendlyName == DomainName) return null;
-            string directory = Path.Combine(Path.GetTempPath(), "mllab-dpi-" + Guid.NewGuid().ToString("N"));
+            string directory = Path.Combine(Path.GetTempPath(), "mlcourse-dpi-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             string configuration = Path.Combine(directory, "application.config");
             File.WriteAllText(configuration,

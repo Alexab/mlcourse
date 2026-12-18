@@ -4,7 +4,7 @@ from math import comb, sqrt
 import numpy as np
 import pytest
 
-from mllab.courseware import DETAILS, SLIDE_INDEX, UNITS, lesson, model
+from mlcourse.courseware import DETAILS, SLIDE_INDEX, UNITS, lesson, model
 from tools.visual_review import verify
 
 

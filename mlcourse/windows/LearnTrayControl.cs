@@ -6,7 +6,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     /// <summary>Локальное управление tray-сеансом учебного помощника при обновлении.</summary>
     internal static class LearnTrayControl
@@ -20,7 +20,7 @@ namespace MLLab.Setup
             {
                 byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(
                     sid + "\n" + installId + "\n" + System.IO.Path.GetFullPath(workspace).TrimEnd('\\').ToUpperInvariant()));
-                return "MLLabLearn-" + BitConverter.ToString(hash, 0, 16).Replace("-", "");
+                return "MLCourseLearn-" + BitConverter.ToString(hash, 0, 16).Replace("-", "");
             }
         }
 

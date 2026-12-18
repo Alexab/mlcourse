@@ -14,7 +14,7 @@ NUMBERS='00 01 02 03 04 05 06 07 08 09 11'.split()
 
 
 def inspect(folder,topics=False):
-    catalog=tomllib.loads((ROOT/'mllab/course/catalog.toml').read_text(encoding='utf-8'))['unit']
+    catalog=tomllib.loads((ROOT/'mlcourse/course/catalog.toml').read_text(encoding='utf-8'))['unit']
     ref=Counter(slide for u in catalog for slide in u['slides'])
     owners={slide:u for u in catalog for slide in u['slides']}
     names=re.findall(r'([\w.-]+\.pptx) · (\d+) видимых из (\d+)',(ROOT/'docs/COVERAGE.md').read_text(encoding='utf-8'))

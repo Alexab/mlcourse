@@ -2,8 +2,8 @@
 from pathlib import Path
 from itertools import groupby
 
-from mllab.courseware import UNITS, lesson
-from mllab.transfer import KEYS
+from mlcourse.courseware import UNITS, lesson
+from mlcourse.transfer import KEYS
 
 
 def positions(labels):

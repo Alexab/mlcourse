@@ -16,12 +16,12 @@ OUT=BASE/'dist'
 
 def verify(variant):
     sys.path.insert(0,str(BASE))
-    from mllab import __version__
-    installer=OUT/f'MLLab-{__version__}-{variant}-x64.exe'
-    target=BASE/'artifacts'/('Класс № 3 '+variant)
+    from mlcourse import __version__
+    installer=OUT/f'MLCourse-{__version__}-{variant}-x64.exe'
+    target=BASE/'artifacts'/('MLCourse Класс № 3 '+variant)
     t=time.monotonic()
     profile=target/'Личный профиль'
-    previous=(target/'MLLab-current.txt')
+    previous=(target/'MLCourse-current.txt')
     if previous.is_file():
         last=Path(previous.read_text(encoding='utf-8-sig'))
         versions=[p for p in (profile/'projects').glob('*/*/main.py')]
@@ -34,18 +34,18 @@ def verify(variant):
                       env=env,timeout=600).returncode
     if rc!=0:
         raise RuntimeError(f'Exit {rc} '+logfile.read_text(encoding='utf-8-sig')[-2200:])
-    folder=Path((target/'MLLab-current.txt').read_text(encoding='utf-8-sig'))
+    folder=Path((target/'MLCourse-current.txt').read_text(encoding='utf-8-sig'))
     if 'last' in locals():
         assert folder!=last and (last/'python'/'python.exe').is_file()
         assert originals and all(p.read_bytes()==s for p,s in originals.items())
         print('Previous installation and student project files unchanged',flush=True)
     record=json.loads((target/'install.json').read_text(encoding='utf-8-sig'))
-    assert record['product']=='MLLab' and Path(record['runtime_dir'])==folder
+    assert record['product']=='MLCourse' and Path(record['runtime_dir'])==folder
     assert not record['registered_arp'] and len(record['shortcuts'])==6
     assert all(Path(p).parent==folder/'Меню' and Path(p).is_file() for p in record['shortcuts'])
-    assert (target/'launcher.exe').is_file() and (target/'mllab.ico').is_file()
+    assert (target/'launcher.exe').is_file() and (target/'mlcourse.ico').is_file()
     py=folder/'python'/'python.exe'
-    wheel=f'mai_course-{__version__}-py3-none-any.whl'
+    wheel=f'mlcourse-{__version__}-py3-none-any.whl'
     assert (folder/wheel).read_bytes()==(OUT/wheel).read_bytes()
     subprocess.run([py,'-I','-m','pip','--version'],cwd=folder,check=True)
     print('setup',round(time.monotonic()-t,1),folder,flush=True)
@@ -55,13 +55,13 @@ def verify(variant):
 def verify_package(py,folder,target):
     # Isolated mode and an independent working directory rule out source-tree imports.
     env=dict(os.environ,PYTHONUTF8='1')
-    run=[py,'-I','-X','utf8','-m','mllab']
+    run=[py,'-I','-X','utf8','-m','mlcourse']
     subprocess.run([py,'-I','-m','pip','check'],cwd=folder,check=True)
     version=subprocess.check_output([py,'-I','-c',
-        "from importlib.metadata import version; print(version('mai-course'))"],
+        "from importlib.metadata import version; print(version('mlcourse'))"],
         cwd=folder,text=True).strip()
     cli=subprocess.check_output(run+['--version'],cwd=folder,env=env,text=True).strip()
-    assert cli==f'mai-course {version}',cli
+    assert cli==f'mlcourse {version}',cli
     print(cli,flush=True)
     subprocess.run(run+['doctor'],cwd=folder,env=env,check=True)
     args=run+['ui','--no-browser','--home',str(target/'Личный профиль')]
@@ -72,7 +72,7 @@ def verify_package(py,folder,target):
             index=urllib.request.urlopen(url).read().decode()
             session=re.search('name="session" content="([^"]+)',index)[1]
             def api(op,**b):
-                req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLLab':session})
+                req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLCourse':session})
                 return json.load(urllib.request.urlopen(req,timeout=40))
             items=api('course')['units']
             assert len(items)==119

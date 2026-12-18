@@ -12,7 +12,7 @@ from .audit_lectures import NUMBERS, ROOT, inspect
 
 
 def verify(frames=None):
-    data = ROOT / 'mllab' / 'course'
+    data = ROOT / 'mlcourse' / 'course'
     units = tomllib.loads((data / 'catalog.toml').read_text(encoding='utf8'))['unit']
     ids = {u['id'] for u in units}
     owners = {page:u['id'] for u in units for page in u['slides']}

@@ -9,7 +9,7 @@ using System.Text;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     internal static class Engine
     {
@@ -74,7 +74,7 @@ namespace MLLab.Setup
             {
                 if (!string.IsNullOrEmpty(s.Options.Source)) locations.Add(Path.GetFullPath(s.Options.Source));
                 if (old!=null) locations.Add(Path.Combine(old.RuntimeDir,"wheels"));
-                locations.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MLLab","wheels"));
+                locations.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MLCourse","wheels"));
             }
             var entries=File.ReadAllLines(Path.Combine(dir,"wheels.sha256"));
             int remaining=0;
@@ -127,7 +127,7 @@ namespace MLLab.Setup
             string dir=r.RuntimeDir=Path.Combine(root,r.RuntimeId);
             r.Python=Path.Combine(dir,p.OwnPython?@"python\python.exe":@"venv\Scripts\python.exe");
             r.StartMenuDir=s.Options.LocalLinks? Path.Combine(dir,"Меню") : p.StartMenuOverride??
-                Path.Combine(Environment.GetFolderPath(p.AllUsers?Environment.SpecialFolder.CommonPrograms:Environment.SpecialFolder.Programs),"MLLab");
+                Path.Combine(Environment.GetFolderPath(p.AllUsers?Environment.SpecialFolder.CommonPrograms:Environment.SpecialFolder.Programs),"MLCourse");
             Action<int,string> stage=(n,t)=>{cancel.ThrowIfCancellationRequested();s.Log.Write(t);progress(n,t);};
             bool active=false;
             if (Directory.Exists(dir)) throw new IOException("Повтор имени каталога версии.");
@@ -137,8 +137,8 @@ namespace MLLab.Setup
                 var drive=new DriveInfo(Path.GetPathRoot(dir));
                 if (drive.AvailableFreeSpace<1024L*1024*1024)
                     throw new IOException("Для подготовки новой версии необходимо не менее 1 ГиБ.");
-                File.WriteAllText(Path.Combine(dir,".mllab-runtime"),r.InstallId);
-                stage(5,"Распаковка MLLab "+r.Version);
+                File.WriteAllText(Path.Combine(dir,".mlcourse-runtime"),r.InstallId);
+                stage(5,"Распаковка MLCourse "+r.Version);
                 Extract(dir,p.OwnPython,cancel);
                 r.LockSha256=Hash(Path.Combine(dir,"requirements.lock"));
                 if (!p.OwnPython)
@@ -157,17 +157,17 @@ namespace MLLab.Setup
                     "install","--no-compile","--no-input","--only-binary=:all:","--no-index","--find-links","wheels","--require-hashes","-r","requirements.lock");
                 stage(70,"Установка локального пакета курса через pip");
                 Python(r.Python,dir,s.Log,cancel,"-m","pip","--isolated","--disable-pip-version-check","install",
-                    "--no-compile","--no-deps","--no-index",Path.Combine(dir,"mai_course-"+BuildVersion.Text+"-py3-none-any.whl"));
+                    "--no-compile","--no-deps","--no-index",Path.Combine(dir,"mlcourse-"+BuildVersion.Text+"-py3-none-any.whl"));
                 stage(79,"Проверка Python, данных и учебных моделей");
                 Python(r.Python,dir,s.Log,cancel,"-m","pip","--isolated","--disable-pip-version-check","check");
                 Python(r.Python,dir,s.Log,cancel,"-c",
-                    "from importlib.metadata import version; import mllab,sys; sys.exit(0 if version('mai-course') == mllab.__version__ == sys.argv[1] else 1)",BuildVersion.Text);
-                Python(r.Python,dir,s.Log,cancel,"-m","mllab","doctor");
-                Python(r.Python,dir,s.Log,cancel,"-c","from mllab.courseware import model; print(model('01.01').evaluate({})['title']); import matplotlib");
+                    "from importlib.metadata import version; import mlcourse,sys; sys.exit(0 if version('mlcourse') == mlcourse.__version__ == sys.argv[1] else 1)",BuildVersion.Text);
+                Python(r.Python,dir,s.Log,cancel,"-m","mlcourse","doctor");
+                Python(r.Python,dir,s.Log,cancel,"-c","from mlcourse.courseware import model; print(model('01.01').evaluate({})['title']); import matplotlib");
                 r.LastValidation=DateTime.UtcNow.ToString("o");
                 stage(93,"Переключение запуска и ярлыков");
                 if (LearnTrayControl.IsRunning(r.LauncherExe))
-                    throw new IOException("Завершите MLLab через значок в области уведомлений.");
+                    throw new IOException("Завершите MLCourse через значок в области уведомлений.");
                 Switch(s,r,old);
                 active=true;
                 if (p.ResetProgress)
@@ -175,12 +175,12 @@ namespace MLLab.Setup
                     try
                     {
                         Python(r.Python,dir,s.Log,CancellationToken.None,"-c",
-                            "from mllab.storage import Store; import sys; print(Store(sys.argv[1]).reset())",r.ResolveUserDir());
+                            "from mlcourse.storage import Store; import sys; print(Store(sys.argv[1]).reset())",r.ResolveUserDir());
                         p.ResetMessage="Прогресс сброшен. Копия базы сохранена в backups.";
                     }
                     catch(Exception) { p.ResetMessage="Сброс не подтверждён. Проверьте журнал и резервные копии."; }
                 }
-                s.Log.Write("Установлен MLLab "+r.Version+" в "+dir);
+                s.Log.Write("Установлен MLCourse "+r.Version+" в "+dir);
                 try { File.Copy(s.Log.Path,Path.Combine(dir,"install.log"),true); } catch (IOException) { }
                 progress(100,"Готово");
                 return r;
@@ -200,7 +200,7 @@ namespace MLLab.Setup
             var tx=new InstallSwitch(r.ProgramDir);
             try
             {
-                foreach(string file in new[]{"launcher.exe","uninstall.exe","mllab.ico"})
+                foreach(string file in new[]{"launcher.exe","uninstall.exe","mlcourse.ico"})
                 {
                     string path=Path.Combine(r.ProgramDir,file);
                     tx.TrackFile(path);
@@ -224,7 +224,7 @@ namespace MLLab.Setup
                     tx.TrackRegistry(r);
                     using(var key=(r.AllUsers?Registry.LocalMachine:Registry.CurrentUser).CreateSubKey(Uninstaller.ArpPath))
                     {
-                        key.SetValue("DisplayName","MLLab — Машинное обучение");
+                        key.SetValue("DisplayName","MLCourse — Машинное обучение");
                         key.SetValue("DisplayVersion",r.Version);
                         key.SetValue("InstallLocation",r.ProgramDir);
                         key.SetValue("DisplayIcon",r.LauncherExe+",0");
@@ -234,7 +234,7 @@ namespace MLLab.Setup
                         key.SetValue("NoRepair",1,RegistryValueKind.DWord);
                     }
                 }
-                string pointer=Path.Combine(r.ProgramDir,"MLLab-current.txt");
+                string pointer=Path.Combine(r.ProgramDir,"MLCourse-current.txt");
                 tx.TrackFile(pointer);
                 File.WriteAllText(pointer,r.RuntimeDir,Encoding.UTF8);
                 tx.TrackFile(InstallRecord.PathIn(r.ProgramDir));
@@ -248,7 +248,7 @@ namespace MLLab.Setup
         static void Link(InstallSwitch tx,InstallRecord r,string dir,string name,string command)
         {
             Directory.CreateDirectory(dir);
-            string link=Path.Combine(dir,"MLLab — "+name+".lnk");
+            string link=Path.Combine(dir,"MLCourse — "+name+".lnk");
             tx.TrackFile(link);
             Type type=Type.GetTypeFromProgID("WScript.Shell");
             object shell=Activator.CreateInstance(type);
@@ -257,7 +257,7 @@ namespace MLLab.Setup
             set("TargetPath",command=="uninstall"?r.UninstallExe:r.LauncherExe);
             set("Arguments",command=="uninstall"?"":command);
             set("WorkingDirectory",r.ProgramDir);
-            set("IconLocation",Path.Combine(r.ProgramDir,"mllab.ico")+",0");
+            set("IconLocation",Path.Combine(r.ProgramDir,"mlcourse.ico")+",0");
             item.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,item,null);
             r.Shortcuts.Add(link);
         }

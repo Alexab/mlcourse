@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from mllab.courseware import model, UNITS
+from mlcourse.courseware import model, UNITS
 
 
 def view(key, t=0, **params):

@@ -49,7 +49,7 @@ def icon_registered(pid):
 
 def verify(target):
     launcher=target/'launcher.exe'
-    with tempfile.TemporaryDirectory(prefix='MLLab тест ') as name:
+    with tempfile.TemporaryDirectory(prefix='MLCourse тест ') as name:
         home=Path(name)
         log=home/'logs/learn-launcher.log'
         def send(command):
@@ -69,7 +69,7 @@ def verify(target):
                 html=urllib.request.urlopen(url,timeout=10).read().decode()
                 session=re.search('name="session" content="([^"]+)',html)[1]
                 def api(op,**b):
-                    req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLLab':session})
+                    req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLCourse':session})
                     return json.load(urllib.request.urlopen(req,timeout=15))
                 assert len(api('course')['units'])==119 and api('course')['tray']
                 assert send('background')==0
@@ -102,4 +102,4 @@ def verify(target):
 
 
 if __name__=='__main__':
-    verify(BASE/'artifacts'/('Класс № 3 '+(sys.argv[1] if len(sys.argv)>1 else 'Offline')))
+    verify(BASE/'artifacts'/('MLCourse Класс № 3 '+(sys.argv[1] if len(sys.argv)>1 else 'Offline')))

@@ -2,8 +2,8 @@
 import tempfile,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from mllab.courseware import UNITS
-from mllab.server import create_server
+from mlcourse.courseware import UNITS
+from mlcourse.server import create_server
 from contextlib import contextmanager
 @contextmanager
 def visit():

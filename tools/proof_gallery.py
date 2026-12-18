@@ -40,7 +40,7 @@ def build():
 
 HTML = """<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MLLab · Вычитка курса</title>
+<title>MLCourse · Вычитка курса</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#142e38;background:#f2f5f4;font:16px/1.5 "Segoe UI",sans-serif}
 header{background:#fff;border-bottom:1px solid #d5dfdd;position:sticky;top:0;z-index:1}
@@ -58,7 +58,7 @@ p{margin:6px 0 12px}output{font-size:14px;color:#375753}
 @media(max-width:720px){header{position:static}nav,main{padding:9px}article{border-radius:0}}
 </style>
 <header><nav>
-<strong>MLLab · 1:1</strong><button id="prev" aria-label="Предыдущее занятие">←</button>
+<strong>MLCourse · 1:1</strong><button id="prev" aria-label="Предыдущее занятие">←</button>
 <select aria-label="Занятие"></select><button id="next" aria-label="Следующее занятие">→</button>
 <output></output><section id="filters"></section>
 </nav></header>

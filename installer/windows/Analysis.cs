@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     /// <summary>Найденный Python и результат его проверки (probe.py).</summary>
     internal sealed class PythonInfo
@@ -39,7 +39,7 @@ namespace MLLab.Setup
         {
             var lines = new List<string> { Environment.OSVersion.VersionString + " x64",
                 lite ? "Lite · проверка пакетов по SHA-256" : "Offline · все зависимости в комплекте" };
-            if (Existing != null) lines.Add("MLLab " + Existing.Version + "  " + Existing.ProgramDir);
+            if (Existing != null) lines.Add("MLCourse " + Existing.Version + "  " + Existing.ProgramDir);
             foreach (var p in Found)
             {
                 lines.Add(p.Title + "  (" + p.Source + ")");

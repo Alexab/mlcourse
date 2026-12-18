@@ -4,8 +4,8 @@ import tempfile
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from mllab.server import create_server
-from mllab.courseware import DETAILS,UNITS
+from mlcourse.server import create_server
+from mlcourse.courseware import DETAILS,UNITS
 
 def check(all_pages):
     output=Path('artifacts')

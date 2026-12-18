@@ -82,7 +82,7 @@ def main():
 
 def variations():
     """Additional stops for small widgets and scenes without a timer."""
-    from mllab.courseware import READING
+    from mlcourse.courseware import READING
     settings = dict(residual=-3,alarms=.75,votes=1.2,variance=16,bernoulli=-2,
                     soft=2,prior=-2.5,entropy=.5,partition=.05,correlation=-.75,
                     bayes=.1,lda=2,kl=.3,chain=.95,dropout=.75,forget=.5,

@@ -5,8 +5,8 @@ import threading
 import json
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
-from mllab.server import create_server
-from mllab.problems import problem
+from mlcourse.server import create_server
+from mlcourse.problems import problem
 
 
 def check():

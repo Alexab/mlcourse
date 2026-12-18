@@ -11,13 +11,13 @@ import subprocess
 import ast
 from contextlib import closing
 from playwright.sync_api import sync_playwright
-from mllab import problems
-from mllab.courseware import UNITS
+from mlcourse import problems
+from mlcourse.courseware import UNITS
 
 
 def check():
     out=Path('artifacts')
-    latest=out/'Класс № 3 Offline'/'MLLab-current.txt'
+    latest=out/'MLCourse Класс № 3 Offline'/'MLCourse-current.txt'
     folder=Path(latest.read_text(encoding='utf-8-sig'))
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         browser=pw.chromium.launch()
@@ -27,7 +27,7 @@ def check():
         page.on('pageerror',lambda e:failures.append(str(e)))
         page.on('console',lambda msg:failures.append(msg.text) if msg.type in ('warning','error') else None)
         page.route('https://**',lambda route:route.abort())
-        cmd=[folder/'python'/'python.exe','-I','-X','utf8','-m','mllab','--home',home,'--no-browser']
+        cmd=[folder/'python'/'python.exe','-I','-X','utf8','-m','mlcourse','--home',home,'--no-browser']
         with subprocess.Popen(cmd,cwd=folder,encoding='utf8',stdout=subprocess.PIPE) as p:
             try:
                 url=p.stdout.readline().strip().split('#')[0]+'#'

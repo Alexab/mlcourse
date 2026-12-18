@@ -4,8 +4,8 @@ import tempfile
 import threading
 import json
 from playwright.sync_api import sync_playwright
-from mllab.server import create_server
-from mllab.courseware import UNITS
+from mlcourse.server import create_server
+from mlcourse.courseware import UNITS
 
 
 def check():

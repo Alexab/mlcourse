@@ -2,8 +2,8 @@
 import math
 import numpy as np
 import pytest
-from mllab.courseware import model, ROUTES, UNITS
-from mllab.problems import problem
+from mlcourse.courseware import model, ROUTES, UNITS
+from mlcourse.problems import problem
 
 
 def view(key, t=0, seed=4, edits=None, **kw):

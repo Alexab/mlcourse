@@ -10,7 +10,7 @@ from string import Formatter
 import numpy as np
 import pytest
 from scipy.special import expit, softmax
-from mllab import problems
+from mlcourse import problems
 
 
 def read_values(template, text):

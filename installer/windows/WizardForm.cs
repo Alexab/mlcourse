@@ -9,7 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     /// <summary>
     /// Мастер установки: о программе → проверка компьютера → выбор Python → папки и ярлыки → установка → готово.
@@ -235,7 +235,7 @@ namespace MLLab.Setup
                     if (s.Report.Existing == null && s.Options.ActionSpecified && s.Options.Action != "install")
                     {
                         ExitCode = ExitCodes.Error;
-                        ShowError("Действие «" + s.Options.Action + "» требует существующей установки MLLab.");
+                        ShowError("Действие «" + s.Options.Action + "» требует существующей установки MLCourse.");
                         return;
                     }
                     s.Options.Action = rbActionRepair.Checked ? "repair" : rbActionModify.Checked ? "modify"
@@ -272,15 +272,15 @@ namespace MLLab.Setup
 
         void PageWelcome()
         {
-            string actionTitle = s.Options.Action == "repair" ? "Восстановление установки MLLab"
-                : s.Options.Action == "modify" ? "Изменение установки MLLab"
-                : "Установка MLLab";
+            string actionTitle = s.Options.Action == "repair" ? "Восстановление установки MLCourse"
+                : s.Options.Action == "modify" ? "Изменение установки MLCourse"
+                : "Установка MLCourse";
             SetHeader(actionTitle + " " + BuildVersion.Text, "Интерактивный курс машинного обучения");
-            var about = Para("MLLab открывается в браузере на этом компьютере. В программу входят основные занятия, "
+            var about = Para("MLCourse открывается в браузере на этом компьютере. В программу входят основные занятия, "
                 + "дополнительные темы и лабораторные работы. Для лекций есть режим «Демонстрация».\n\n"
                 + "Установщик подготовит изолированное окружение Python, формулы, наборы данных и графики. "
                 + "Проекты и прежние результаты сохраняются. У новой программы отдельный профиль без переноса оценок из dev5.\n\n"
-                + "После запуска значок MLLab в области уведомлений позволит вернуться в курс или завершить работу.", 0);
+                + "После запуска значок MLCourse в области уведомлений позволит вернуться в курс или завершить работу.", 0);
             var net = Para(s.IsLite
                     ? "Lite возьмёт проверенные пакеты из локальной папки, кэша или загрузит с PyPI. После установки интернет не требуется."
                     : "Offline содержит все необходимые пакеты. Установка и занятия доступны без интернета.", 0, 0, Color.DimGray);
@@ -290,7 +290,7 @@ namespace MLLab.Setup
 
         void PageAnalysis()
         {
-            SetHeader("Проверка компьютера", "Поиск установленных версий MLLab и Python");
+            SetHeader("Проверка компьютера", "Поиск установленных версий MLCourse и Python");
             var summary = Para("Проверяю…", 0);
             var details = new TextBox
             {
@@ -337,10 +337,10 @@ namespace MLLab.Setup
         {
             bool found = s.Report != null && s.Report.Existing != null;
             SetHeader("Действие", found
-                ? "Выберите, что сделать с программой MLLab"
+                ? "Выберите, что сделать с программой MLCourse"
                 : "Установка ещё не найдена на этом компьютере");
             int top = 0;
-            rbActionInstall = AddActionOption(found ? "Обновить MLLab" : "Установить MLLab",
+            rbActionInstall = AddActionOption(found ? "Обновить MLCourse" : "Установить MLCourse",
                 found ? "Подготовить и проверить новую версию, затем переключить запуск на неё."
                     : "Подготовить курс, примеры, среду Python и ярлыки.",
                 top, true, s.Options.Action == "install", out top);
@@ -350,7 +350,7 @@ namespace MLLab.Setup
             rbActionModify = AddActionOption("Изменить параметры установки",
                 "Выбрать режим Python, папку данных и ярлыки.",
                 top, found, s.Options.Action == "modify", out top);
-            rbActionUninstall = AddActionOption("Удалить MLLab",
+            rbActionUninstall = AddActionOption("Удалить MLCourse",
                 "Удалить программу и её ярлыки. Программы студентов, прогресс и результаты останутся.",
                 top, found && !s.Report.Existing.Legacy, s.Options.Action == "uninstall", out top);
             if (!found && !(s.Options.ActionSpecified && s.Options.Action != "install"))
@@ -376,7 +376,7 @@ namespace MLLab.Setup
         {
             var lines = new List<string>();
             if (r.Existing != null)
-                lines.Add("• Уже установлен MLLab " + r.Existing.Version + " в папке " + r.ExistingDir + ".");
+                lines.Add("• Уже установлен MLCourse " + r.Existing.Version + " в папке " + r.ExistingDir + ".");
             var good = r.SuitablePythons.ToList();
             if (good.Count == 0)
                 lines.Add("• Будет установлен собственный Python " + BuildVersion.Python + " — ничего дополнительно ставить не нужно.");
@@ -467,13 +467,13 @@ namespace MLLab.Setup
                 rbExisting.CheckedChanged+=(o,e)=>cbPython.Enabled=rbExisting.Checked;
             }
             var cpuNote=Below(Para("Модели работают на процессоре. Отдельная видеокарта не требуется. "
-                + "Пакеты устанавливаются только для MLLab.",0,0,Color.DimGray),info,20);
+                + "Пакеты устанавливаются только для MLCourse.",0,0,Color.DimGray),info,20);
             if (s.IsLite)
             {
                 var choose = Below(Place(new Button{Text="Локальные пакеты…",AutoSize=true},0,0),cpuNote,12);
                 var source=Below(Para(s.Options.Source??"Если папка не выбрана, используются кэш и PyPI.",0,0,Color.DimGray),choose,4);
                 choose.Click+=(o,e)=>{
-                    using(var d=new FolderBrowserDialog{Description="Выберите каталог wheels с проверенными пакетами MLLab"})
+                    using(var d=new FolderBrowserDialog{Description="Выберите каталог wheels с проверенными пакетами MLCourse"})
                         if(d.ShowDialog(this)==DialogResult.OK)
                         {
                             s.Options.Source=d.SelectedPath;
@@ -511,7 +511,7 @@ namespace MLLab.Setup
             bool desktopLearn = s.Options.DesktopLearnSpecified ? s.Options.DesktopLearn : s.Report.Existing != null && s.Report.Existing.DesktopLearn;
             chkDesktopMain = Below(Place(new CheckBox { Text = "Ярлык демонстраций на рабочем столе", AutoSize = true, Checked = desktopMain }, 0, 0), chkAllUsers, 6);
             chkDesktopLearn = Below(Place(new CheckBox { Text = "Ярлык интерактивного курса на рабочем столе", AutoSize = true, Checked = desktopLearn }, 0, 0), chkDesktopMain, 4);
-            const string everyUser = "«Документы\\MLLab» каждого пользователя";
+            const string everyUser = "«Документы\\MLCourse» каждого пользователя";
             chkAllUsers.CheckedChanged += (o, e) =>
             {
                 tbDir.Text = InstallPlan.DefaultProgramDir(chkAllUsers.Checked);
@@ -623,14 +623,14 @@ namespace MLLab.Setup
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                MessageBox.Show(this, "Без прав администратора можно поставить MLLab только для себя.",
+                MessageBox.Show(this, "Без прав администратора можно поставить MLCourse только для себя.",
                                 Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
         void BuildInstallView()
         {
-            SetHeader("Установка", "Подготовка и проверка среды до переключения ярлыков MLLab");
+            SetHeader("Установка", "Подготовка и проверка среды до переключения ярлыков MLCourse");
             back.Enabled = next.Enabled = false;
             stage = Place(new Label { Text = "Подготовка…", AutoEllipsis = true }, 0, 0, -1, 22);
             stage.Width = BodyWidth;
@@ -710,13 +710,13 @@ namespace MLLab.Setup
 
         void PageDone()
         {
-            SetHeader("MLLab установлен", "Всё готово");
+            SetHeader("MLCourse установлен", "Всё готово");
             string user = s.Installed != null ? s.Installed.ResolveUserDir() : "";
-            var done = Para("MLLab " + BuildVersion.Text + " установлен.\n\n"
+            var done = Para("MLCourse " + BuildVersion.Text + " установлен.\n\n"
                 + "• Папка программы — " + s.Installed.ProgramDir + "\n"
                 + "• Данные — " + (s.Installed.AllUsers ? "Документы каждого пользователя" : user) + "\n"
                 + "• Python — " + (s.Installed.Mode=="own"?"встроенный":"отдельное виртуальное окружение") + "\n\n"
-                + "Открыть курс можно через меню «Пуск». После закрытия вкладки значок MLLab остаётся в области уведомлений, "
+                + "Открыть курс можно через меню «Пуск». После закрытия вкладки значок MLCourse остаётся в области уведомлений, "
                 + "иногда под стрелкой рядом с часами. Для выхода выберите «Завершить»."
                 + (plan == null || plan.ResetMessage == null ? "" : "\n" + plan.ResetMessage), 0);
             chkLaunch = Below(Place(new CheckBox { Text = "Открыть интерактивный курс", AutoSize = true, Checked = !s.Options.Passive }, 0, 0), done, 16);

@@ -10,12 +10,12 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace MLLab.Setup
+namespace MLCourse.Setup
 {
     /// <summary>Stable entry point shared by the console, Learn, docs and uninstall shortcuts.</summary>
     internal static class Program
     {
-        const string Title = "MLLab";
+        const string Title = "MLCourse";
         static bool quiet;
         static string sourceRoot;
 
@@ -48,13 +48,13 @@ namespace MLLab.Setup
                 else
                 {
                     record=InstallRecord.Load(programDir);
-                    if (record==null) return Fail("Не найден файл установки MLLab. Запустите восстановление.");
+                    if (record==null) return Fail("Не найден файл установки MLCourse. Запустите восстановление.");
                     home = args.Length>1 && args[1]!="/quiet" ? Path.GetFullPath(args[1]) : record.ResolveUserDir();
                     if (command=="console" || command=="doctor")
                     {
                         Directory.CreateDirectory(home);
                         var start = new ProcessStartInfo(record.Python,command=="doctor"
-                            ? "-I -X utf8 -i -m mllab doctor" : "-I -X utf8")
+                            ? "-I -X utf8 -i -m mlcourse doctor" : "-I -X utf8")
                             { UseShellExecute=false, WorkingDirectory=home, CreateNoWindow=false };
                         Proc.CleanPythonEnv(start.Environment,record.Python);
                         Process.Start(start);
@@ -66,7 +66,7 @@ namespace MLLab.Setup
                     else if (command=="docs") route="help";
                     else if (command=="report") route="history";
                     else if (command=="learn") route=args.Length>2?args[2]:"";
-                    else if (command!="background") return Fail("Неизвестная команда MLLab.");
+                    else if (command!="background") return Fail("Неизвестная команда MLCourse.");
                 }
                 if (!ValidRoute(route)) return Fail("Неверная ссылка на занятие.");
                 Directory.CreateDirectory(home);
@@ -89,15 +89,15 @@ namespace MLLab.Setup
                 if (!created)
                 {
                     if (background || LearnTrayControl.Send("course", workspace, "open:" + route, 65000)) return 0;
-                    return Fail("Служба MLLab уже запущена, но не ответила.");
+                    return Fail("Служба MLCourse уже запущена, но не ответила.");
                 }
 
                 string logs = Path.Combine(workspace,"logs");
                 Directory.CreateDirectory(logs);
                 string logPath = Path.Combine(logs, "learn-launcher.log");
                 var run = new List<string>{sourceRoot==null?"-I":"-E","-X","utf8"};
-                if (sourceRoot==null) run.AddRange(new[]{"-m","mllab"});
-                else run.AddRange(new[]{"-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('mllab',run_name='__main__')",sourceRoot});
+                if (sourceRoot==null) run.AddRange(new[]{"-m","mlcourse"});
+                else run.AddRange(new[]{"-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('mlcourse',run_name='__main__')",sourceRoot});
                 run.AddRange(new[]{"ui","--home",workspace,"--no-browser","--launcher-ready"});
                 var start = new ProcessStartInfo(record.Python,Proc.Join(run))
                 {
@@ -124,17 +124,17 @@ namespace MLLab.Setup
                     var read = process.StandardOutput.ReadLineAsync();
                     if (!read.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("Сервер не сообщил адрес за 60 секунд.");
                     readyLine = read.Result;
-                    if (readyLine == null || !readyLine.StartsWith("MLLAB_READY\t", StringComparison.Ordinal))
+                    if (readyLine == null || !readyLine.StartsWith("MLCOURSE_READY\t", StringComparison.Ordinal))
                     {
                         string error; lock (startupError) error = startupError.ToString();
                         throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "Помощник завершился до запуска страницы." : error.Trim());
                     }
-                    string json = readyLine.Substring("MLLAB_READY\t".Length);
+                    string json = readyLine.Substring("MLCOURSE_READY\t".Length);
                     var data = Json.Parse(json);
                     string url = Json.Str(data, "url"), token = Json.Str(data, "token");
                     if (!IsLoopbackUrl(url) || string.IsNullOrWhiteSpace(token))
                         throw new InvalidOperationException("Помощник вернул некорректный адрес или токен.");
-                    writeLog("Служба MLLab запущена. " + url);
+                    writeLog("Служба MLCourse запущена. " + url);
                     var context = new LearningTrayContext(workspace, pipeName, url, token, process, mutex, logPath);
                     if (!background) context.OpenBrowser(route);
                     Application.Run(context);
@@ -172,13 +172,13 @@ namespace MLLab.Setup
                 var menu = BuildMenu();
                 using (var stream = typeof(Program).Assembly.GetManifestResourceStream("app.ico"))
                     icon = new NotifyIcon { Icon = new Icon(stream, SystemInformation.SmallIconSize),
-                        Text="MLLab — машинное обучение",ContextMenuStrip=menu,Visible=true };
+                        Text="MLCourse — машинное обучение",ContextMenuStrip=menu,Visible=true };
                 icon.DoubleClick += (s,e)=>OpenBrowser("");
                 server.Exited += (s,e)=> {
                     try { dispatcher.BeginInvoke((Action)ExitThread); } catch (InvalidOperationException) { }
                 };
                 server.EnableRaisingEvents = true;
-                new Thread(PipeLoop) { IsBackground = true, Name = "MLLab tray pipe" }.Start();
+                new Thread(PipeLoop) { IsBackground = true, Name = "MLCourse tray pipe" }.Start();
             }
 
             ContextMenuStrip BuildMenu()
@@ -189,7 +189,7 @@ namespace MLLab.Setup
                 menu.Items.Add("Отчёт и прогресс", null, (s,e)=>OpenBrowser("history"));
                 menu.Items.Add("Справочник", null, (s,e)=>OpenBrowser("help"));
                 menu.Items.Add(new ToolStripSeparator());
-                menu.Items.Add("Открыть папку MLLab", null, (s,e)=>OpenFolder());
+                menu.Items.Add("Открыть папку MLCourse", null, (s,e)=>OpenFolder());
                 menu.Items.Add("Остановить задание", null, (s,e)=>StopJob());
                 menu.Items.Add("Открыть журнал", null, (s,e)=>OpenLog());
                 menu.Items.Add("Сбросить прогресс курса…", null, (s,e)=>ResetProgress());
@@ -244,7 +244,7 @@ namespace MLLab.Setup
 
             void ResetProgress()
             {
-                using (var prompt=new Form{ Text="Сброс прогресса MLLab",StartPosition=FormStartPosition.CenterScreen,
+                using (var prompt=new Form{ Text="Сброс прогресса MLCourse",StartPosition=FormStartPosition.CenterScreen,
                     Font=SystemFonts.MessageBoxFont,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
                     MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog })
                 {
@@ -273,7 +273,7 @@ namespace MLLab.Setup
                 {
                     var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url.TrimEnd('/') + path);
                     request.Method = "POST"; request.ContentType = "application/json"; request.Timeout = 10000; request.Proxy=null; request.AllowAutoRedirect=false;
-                    request.Headers["X-MLLab"] = token;
+                    request.Headers["X-MLCourse"] = token;
                     request.Headers["Origin"] = new Uri(url).GetLeftPart(UriPartial.Authority);
                     byte[] body = Encoding.UTF8.GetBytes(json); request.ContentLength = body.Length;
                     using (var stream = request.GetRequestStream()) stream.Write(body, 0, body.Length);
@@ -330,25 +330,25 @@ namespace MLLab.Setup
                 Process.Start(new ProcessStartInfo(copy,rest){UseShellExecute=false,WorkingDirectory=Path.GetTempPath()});
                 return 0;
             }
-            if (!quiet && MessageBox.Show("Удалить MLLab " + record.Version + "?\n\nУчебные данные в «" +
+            if (!quiet && MessageBox.Show("Удалить MLCourse " + record.Version + "?\n\nУчебные данные в «" +
                 record.ResolveUserDir() + "» останутся.", Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 5;
             var log = new List<string>();
             bool ok=false;
-            using(var guard=new Mutex(false,@"Local\MLLab-Setup"))
+            using(var guard=new Mutex(false,@"Local\MLCourse-Setup"))
             {
                 bool acquired;
                 try { acquired=guard.WaitOne(0); } catch(AbandonedMutexException) { acquired=true; }
-                if (!acquired) return Fail("Дождитесь завершения установки MLLab.");
+                if (!acquired) return Fail("Дождитесь завершения установки MLCourse.");
                 ok=Uninstaller.Remove(record, log.Add);
             }
-            if (!quiet) MessageBox.Show(ok ? "MLLab удалён. Рабочие данные сохранены." : "Удаление не завершено. Закройте MLLab через значок в области уведомлений и повторите попытку.\n"+target+"\n"+string.Join("\n",log),
+            if (!quiet) MessageBox.Show(ok ? "MLCourse удалён. Рабочие данные сохранены." : "Удаление не завершено. Закройте MLCourse через значок в области уведомлений и повторите попытку.\n"+target+"\n"+string.Join("\n",log),
                 Title, MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             return ok ? 0 : 1;
         }
 
         static string CopyToTemp(string exe)
         {
-            string tmp = Path.Combine(Path.GetTempPath(), "mllab-uninstall-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
+            string tmp = Path.Combine(Path.GetTempPath(), "mlcourse-uninstall-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
             File.Copy(exe, tmp, true); return tmp;
         }
         static bool IsAdmin() { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); }

@@ -191,7 +191,7 @@ def create_server(home,port=0):
 
         def do_POST(self):
             if (not self.local() or not self.path.startswith('/api/') or
-                self.headers.get('X-MLLab')!=service.session or
+                self.headers.get('X-MLCourse')!=service.session or
                 self.headers.get('Origin',f'http://{self.headers.get("Host")}')!=f'http://{self.headers.get("Host")}'):
                 return self.send({},403)
             try:
@@ -219,7 +219,7 @@ def serve(home,port,launch,fragment,launcher_ready=False):
     url=f'http://127.0.0.1:{http.server_port}/#{fragment}'
     if launcher_ready:
         http.service.tray=True
-        print('MLLAB_READY\t'+json.dumps(dict(url=url.split('#',1)[0],token=http.service.session)),flush=True)
+        print('MLCOURSE_READY\t'+json.dumps(dict(url=url.split('#',1)[0],token=http.service.session)),flush=True)
     else:
         print(url,flush=True)
     if launch:webbrowser.open(url)

@@ -4,7 +4,7 @@ from urllib.request import urlopen
 import csv, io, hashlib, zipfile, gzip, json
 from concurrent.futures import ThreadPoolExecutor
 
-OUT = Path(__file__).resolve().parents[1] / 'mllab' / 'data'
+OUT = Path(__file__).resolve().parents[1] / 'mlcourse' / 'data'
 BASE = 'https://archive.ics.uci.edu/static/public/'
 FILES = {
     'robot': ('194/wall+following+robot+navigation+data.zip', 'sensor_readings_{}.data'),

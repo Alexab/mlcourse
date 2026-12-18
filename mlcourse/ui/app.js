@@ -47,7 +47,7 @@ function derivation(d){
 }
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,5500)}
 async function api(op,b={}){
- let res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLLab':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'})
+ let res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'})
  let data=await res.json()
  if(data.error||!res.ok)throw Error(data.error||'Ошибка сервиса')
  return data
@@ -173,7 +173,7 @@ async function navigate(){
  let [where,key]=location.hash.slice(1).split('/')
  current=null;serial++;dlg.close();root.className='';root.replaceChildren();window.scrollTo(0,0)
  history.replaceState({visited:true},'',location.href)
- document.title='MLLab · Машинное обучение'
+ document.title='MLCourse · Машинное обучение'
  all('header nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(where==='lesson'||where==='chapter'||!where?'home':where)))
  if(where!=='demo'&&document.fullscreenElement)await document.exitFullscreen()
  if(where==='cases')return applied()
@@ -502,7 +502,7 @@ async function openLesson(key,demo=false,newTry=false){
  const result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
  if(current!==c)return
  const {list,at,part:m,to,custom}=itinerary(c),nextItem=list[at+1]
- document.title=key+' · '+u.title+' — MLLab'
+ document.title=key+' · '+u.title+' — MLCourse'
  const back=backlinks.get(c.hash)
  root.className=demo?'demo':''
  root.innerHTML=`${directions(c)}<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
@@ -701,7 +701,7 @@ function tasks(c){
 function reportBody(data){
  let n=core().filter(u=>data.progress[u.id]===3).length
  const date=t=>new Date(t*1000).toLocaleString('ru-RU')
- return `<h1>Машинное обучение · отчёт</h1><p>MLLab ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>
+ return `<h1>Машинное обучение · отчёт</h1><p>MLCourse ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>
  <div class="panel"><h2>Прогресс</h2>${table(['Занятие','Тема','Результат'],course.units.filter(i=>i.route==='core'||i.id in data.progress).map(i=>[i.id,i.title,status(data.progress[i.id])]))}</div>
  <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p><p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
  <h2 class="section">Сохранённые результаты</h2>${data.pins.map(p=>`<section class="panel"><h3>${p.unit} · ${esc(p.label)}</h3><p>${date(p.created)} · шаг ${p.state.t} · вариант ${p.state.seed}</p><p>${esc(Object.entries(p.state.params).map(([k,v])=>k+' = '+num(v)).join(', '))}</p>${table(['Показатель','Значение'],Object.entries(p.metrics))}${p.figure?`<div class="shot">${p.figure}</div>`:''}</section>`).join('')}`
@@ -739,13 +739,13 @@ async function report(){
  await refresh()
  if(!$('#html'))return
  $('#print').onclick=()=>window.print()
- $('#json').onclick=()=>download('MLLab.json',JSON.stringify({version:course.version,...data},(k,v)=>k==='figure'?undefined:v,2))
- $('#html').onclick=()=>download('MLLab.html',`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Отчёт MLLab</title><style>pre{white-space:pre-wrap}svg{width:100%;max-height:430px}.observations{display:grid;grid-template-columns:repeat(6,1fr)}.observations span{display:block}.observations .mistake{color:#994411}.observations .alarm{border-top:3px solid #183735}.bars div{display:flex;gap:12px}.bars b{height:8px}.swatch{display:inline-block;width:10px;height:10px}body{font:16px/1.5 system-ui;max-width:900px;margin:auto;padding:2em;color:#183735;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:6px;border-bottom:1px solid #ccc;text-align:left}section,tr{break-inside:avoid}h2{margin-top:2em;color:#086456}</style>${body}</html>`,'text/html')
+ $('#json').onclick=()=>download('MLCourse.json',JSON.stringify({version:course.version,...data},(k,v)=>k==='figure'?undefined:v,2))
+ $('#html').onclick=()=>download('MLCourse.html',`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Отчёт MLCourse</title><style>pre{white-space:pre-wrap}svg{width:100%;max-height:430px}.observations{display:grid;grid-template-columns:repeat(6,1fr)}.observations span{display:block}.observations .mistake{color:#994411}.observations .alarm{border-top:3px solid #183735}.bars div{display:flex;gap:12px}.bars b{height:8px}.swatch{display:inline-block;width:10px;height:10px}body{font:16px/1.5 system-ui;max-width:900px;margin:auto;padding:2em;color:#183735;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:6px;border-bottom:1px solid #ccc;text-align:left}section,tr{break-inside:avoid}h2{margin-top:2em;color:#086456}</style>${body}</html>`,'text/html')
 }
 $('#options').onclick=async()=>{
  if(busy||current?.dirty)return toast('Закончите запуск и сохраните программу.')
  const {preview}=await api('storage')
- modal('MLLab　'+course.version,`${course.tray?'<p><strong>MLLab работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
+ modal('MLCourse　'+course.version,`${course.tray?'<p><strong>MLCourse работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
  <details><summary>Предыдущие запуски · ${preview.length} · ${num(preview.reduce((s,p)=>s+p[2],0)/1024)} КБ</summary>
  ${table(['Занятие','Запуск','Байт'],preview)}<button id="clean">Очистить перечисленные журналы и копии</button></details>
  <div class="row section"><button id="clear">Сбросить прогресс</button><button id="exit">Завершить сервис</button></div>`)
@@ -836,7 +836,7 @@ function applied(){
     $('#caseInfo').innerHTML=`<p>${esc(question)}</p><p class="row">Связанные занятия　${links.split(' ').map(id=>`<a href="#lesson/${id}">${id}</a>`).join('')}</p>`
  }
  $('#dataset').onchange=$('#estimator').onchange=draw;draw()
- $('#caseSave').onclick=()=>download('MLLab-сравнение.json',JSON.stringify(history,null,2))
+ $('#caseSave').onclick=()=>download('MLCourse-сравнение.json',JSON.stringify(history,null,2))
  $('#estimate').onclick=async()=>{
     const name=$('#dataset').value,kind=$('#estimator').value,split=name.startsWith('robot')?$('#split').value:'random'
     const numbers=all('.knobs label:not([hidden]) input')
