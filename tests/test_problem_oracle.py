@@ -37,18 +37,26 @@ def derivative(f, x):
 def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     """Defaults only fill unused stages. A second pass changes every default."""
     if key=='01.01':
+        grid=len(range(60,121,d))*len(range(100,171,d))
+        return a/n,np.mean([1]*a+[0]*(n-a))-np.mean([1]*b+[0]*(n-b)),grid
+    if key=='01.03':
+        import itertools
+        return float(np.sign(a-b) or 1),len(list(itertools.combinations(range(a),2))),1-np.divide(b,n)
+    if key=='01.09':
+        return np.mean([0]*a+[1]*(n-a)),a/np.add(a,c),sum(1 for _ in range(c) for _ in range(d))+1
+    if key=='01.08':
         checks=[False]*b+[True]*(n-b)
         return sum(checks), 1-np.mean(checks), np.mean(checks+[True]*c)
     if key=='01.02':
         matrix=np.column_stack([np.ones((n,d)),np.eye(a)[np.arange(n)%a]])
         return matrix[:,:d].size,matrix.shape[1],matrix[b:].size
-    if key=='01.03':
+    if key=='01.04':
         r=np.array([a,-b])
         return np.mean(abs(r)),np.mean(r**2),np.mean(np.square([a,0]))
-    if key=='01.05':
+    if key=='01.06':
         count=len(range(b,n))
         return count-1,len(range(count))*d,sum(2 for _ in range(d))+1
-    if key=='01.06':
+    if key=='01.07':
         return np.mean([1]*a+[0]*b),np.mean([1]*a+[0]*c),sum([d]*(b-1)+[1]*(c+2))
     if key=='02.01':
         return np.linalg.norm([a,-b],1),np.linalg.norm([a,-b]),np.linalg.norm([a/d,-b])
@@ -205,7 +213,7 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='11.11':
         diff=np.abs(np.subtract.outer(np.arange(n),np.arange(n)))
         return d*sum(diff[0]==1),np.sum(diff==1),np.sum((diff>0)&(diff<=2))
-    if key=='01.04':return len(range(a+1)),np.diff([h,b])[0],len(range(a+1,n+1))
+    if key=='01.05':return len(range(a+1)),np.diff([h,b])[0],len(range(a+1,n+1))
     if key=='02.05':return sum([h]*a),sum([h]*a)-b,sum([h]*(a+d))-sum([h]*a)
     if key=='03.02':return np.mean([a,b]),np.var([a,b])/d,len([0]*(d+d)*c)
     if key=='03.04':return derivative(lambda x:a*x*x/2,b),(b-h*a*b)/b,(b+b)/(a*b)

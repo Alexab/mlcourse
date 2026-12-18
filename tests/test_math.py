@@ -43,7 +43,7 @@ def run(key,t=0,**params):
 
 
 def test_metrics():
-    stats=run('01.06',source=1)['metrics']
+    stats=run('01.07',source=1)['metrics']
     assert stats['Precision'] is None and stats['Recall']==0
     assert stats['Accuracy']==.9661
 
@@ -102,7 +102,7 @@ def test_bp():
 
 def test_sign_and_direction():
     for t in range(6):
-        result=run('01.03',t)
+        result=run('01.04',t)
         x,y,p,_,_=result['rows'][t]
         assert result['metrics']['Остаток']==pytest.approx(y-p,abs=1e-7)
     a,b=run('03.01',1,eta=.2)['rows'][:2]

@@ -1,8 +1,8 @@
 import numpy as np
 from . import register,scene,curve,field,cloud,points
-from ..datasets import xy,table
+from ..datasets import xy,table,cardio
 
-@register('01.01',2, front=('Впереди, м',1.2,0,3,.05),left=('Слева, м',.65,0,2,.05),limit=('Порог правила',1.3,0,3,.05))
+@register('01.08',2, front=('Впереди, м',1.2,0,3,.05),left=('Слева, м',.65,0,2,.05),limit=('Порог правила',1.3,0,3,.05))
 def robot(rng,t,e,front,left,limit):
     from sklearn.tree import DecisionTreeClassifier
     x,y=xy('robot2')
@@ -36,22 +36,157 @@ def robot(rng,t,e,front,left,limit):
             splits=splits,depth=depth,classNames=[actions[n] for n in names],points=np.c_[X[i],codes[i]],focus=[front,left],heat=field(model.predict,(0,3,0,2)),lines=[dict(curve('Порог правила',[limit,limit],[0,2]),color=4)])
 
 
-@register('01.02',4, data=('Задача',0,['Отказ станка','Состояние прибора','Мощность','Направление движения']), features=('Число признаков',2,1,6,1))
+@register('01.09',4, data=('Задача',0,['Отказ станка','Состояние прибора','Мощность','Направление движения']), features=('Число признаков',2,1,6,1))
 def features(rng,t,e,data,features):
     name=['ai4i','meter','power','robot4'][data]
     x,y=xy(name)
     view=x.iloc[t*8:t*8+8,:features]
     a=view.to_numpy().tolist()
     # Keep the factor order in the dataset. Show the selected eight rows in the chart as well.
-    return scene('Что знал датчик до решения?', ['Type — категория изделия, Air temperature — температура воздуха в кельвинах. Machine failure равен 1 при отказе и 0 в остальных случаях. Коды причин отказа известны только после события.','Класс обозначен цифрой, но усреднять такие метки бессмысленно.','Мощность измеряется числом. Ошибка на 2 МВт отличается от ошибки на 20 МВт.','Четыре действия образуют множество классов.'][data],
+    return scene('Прикладные наборы курса', ['Type — категория изделия, Air temperature — температура воздуха в кельвинах. Machine failure равен 1 при отказе и 0 в остальных случаях. Коды причин отказа известны только после события.','Класс обозначен цифрой, но усреднять такие метки бессмысленно.','Мощность измеряется числом. Ошибка на 2 МВт отличается от ошибки на 20 МВт.','Четыре действия образуют множество классов.'][data],
                  rf'n={len(x)},\quad d={view.shape[1]},\quad n\cdot d={len(x)*view.shape[1]}',{'Объектов':len(x),'Выбрано признаков':view.shape[1],'Задача':'регрессия' if data==2 else 'классификация'},
                  [*view.columns,y.name],[row+[target] for row,target in zip(a,y.iloc[view.index])],
                  activeRow=0, preview=dict(first=t*8+1),
                  bars=[('Используемые',view.shape[1]),('Доступные',x.shape[1])])
 
 
-@register('01.03',5, slope=('Наклон',.8,-1,2.5,.05),b=('Сдвиг',.2,-2,3,.1),noise=('Выброс',0,-4,4,.2))
-def errors(rng,t,e,slope,b,noise):
+def _rule(X,a,b):
+    """Expert rule of slide 01/7: myocarditis when the pulse is high and hemoglobin is low."""
+    return np.where((X[:,0]>a)&(X[:,1]<b),1,-1)
+
+
+@register('01.01',1, a=('Порог пульса',95,60,120,1),b=('Порог гемоглобина',120,100,170,1))
+def expert(rng,t,e,a,b):
+    (X,y),(Xn,yn)=cardio()
+    grid=[(i,j) for i in range(60,121) for j in range(100,171)]
+    errors=np.array([np.mean(_rule(X,i,j)!=y) for i,j in grid])
+    la,lb=grid[int(np.argmin(errors))]
+    ca,cb=(a,b) if t==0 else (la,lb)
+    names={0:'Правило эксперта',1:'Правило по данным'}
+    rows=[['Эксперт',a,b,np.mean(_rule(X,a,b)!=y),np.mean(_rule(Xn,a,b)!=yn)],
+          ['По данным',la,lb,np.mean(_rule(X,la,lb)!=y),np.mean(_rule(Xn,la,lb)!=yn)]][:t+1]
+    return scene(names[t],'Точки — 114 пациентов обучающей выборки. Красные — миокардит, синие — здоровые. Закрашенная область — «миокардит» по правилу. На первом шаге правило задаёте вы, на втором его пороги подобраны по выборке перебором всех пар порогов. Оба правила проверяются на 400 новых пациентах.',
+        rf'a(x)=\begin{{cases}}+1,& \text{{пульс}}>{ca},\ \text{{гемоглобин}}<{cb}\\-1&\text{{иначе}}\end{{cases}}',
+        {'Ошибка эксперта · выборка':rows[0][3],'Ошибка эксперта · новые':rows[0][4],
+         'Ошибка по данным · выборка':np.mean(_rule(X,la,lb)!=y) if t else 'шаг 2','Ошибка по данным · новые':np.mean(_rule(Xn,la,lb)!=yn) if t else 'шаг 2'},
+        ['Правило','Порог пульса','Порог Hb','Ошибка на выборке','Ошибка на новых'],rows,activeRow=t,
+        classNames=['Здоров','Миокардит'],points=np.c_[X,(y>0).astype(int)],
+        heat=field(lambda q:(_rule(q,ca,cb)>0).astype(int),(40,130,90,180)),
+        lines=[dict(curve('Пульс',[ca,ca],[90,cb]),color=4),dict(curve('Гемоглобин',[ca,130],[cb,cb]),color=4)],
+        axes=['Пульс, уд/мин','Гемоглобин, г/л'])
+
+
+def _sine(n=10,noise=.2,seed=11):
+    r=np.random.default_rng(seed)
+    x=np.linspace(0,1,n)
+    return x,np.sin(2*np.pi*x)+r.normal(0,noise,n)
+
+
+@register('01.02',10, mode=('Как отвечать между узлами',0,['Ломаная через точки','Ближайшая точка','Гладкая кривая']),q=('Новая точка x',.35,0,1,.01))
+def memorize(rng,t,e,mode,q):
+    x,y=_sine()
+    smooth=np.polynomial.Polynomial.fit(x,y,3)
+    def predict(u):
+        u=np.asarray(u,float)
+        if mode==0:return np.interp(u,x,y)
+        if mode==1:return y[np.abs(u[...,None]-x).argmin(-1)]
+        return smooth(u)
+    r=np.random.default_rng(29)
+    u=np.sort(r.uniform(0,1,10))
+    v=np.sin(2*np.pi*u)+r.normal(0,.2,10)
+    shown=u[:t]
+    grid=np.linspace(0,1,301)
+    new=np.mean((predict(shown)-v[:t])**2) if t else 'шаг 1'
+    rows=[[i+1,a,b,predict(a),(predict(a)-b)**2] for i,(a,b) in enumerate(zip(u[:t],v[:t]))]
+    return scene('Запомнить или обобщить?','Синие точки — 10 известных измерений. Шаг добавляет новое измерение (оранжевый квадрат), которого не было в выборке. Крест — ответ в выбранной точке x.',
+        r'\hat y(x)=\begin{cases}\text{значение из таблицы},&x=x_i\\\text{?}&x\ne x_i\end{cases}' if mode<2 else r'\hat y(x)=w_0+w_1x+w_2x^2+w_3x^3',
+        {'MSE на известных точках':np.mean((predict(x)-y)**2),'MSE на новых точках':new,'Ответ в x':float(predict(q))},
+        ['№','x','Измерение','Ответ','Квадрат ошибки'],rows,activeRow=max(0,t-1),
+        classNames=['Известные','Новые'],points=np.r_[np.c_[x,y,np.zeros(10)],np.c_[shown,v[:t],np.ones(t)]],
+        focus=[q,float(predict(q))],lines=[dict(curve(['Ломаная','Ближайшая точка','Кубический полином'][mode],grid,predict(grid)),color=2)],
+        axes=['x','y'])
+
+
+def _clouds():
+    r=np.random.default_rng(21)
+    centers=np.array([[-1.6,-.9],[1.5,-.8],[.1,1.7]])
+    X=np.concatenate([r.normal(c,.75,(20,2)) for c in centers])
+    return X,np.repeat([0,1,2],20)
+
+
+@register('01.03',6, kind=('Тип задачи',0,['Бинарная классификация','Многоклассовая классификация','Регрессия','Кластеризация']),theta=('Порог θ',0,-3,3,.1),k=('Число кластеров',3,2,4,1))
+def tasks(rng,t,e,kind,theta,k):
+    X,c=_clouds()
+    w=np.array([.8,.6])
+    if kind==0:
+        y=(c>0).astype(int)
+        s=X@w
+        pred=(s>theta).astype(int)
+        return scene('Оценка и порог','Классы: A — нижнее левое облако, B — два остальных. Модель вычисляет оценку s(x)=0,8x₁+0,6x₂, решение — сравнение с порогом θ. Сдвиг порога сдвигает границу параллельно самой себе.',
+            rf'a(x)=\operatorname{{sign}}(s(x)-\theta),\quad \theta={theta:g}',
+            {'Ошибок':int(np.sum(pred!=y)),'Пропусков B':int(np.sum((pred==0)&(y==1))),'Ложных B':int(np.sum((pred==1)&(y==0))),'Доля ошибок':np.mean(pred!=y)},
+            ['x₁','x₂','Класс','s(x)','Ответ'],[[*p,'AB'[a],v,'AB'[b]] for p,a,v,b in zip(X,y,s,pred)],
+            classNames=['A','B'],points=np.c_[X,y],heat=field(lambda q:(q@w>theta).astype(int)))
+    if kind==1:
+        centers=np.array([X[c==j].mean(0) for j in range(3)])
+        pred=((X[:,None]-centers)**2).sum(2).argmin(1)
+        return scene('Три класса','Каждый объект относится к одному из трёх классов. Граница составлена из отрезков: точка получает класс ближайшего центра. Число ошибок считают так же, как в бинарной задаче, но матрица ошибок уже 3×3.',
+            r'a(x)=\arg\min_{y\in\{A,B,C\}}\|x-\mu_y\|',{'Ошибок':int(np.sum(pred!=c)),'Классов':3},
+            ['x₁','x₂','Класс','Ответ'],[[*p,'ABC'[a],'ABC'[b]] for p,a,b in zip(X,c,pred)],
+            classNames=['A','B','C'],points=np.c_[X,c],heat=field(lambda q:((q[:,None]-centers)**2).sum(2).argmin(1)))
+    if kind==2:
+        x,y=X[:,0],.9*X[:,0]+.5*X[:,1]
+        A=np.c_[x,np.ones_like(x)]
+        wb=np.linalg.lstsq(A,y,rcond=None)[0]
+        p=A@wb
+        r=y-p
+        grid=np.linspace(-3.5,3.5,50)
+        return scene('Регрессия','Те же 60 объектов, но ответ теперь вещественное число y=0,9x₁+0,5x₂, а признак один — x₁. Прямая подобрана методом наименьших квадратов. R² сравнивает ошибку модели с ошибкой константы «среднее значение».',
+            r'R^2=1-\frac{\sum_i(y_i-a(x_i))^2}{\sum_i(y_i-\bar y)^2}',
+            {'MAE':np.mean(abs(r)),'MSE':np.mean(r**2),'R²':1-np.sum(r**2)/np.sum((y-y.mean())**2)},
+            ['x','y','Прогноз','Остаток'],zip(x,y,p,r),points=np.c_[x,y,np.zeros(60)],
+            links=[[[a,b],[a,v]] for a,b,v in zip(x,y,p)],lines=[curve('Модель',grid,wb[0]*grid+wb[1])],axes=['Признак x','Ответ y'])
+    from sklearn.cluster import KMeans
+    model=KMeans(k,n_init=1,max_iter=max(1,t),init=X[[0,25,45,55][:k]],random_state=0).fit(X)
+    lab=model.predict(X)
+    return scene('Кластеризация','Меток нет: цвет точки выдан алгоритмом, а не учителем. Шаг выполняет одну итерацию k-средних (лекция 07). Сравните разбиения на 2, 3 и 4 группы: какое «правильное», данные сами не говорят.',
+        r'\sum_{i}\|x_i-\mu_{a(x_i)}\|^2\to\min',{'Групп':k,'Сумма квадратов':model.inertia_,'Итераций':max(1,t)},
+        ['x₁','x₂','Группа'],[[*p,int(g)+1] for p,g in zip(X,lab)],classNames=[f'Группа {j+1}' for j in range(k)],
+        points=np.c_[X,lab],centers=model.cluster_centers_,heat=field(model.predict))
+
+
+@register('01.04',5, view=('Что показать',0,['Прямая и остатки','Признаки x, x², 1','Признаки x, sin x, 1','Классификация: отступ']),slope=('Наклон',.8,-1,2.5,.05),b=('Сдвиг',.2,-2,3,.1),noise=('Выброс',0,-4,4,.2))
+def errors(rng,t,e,view,slope,b,noise):
+    if view in (1,2):
+        r=np.random.default_rng(24)
+        x=np.sort(r.uniform(0,10,200))
+        y=.9*x+1.6*np.sin(x)+.8+r.normal(0,1,200)
+        basis=[lambda u:u,(lambda u:u*u) if view==1 else np.sin,np.ones_like]
+        F=np.column_stack([f(x) for f in basis])
+        w=np.linalg.lstsq(F,y,rcond=None)[0]
+        grid=np.linspace(0,10,201)
+        fit=np.column_stack([f(grid) for f in basis])@w
+        res=y-F@w
+        name='x^2' if view==1 else r'\sin x'
+        return scene('Одна модель — разные признаки','200 точек одной зависимости. Модель в обоих режимах линейна по параметрам: меняется только набор признаков. Коэффициенты найдены методом наименьших квадратов.',
+            rf'a(x)=\theta_1x+\theta_2{name}+\theta_3,\quad \theta=({w[0]:.2f};\ {w[1]:.2f};\ {w[2]:.2f})',
+            {'MSE':np.mean(res**2),'MAE':np.mean(abs(res)),'θ₁':w[0],'θ₂':w[1],'θ₃':w[2]},
+            ['x','y','Прогноз'],zip(x[::10],y[::10],(F@w)[::10]),points=np.c_[x,y,np.zeros(200)],
+            lines=[dict(curve('Модель',grid,fit),color=2)])
+    if view==3:
+        x=np.array([-2.5,-1.6,-.9,-.3,.4,.8,1.5,2.4])
+        y=np.array([-1,-1,-1,1,-1,1,1,1])
+        s=slope*x+b
+        m=y*s
+        log=np.log1p(np.exp(-m))
+        k=min(t,len(x)-1)
+        grid=np.linspace(-3,3,61)
+        return scene('Отступ объекта','Модель выдаёт оценку s(x)=wx+b, класс — её знак. Отступ M=y·s(x): знак говорит, верен ли ответ, модуль — насколько он уверен. Пороговая потеря считает только ошибки, гладкая логистическая наказывает и малый положительный отступ.',
+            rf'M_{{{k+1}}}=y\,s(x)={y[k]:+d}\cdot({s[k]:.2f})={m[k]:.2f}',
+            {'Ошибок [M<0]':int(np.sum(m<0)),'Средняя логистическая потеря':np.mean(log),'Отступ выбранного':m[k]},
+            ['x','y','s(x)','M','[M<0]','ln(1+e⁻ᴹ)'],zip(x,y,s,m,(m<0).astype(int),log),active=k,
+            points=np.c_[x,y,(y>0).astype(int)],classNames=['−1','+1'],
+            lines=[curve('Оценка s(x)',grid,slope*grid+b),curve('Ноль',[-3,3],[0,0])],axes=['Признак x','Ответ и оценка'])
     x=np.arange(6)
     y=x*.75+.5+rng.normal(0,.27,6)
     y[4]+=noise
@@ -64,34 +199,69 @@ def errors(rng,t,e,slope,b,noise):
         points=np.c_[x,y,np.zeros(6)],links=[[[j,y[j]],[j,fit[j]]] for j in x],lines=[curve('Модель',x,fit),curve('Остаток',[t,t],[y[t],fit[t]])],active=t)
 
 
-@register('01.04',11,sweep='d',d=('Степень полинома',1,1,12,1),n=('Число примеров',13,13,100,1),noise=('Шум',.3,0,1,.05),truth=('Чистая зависимость',0,['Скрыта','Показать']),sample=('Выборка',0,['Учебная','Случайная по варианту']),final=('Итоговая проверка',0,['Скрыта','Открыть после выбора']))
-def generalize(rng,t,e,d,n,noise,truth,sample,final):
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def _cardio_fits():
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+    import warnings
+    (X,y),(Xn,yn)=cardio()
+    out=[]
+    for M in range(10):
+        if M==0:
+            major=1 if np.mean(y>0)>.5 else -1
+            out.append((lambda q,v=major:np.full(len(q),v),np.mean(y!=major),np.mean(yn!=major)))
+            continue
+        m=make_pipeline(StandardScaler(),PolynomialFeatures(M),StandardScaler(),LogisticRegression(C=1e6,max_iter=20000))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m.fit(X,y)
+        out.append((m.predict,np.mean(m.predict(X)!=y),np.mean(m.predict(Xn)!=yn)))
+    return out
+
+
+@register('01.05',9,sweep='M',M=('Степень M',0,0,9,1),task=('Задача',0,['Регрессия · синус','Классификация · пульс и гемоглобин']),n=('Число примеров',10,10,100,1),noise=('Шум',.3,0,1,.05),truth=('Истинная зависимость',0,['Скрыта','Показать']),sample=('Выборка',0,['Учебная','Случайная по варианту']),final=('Итоговая проверка',0,['Скрыта','Открыть после выбора']))
+def generalize(rng,t,e,M,task,n,noise,truth,sample,final):
+    degrees=np.arange(10)
+    if task==1:
+        fits=_cardio_fits()
+        (X,y),(Xn,yn)=cardio()
+        train,valid=np.array([f[1:] for f in fits]).T
+        scores=[[k,a,b] for k,a,b in zip(degrees,train,valid)]
+        return scene('Извилистая граница','Модель — логистическая регрессия на всех произведениях пульса и гемоглобина до степени M. При больших M граница обводит отдельные точки выборки. Ошибка на 400 новых пациентах растёт.',
+            rf'a(x)=\operatorname{{sign}}\sum_{{p+q\le {M}}}w_{{pq}}\,x_1^px_2^q',{'Ошибка на выборке':train[M],'Ошибка на новых':valid[M]},
+            ['Степень','Выборка','Новые'],scores,activeRow=M,classNames=['Здоров','Миокардит'],points=np.c_[X,(y>0).astype(int)],
+            heat=field(lambda q:(fits[M][0](q)>0).astype(int),(40,130,90,180),70),axes=['Пульс, уд/мин','Гемоглобин, г/л'],
+            comparison=dict(title='Доля ошибок по степени M',lines=[curve('Выборка',degrees,train),curve('Новые пациенты',degrees,valid)],
+                            bounds=[0,9,0,max(.5,max(valid))*1.06],axes=['Степень M','Доля ошибок'],cursor=M,focus=[M,valid[M]],markers=[[M,train[M]]]))
     if not sample:rng=np.random.default_rng(2)
-    f=lambda x:np.sin(4*x)
-    x=np.linspace(-1,1,n)
+    f=lambda x:np.sin(2*np.pi*x)
+    x=np.linspace(0,1,n)
     y=f(x)+rng.normal(0,noise,n)
-    u=np.linspace(-.995,.995,200)
+    u=np.linspace(.0025,.9975,200)
     val=f(u)+rng.normal(0,noise,len(u))
-    fits=[np.polynomial.Polynomial.fit(x,y,k) for k in range(1,13)]
-    scores=[[k+1,np.mean((y-m(x))**2),np.mean((val-m(u))**2)] for k,m in enumerate(fits)]
-    m=fits[d-1]
-    test=np.random.default_rng(81459).uniform(-1,1,200)
+    fits=[np.polynomial.Polynomial.fit(x,y,k) for k in degrees]
+    scores=[[k,np.mean((y-m(x))**2),np.mean((val-m(u))**2)] for k,m in zip(degrees,fits)]
+    m=fits[M]
+    test=np.random.default_rng(81459).uniform(0,1,200)
     train,valid=np.array(scores).T[1:]
-    degrees=np.arange(1,13)
-    curve_x=np.linspace(-1,1,401)
-    return scene('От прямой к полиному','Шаг увеличивает степень на единицу. Оранжевые квадраты показывают часть проверочных точек. Внизу сравните обе средние квадратичные ошибки (MSE). Рост ошибки валидации при падении ошибки обучения указывает на переобучение.',
-        rf'\hat y=\sum_{{j=0}}^{{{d}}}w_jx^j',{'MSE обучения':scores[d-1][1],'MSE валидации':scores[d-1][2],'Контроль без шума':np.mean((m(test)-f(test))**2) if final else 'скрыт'},
-        ['Степень','Обучение','Валидация'],scores,activeRow=d-1,classNames=['Обучение','Валидация'],points=np.r_[np.c_[x,y,np.zeros(n)],np.c_[u[::10],val[::10],np.ones(20)]],
+    curve_x=np.linspace(0,1,401)
+    return scene('От константы к полиному','Шаг увеличивает степень M на единицу. Оранжевые квадраты показывают часть проверочных точек. Внизу сравните обе средние квадратичные ошибки (MSE). Рост ошибки валидации при падении ошибки обучения указывает на переобучение.',
+        rf'y(x,w)=\sum_{{j=0}}^{{{M}}}w_jx^j',{'MSE обучения':scores[M][1],'MSE валидации':scores[M][2],'Контроль без шума':np.mean((m(test)-f(test))**2) if final else 'скрыт'},
+        ['Степень','Обучение','Валидация'],scores,activeRow=M,classNames=['Обучение','Валидация'],points=np.r_[np.c_[x,y,np.zeros(n)],np.c_[u[::10],val[::10],np.ones(20)]],
         comparison=dict(title='Средняя квадратичная ошибка по степени полинома',lines=[curve('Обучение',degrees,train),curve('Валидация',degrees,valid)],
-                        bounds=[1,12,0,max(1e-6,max(train),max(valid))*1.06],axes=['Степень полинома','MSE'],cursor=d,focus=[d,valid[d-1]],markers=[[d,train[d-1]]]),
-        lines=[dict(curve('Степень '+str(d),curve_x,m(curve_x)),color=2)]+([dict(curve('Сигнал',curve_x,f(curve_x)),color=3)] if truth else []))
+                        bounds=[0,9,0,min(max(1e-6,max(train),max(valid)),4)*1.06],axes=['Степень M','MSE'],cursor=M,focus=[M,valid[M]],markers=[[M,train[M]]]),
+        lines=[dict(curve('Степень '+str(M),curve_x,m(curve_x)),color=2)]+([dict(curve('sin 2πx',curve_x,f(curve_x)),color=3)] if truth else []))
 
 
 def ratio(a,b):
     return float(a/b) if b else None
 
 
-@register('01.06',21,sweep='p',descending=True,p=('Порог',1.05,0,1.05,.05),cost=('Цена пропуска',8,1,50,1),source=('Пример',0,['12 наблюдений','AI4I · нулевой балл','AI4I · оценка по моменту']))
+@register('01.07',21,sweep='p',descending=True,p=('Порог',1.05,0,1.05,.05),cost=('Цена пропуска',8,1,50,1),source=('Пример',0,['12 пациентов','AI4I · нулевой балл','AI4I · оценка по моменту']))
 def metrics(rng,t,e,p,cost,source):
     if source:
         x,y=xy('ai4i')
@@ -114,11 +284,11 @@ def metrics(rng,t,e,p,cost,source):
     jumps=np.bincount(ids,weights=np.where(y,cost,-1))
     prices=np.r_[sum(~y),sum(~y)+np.cumsum(jumps)]
     cut=np.r_[0,np.repeat(values,2),1.05]
-    explain='По горизонтали — порог, по вертикали — цена. Крест обозначает выбранный порог. В матрице строки задают факт, столбцы — решение.'
+    explain='По горизонтали — порог, по вертикали — цена. Крест обозначает выбранный порог. В матрице строки задают факт, столбцы — решение. Основной класс — болезнь (отказ): пропуск — ошибка I рода, ложная тревога — II рода.'
     return scene('Чему равна цена тревоги?',explain+' Условие тревоги — оценка не меньше порога. Пока порог остаётся в промежутке между соседними баллами, решения не меняются. В AI4I балл по моменту не калиброван.',
         rf'C={fp}+{cost}\cdot {fn}={fp+cost*fn}',
-        {'Accuracy':(tp+tn)/len(y),'Precision':prec,'Recall':recall,'F1':ratio(2*tp,2*tp+fp+fn),'Цена':fp+cost*fn},
+        {'Accuracy':(tp+tn)/len(y),'Accuracy «всегда норма»':np.mean(~y),'Precision':prec,'Recall':recall,'F1':ratio(2*tp,2*tp+fp+fn),'Цена':fp+cost*fn},
         ['Порог','TP','FP','FN','TN','Цена'],[[k,*row,row[1]+cost*row[2]] for k,row in zip(grid,counts_all)],active=round(p*20),
         observations=None if source else list(zip(scores,y,scores>=p)),
-        cursor=p,matrix=[[tp,fn],[fp,tn]],matrixLabels=['Отказ','Норма'],matrixNames=[['TP','FN'],['FP','TN']],
+        cursor=p,matrix=[[tp,fn],[fp,tn]],matrixLabels=['Отказ','Норма'] if source else ['Болен','Здоров'],matrixNames=[['TP','FN'],['FP','TN']],
         bounds=[0,1.05,0,max(prices)*1.06],lines=[curve('Цена решения',cut,np.repeat(prices,2))],focus=[p,fp+cost*fn])

@@ -33,3 +33,20 @@ def xy(name):
     if name=='ai4i':
         return df.iloc[:,2:8].copy(),df.iloc[:,8].copy()
     return df.iloc[:,int(name=='iot'):-1].copy(),df.iloc[:,-1].copy()
+
+
+@lru_cache(maxsize=2)
+def cardio():
+    """Synthetic 'pulse and hemoglobin' set with the picture of slides 01/13-14.
+
+    114 training patients and 400 new ones. Class +1 (myocarditis) is the main class.
+    The classes overlap: no rule separates them without errors.
+    """
+    import numpy as np
+    rng = np.random.default_rng(114)
+    def draw(n):
+        sick = rng.random(n) < .4
+        pulse = np.where(sick, rng.normal(90, 11, n), rng.normal(72, 9, n))
+        hb = np.where(sick, rng.normal(124, 12, n), rng.normal(142, 12, n))
+        return np.c_[pulse, hb].round(0), np.where(sick, 1, -1)
+    return draw(114), draw(400)

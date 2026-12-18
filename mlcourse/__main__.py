@@ -26,7 +26,7 @@ def main():
     parser.add_argument('--port',type=int,default=0)
     parser.add_argument('--no-browser',action='store_true')
     ns=parser.parse_args()
-    fragment={'demo':'demo/01.06','help':'help'}.get(ns.action,ns.option)
+    fragment={'demo':'demo/01.07','help':'help'}.get(ns.action,ns.option)
     if os.name=='nt':
         from .winlauncher import managed,launch
         installed,profile=managed()

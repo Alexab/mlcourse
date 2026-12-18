@@ -15,7 +15,7 @@ def run(key, step=0, seed=4, **config):
 
 def test_ledger():
     assert verify() == dict(slides=706, visible=458, hidden=248, topic=639,
-                            context=67, **{'cross-reference':44})
+                            context=67, **{'cross-reference':43})
     assert len(SLIDE_INDEX) == 706
     assert SLIDE_INDEX['07/24'][:3] == ('07.04', 'Центры и Уорд', True)
     assert SLIDE_INDEX['05/51'][0] == 'X.08'
@@ -38,7 +38,7 @@ def test_supplements():
                     assert line.count('$') % 2 == 0, (k,line)
                     if line.startswith('$$'):
                         assert line.endswith('$$') and line.count('$') == 4, k
-    assert len(titles) == 109
+    assert len(titles) == 112
 
 
 @pytest.mark.parametrize('k', ['00.01','00.02','00.03','00.04'])

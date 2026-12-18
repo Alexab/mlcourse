@@ -109,6 +109,8 @@ class Experiment:
         model = self.calc(rng,s['t'],s['edits'],**s['params'])
         if self.unit=='09.04':
             model['axes']=('Номер строки','Ответ y')
+        elif 'axes' in model:
+            pass
         elif self.calc.__name__ in AXES:
             model['axes']=AXES[self.calc.__name__]
         elif 'heat' in model or 'ids' in model:

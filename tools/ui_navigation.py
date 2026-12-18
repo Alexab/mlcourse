@@ -47,7 +47,7 @@ def check():
                 assert p.locator(target).evaluate('e=>e.getBoundingClientRect().top>=document.querySelector(".journey").getBoundingClientRect().bottom-1'),width
 
         try:
-            go('01.01')
+            go('01.08')
             for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','09.07'),('09/54','04.07')]:
                 p.click('#contents')
                 p.fill('#findLesson',pos)

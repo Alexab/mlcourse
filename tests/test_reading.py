@@ -8,7 +8,7 @@ from mlcourse import problems
 
 def test_reading_order_and_links():
     assert set(READING)==set(UNITS)
-    assert sum(u['route']=='core' for u in UNITS.values())==71
+    assert sum(u['route']=='core' for u in UNITS.values())==74
     for key,u in UNITS.items():
         page=lesson(key,314)
         r=page['reading']
@@ -45,7 +45,7 @@ def test_folds(i,n):
     x=np.linspace(-1,1,12)
     y=x**2+.15*np.sin(17*x)
     residuals=[]
-    m=model('01.05')
+    m=model('01.06')
     for t in range(n):
         result=m.evaluate({'t':t,'params':{'blocks':i}})
         test=np.arange(12)//(12//n)==t

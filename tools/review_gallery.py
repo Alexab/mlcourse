@@ -5,7 +5,7 @@ from mlcourse.courseware import UNITS, READING, SOURCES
 
 
 BASE=Path('artifacts')
-SPLIT={"01.04":2,
+SPLIT={"01.05":2,
        "02.05":2,
        "03.02":3,
        "03.06":2,

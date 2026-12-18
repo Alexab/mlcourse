@@ -30,7 +30,7 @@ def check():
 
         report={}
         try:
-            open_page('01.03',False)
+            open_page('01.04',False)
             assert not p.locator('#root a[href^="#demo/"]').count()
             assert 'Ваш прогноз' not in p.inner_text('#root')
             assert 'Средняя абсолютная ошибка' in p.inner_text('#explanation')
@@ -38,7 +38,7 @@ def check():
             assert 'Среднее абсолютное' in p.inner_text('dialog')
             p.click('#closeDialog')
             p.click('header a[href="#demo"]')
-            p.click('main a[href="#demo/01.06"]')
+            p.click('main a[href="#demo/01.07"]')
             p.wait_for_selector('#leaveDemo')
             before=p.inner_text('.matrix')
             p.click('#play')
@@ -47,7 +47,7 @@ def check():
             assert p.locator('.observations>div').count()==12
             p.click('#leaveDemo')
             p.wait_for_selector('#another')
-            assert p.url.endswith('#lesson/01.03')
+            assert p.url.endswith('#lesson/01.04')
             for k in UNITS:
                 open_page(k)
                 # Exercise the real playback timer, then advance manually.
@@ -91,7 +91,7 @@ def check():
                 report[k]=result
                 if result['same'] or result['invalid'] or result['noGraphChange']:
                     print(k,result,flush=True)
-                if k in ['01.04','01.06','03.01','03.02','02.06','07.02','08.02','09.08','11.04']:
+                if k in ['01.05','01.07','03.01','03.02','02.06','07.02','08.02','09.08','11.04']:
                     p.click('#toPlot')
                     p.screenshot(path=out/('end-'+k+'.png'))
                 if k=='03.08':
@@ -101,7 +101,7 @@ def check():
                 if k=='03.09':
                     assert not p.is_visible('[data-key=mode]')
                     p.wait_for_selector('.player')
-            for key,step in [('01.03',1),('01.04',11),('01.06',11),('03.01',6),('03.02',8),('11.03',3)]:
+            for key,step in [('01.04',1),('01.05',11),('01.07',11),('03.01',6),('03.02',8),('11.03',3)]:
                 open_page(key,False)
                 p.locator('#step').evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input'))}",step)
                 p.wait_for_function("n=>document.querySelector('#stepNumber').textContent.startsWith(n+' /')&&document.querySelector('#computation .active')",arg=step)

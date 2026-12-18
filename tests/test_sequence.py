@@ -15,7 +15,7 @@ def test_order_and_openings():
         assert not re.search(r'\bопыт\w*',text,re.I)
         if u['route']=='core':
             assert all(d<k and UNITS[d]['route']=='core' for d in u['requires'])
-    text=lesson('01.03',0)['body']
+    text=lesson('01.04',0)['body']
     assert text.index('Средняя абсолютная ошибка')<text.index('MAE')<text.index('Возьмём два объекта')
     assert text.index('Средняя квадратичная ошибка')<text.index('MSE')<text.index('Возьмём два объекта')
     for k in ('04.01','04.02'):
@@ -23,7 +23,7 @@ def test_order_and_openings():
         assert 'ККТ' not in s['title'] and 'α' not in s['columns']
 
 
-@pytest.mark.parametrize('key,parameter,lo,hi',[('01.04','d',1,12),('01.06','p',1.05,0)])
+@pytest.mark.parametrize('key,parameter,lo,hi',[('01.05','M',0,9),('01.07','p',1.05,0)])
 def test_slider_playback_restores_both_directions(key,parameter,lo,hi):
     m=model(key)
     state=m.create()
@@ -40,22 +40,22 @@ def test_slider_playback_restores_both_directions(key,parameter,lo,hi):
 
 
 def test_overfitting_visible_in_every_default_variant():
-    m=model('01.04')
+    m=model('01.05')
     for seed in [0,1,2,7,23,8842]:
-        end=m.evaluate(dict(t=11,seed=seed))
+        end=m.evaluate(dict(t=9,seed=seed))
         curve=end['rows']
         assert np.all(np.diff(np.array(curve)[:,1])<=1e-8)
         assert min(curve,key=lambda r:r[2])[0]==5
         assert curve[-1][1]<1e-15
-        assert curve[-1][2]>7*curve[4][2]
+        assert curve[-1][2]>5*curve[4][2]
         assert end['metrics']['Контроль без шума']=='скрыт'
-        assert end['comparison']['cursor']==12
+        assert end['comparison']['cursor']==9
         assert max(abs(y) for x,y in end['lines'][0]['xy'])>3
     assert m.evaluate({'params':{'final':1}})['metrics']['Контроль без шума']>0
 
 
 def test_cost_matrix_and_cursor_always_agree():
-    m=model('01.06')
+    m=model('01.07')
     totals=[]
     for i in range(22):
         s=m.evaluate({'t':i})
@@ -93,7 +93,7 @@ def test_inactive_modes_and_real_termination():
     for key,params in [('03.09',dict(mode=2)),('03.09',dict(mode=1)),('07.06',dict(thr=1)),('X.09',{})]:
         s=model(key).evaluate(dict(t=9,params=params))
         assert s['stepLimit']==s['state']['t']==0
-    for key in ['01.01','02.06','07.02','08.02','08.05','09.06','09.08','X.20']:
+    for key in ['01.08','02.06','07.02','08.02','08.05','09.06','09.08','X.20']:
         m=model(key)
         for seed in (0,3,7):
             last=m.evaluate(dict(t=m.steps,seed=seed))

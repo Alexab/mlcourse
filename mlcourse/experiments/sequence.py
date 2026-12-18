@@ -4,8 +4,10 @@ from scipy.special import expit
 from . import register,scene,curve
 
 
-@register('01.05',11,blocks=('Блоки',1,['2','3','4','6','12 · LOO']),degree=('Степень',2,1,5,1))
-def folds(rng,t,e,blocks,degree):
+@register('01.06',11,mode=('Показать',0,['Блоки по шагам','Разброс оценок']),blocks=('Блоки',1,['2','3','4','6','12 · LOO']),degree=('Степень',2,1,5,1))
+def folds(rng,t,e,mode,blocks,degree):
+    if mode==1:
+        return _spread(degree)
     x=np.linspace(-1,1,12)
     y=x**2+.15*np.sin(17*x)
     n=(2,3,4,6,12)[blocks]
@@ -25,6 +27,32 @@ def folds(rng,t,e,blocks,degree):
         classNames=['Обучение','Проверка'],ribbon=['Проверка' if j in held else 'Обучение' for j in range(len(x))],
         points=np.c_[x,y,np.isin(range(len(x)),held).astype(int)],axes=['Аргумент','Измерение'],
         lines=[curve('Полином по обучающей части',grid,f(grid))],caption=['Проверяем блок',f'{i+1} из {n}. Ошибка на его строках {loss:.4f}. Средняя по увиденным строкам {score:.4f}.'])
+
+
+
+def _spread(degree):
+    """Twenty random hold-out splits against twenty shuffled 4-fold runs on one sample of 40 points."""
+    r=np.random.default_rng(36)
+    x=np.sort(r.uniform(-1,1,40))
+    y=x**2+.15*np.sin(17*x)+r.normal(0,.08,40)
+    def loss(train,test):
+        f=np.polynomial.Polynomial.fit(x[train],y[train],degree)
+        return np.mean((y[test]-f(x[test]))**2)
+    hold,cv=[],[]
+    for _ in range(20):
+        order=r.permutation(40)
+        hold.append(loss(order[10:],order[:10]))
+        parts=np.array_split(r.permutation(40),4)
+        cv.append(np.mean([loss(np.setdiff1d(np.arange(40),b),b) for b in parts]))
+    hold,cv=np.array(hold),np.array(cv)
+    k=np.arange(1,21)
+    return scene('Насколько можно верить одной оценке?','Одна и та же выборка из 40 точек и одна и та же модель. Синие точки — 20 оценок по случайным отложенным выборкам из 10 точек, оранжевые — 20 оценок 4-кратной кросс-валидации с разным перемешиванием. Каждая точка — один возможный отчёт об ошибке модели.',
+        r'\mathrm{HO}=Q\big(\mu(X_{\rm train}),X_{\rm test}\big),\qquad \mathrm{CV}=\frac1k\sum_{j=1}^kQ\big(\mu(X\setminus B_j),B_j\big)',
+        {'Hold-out: от':hold.min(),'Hold-out: до':hold.max(),'CV: от':cv.min(),'CV: до':cv.max(),'Отношение разбросов':hold.std()/cv.std()},
+        ['Повтор','Hold-out','4-fold CV'],np.c_[k,hold,cv],classNames=['Hold-out','4-fold CV'],
+        points=np.r_[np.c_[k,hold,np.zeros(20)],np.c_[k+.3,cv,np.ones(20)]],axes=['Номер повтора','Оценка MSE'],
+        lines=[curve('Среднее hold-out',[1,20.3],[hold.mean()]*2),curve('Среднее CV',[1,20.3],[cv.mean()]*2)],
+        caption=['Сравниваем разброс',f'Оценки hold-out от {hold.min():.4f} до {hold.max():.4f}, кросс-валидации от {cv.min():.4f} до {cv.max():.4f}.'])
 
 
 @register('03.11',32,kind=('Распределение',0,['Нормальное','Лапласа']),scale=('Масштаб',1,.2,3,.1),obs=('Измерение',2,-3,3,.25))

@@ -2,7 +2,7 @@
 from random import Random
 from .problems import matches
 
-KEYS='01.04 01.06 02.02 02.04 03.07 04.01 04.04 05.05 06.02 07.02 08.03 11.01 11.06'.split()
+KEYS='01.05 01.07 02.02 02.04 03.07 04.01 04.04 05.05 06.02 07.02 08.03 11.01 11.06'.split()
 
 
 def task(key,seed):
@@ -17,11 +17,11 @@ def task(key,seed):
         return dict(prompt=prompt,options=options),[options.index(correct)],why
     def interactive(prompt,rule,why):
         return dict(prompt=prompt,live=True),rule,why
-    if key=='01.04':
+    if key=='01.05':
         items=['Отложить тест','Выбрать степень на валидации','Обучить выбранную модель на всех доступных нетестовых данных','Оценить на тесте']
         idx=rng.sample(range(4),4)
         return vector('Восстановите порядок шагов. Введите номера по одному слева направо.\n'+'\n'.join(f'{i+1}. {items[j]}' for i,j in enumerate(idx)),[idx.index(i)+1 for i in range(4)],'Тест остаётся закрытым вплоть до выбора и повторного обучения.')
-    if key=='01.06':
+    if key=='01.07':
         return vector(f'На {a+b} исправных приборах было {a} ложных тревог. У {c+d} неисправных зарегистрировано {c} пропусков. Заполните матрицу. Строки идут от исправных к неисправным, столбцы от молчания к тревоге.',[b,a,c,d],'В первой строке TN и FP, во второй FN и TP.',2)
     if key=='02.02':
         return interactive('Настройте 3 соседей и обратные расстояния. Получите победу A, когда среди всех трёх точек большинство B. Используйте график и проверяйте текущее состояние.',

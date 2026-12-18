@@ -16,7 +16,7 @@ from mlcourse.server import Service
 def test_catalog(tmp_path,monkeypatch):
     assert not validate() and len(GLOSSARY)>=180
     assert {k for k,u in UNITS.items() if u['route']=='core'}==set(problems.BANK)
-    assert sum(u['route']=='core' for u in UNITS.values())==71
+    assert sum(u['route']=='core' for u in UNITS.values())==74
     assert all(u['minutes']>0 for u in UNITS.values())
     assert all(k in UNITS for v in ROUTES.values() for k in v.split())
     def visit(k,path):
@@ -119,7 +119,7 @@ def test_persistence(tmp_path):
 
 def test_stop(tmp_path):
     s=Service(tmp_path)
-    k='01.01'
+    k='01.08'
     a=s.api('open',{'unit':k})['attempt']
     b=dict(unit=k,aid=a['id'])
     assert run(s,b,'import time\ntime.sleep(10)',stop=True)['status']=='cancelled'
@@ -170,7 +170,7 @@ def test_lab(tmp_path,k):
 def test_version_and_pilot(tmp_path,monkeypatch):
     s=Service(tmp_path)
     (tmp_path/'progress'/'pilot.on').touch()
-    k='01.01'
+    k='01.08'
     a=s.api('open',dict(unit=k))['attempt']
     s.api('activity',dict(unit=k,aid=a['id'],action='active',duration=8))
     complete(s,a,k)

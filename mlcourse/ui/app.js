@@ -6,7 +6,7 @@ const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
 let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
 const deepening={
- '01.01':'00.01','01.02':'00.02 00.03 P.01','01.03':'09.01 09.02','01.04':'00.04 X.17','01.06':'P.01',
+ '01.08':'00.01','01.02':'00.02 00.03 P.01','01.04':'09.01 09.02','01.05':'00.04 X.17','01.07':'P.01',
  '02.01':'X.01','02.02':'P.02','02.03':'P.02','02.04':'X.02','02.05':'X.03','02.07':'X.02 09.07',
  '03.01':'09.06','03.02':'X.03 P.03','03.05':'X.03','03.06':'P.03','03.07':'X.04 X.20 P.03','03.09':'X.06','03.10':'09.03 09.04 X.19',
  '04.01':'X.05','04.02':'X.05','04.03':'X.05','04.04':'P.04','04.05':'X.06 P.04','04.07':'09.08 P.08',
@@ -26,13 +26,27 @@ const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:bl
 const box=s=>`<div class="mathbox" tabindex="0" title="Прокрутите длинную формулу или нажмите для увеличения">${formula(s)}</div>`
 const inline=s=>s.split(/\$([^$\n]+)\$/g).map((part,i)=>i%2?formula(part,false):esc(part).replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')).join('')
 function paper(s){
- const body=[],snippet=[]
+ const body=[],snippet=[],items=[],rows=[]
  function flush(){
    if(snippet.length)body.push('<pre class="script"><code>'+esc(snippet.splice(0).join('\n'))+'</code></pre>')
+   if(items.length)body.push('<ul class="points">'+items.splice(0).map(i=>'<li>'+inline(i)+'</li>').join('')+'</ul>')
+   if(rows.length){
+     const cells=r=>r.replace(/^\||\|$/g,'').split('|').map(x=>x.trim())
+     const [head,...rest]=rows.splice(0).filter(r=>!/^\|[\s:|-]+\|$/.test(r)).map(cells)
+     body.push('<div class="tablewrap"><table class="plain"><thead><tr>'+head.map(h=>'<th>'+inline(h)+'</th>').join('')+'</tr></thead><tbody>'+
+       rest.map(r=>'<tr>'+r.map(x=>'<td>'+inline(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>')
+   }
  }
  for(const l of s.split('\n')){
    if(l.startsWith('@@')){snippet.push(l.slice(2));continue}
+   if(l.startsWith('- ')&&!rows.length){if(snippet.length)flush();items.push(l.slice(2));continue}
+   if(l.startsWith('|')&&!items.length){if(snippet.length)flush();rows.push(l);continue}
    flush()
+   if(l.startsWith('%% ')){
+     const [name,caption='']=l.slice(3).split(' | ')
+     body.push(`<figure class="sketch"><img src="fig/${encodeURIComponent(name.trim())}.svg" alt="${esc(caption)}"><figcaption>${inline(caption)}</figcaption></figure>`)
+     continue
+   }
    if(l)body.push(l.startsWith('$$')?box(l.slice(2).replace(/\$\$$/,'')):l.startsWith('### ')?'<h3>'+esc(l.slice(4))+'</h3>':'<p>'+inline(l)+'</p>')
  }
  flush()
