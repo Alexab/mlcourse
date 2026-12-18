@@ -47,7 +47,7 @@ svg{display:block;max-width:100%}svg text{font-family:"Segoe UI",sans-serif;font
 .knobs{display:grid;gap:9px 18px;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}.knobs label{font-size:14px;font-weight:550}
 .knobs select{font-size:14px;width:100%;margin-top:4px;padding:5px 9px}
 input[type=range]{accent-color:var(--green);padding:0;width:100%;cursor:pointer;display:block;margin:6px 0;min-width:50px}output{color:var(--green);font-variant-numeric:tabular-nums;font-weight:700}
-.metrics{display:flex;gap:6px;flex-wrap:wrap;margin:11px 0}.metrics>div{flex:1;background:#edf4f2;border-radius:8px;padding:8px 11px;min-width:108px;overflow-wrap:anywhere}
+.metrics{display:flex;gap:6px;flex-wrap:wrap;margin:11px 0}.metrics>div{flex:1;background:#edf4f2;border-radius:8px;padding:8px 11px;min-width:min(140px,100%);overflow-wrap:anywhere}
 .metrics strong{font-size:17px;font-variant-numeric:tabular-nums;display:block}.metrics small{font-size:12px}
 .scroll{overflow:auto;max-height:340px;margin:9px 0}table{border-collapse:collapse;font-size:14px;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #e1e9e6;padding:7px;white-space:nowrap}th{position:sticky;top:0;background:#f2f6f4}th:first-child,td:first-child{text-align:left}
 tr.active,tr:hover{background:#ffefd2}tr[data-i]{cursor:pointer}.bars{display:grid;gap:6px;padding:10px 0}.bars div{display:grid;grid-template-columns:minmax(42px,1fr) 4fr 76px;align-items:center;font-size:13px;gap:10px}.bars b{height:11px;border-radius:3px}.bars em{font-style:normal;text-align:right}
@@ -216,7 +216,7 @@ main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
 .mini.large{position:fixed;inset:2vh 3vw;margin:0;overflow:auto;z-index:15;box-shadow:0 0 0 100vmax #12383bc7;padding:clamp(12px,4vw,48px)}
 .mini.large svg{max-height:50vh}.mini p{font-size:15px!important;margin-bottom:0!important}
 .gauge{display:grid;grid-template-columns:minmax(90px,31%) 1fr 85px;gap:12px;align-items:center;font-size:14px}
-.gauge i{background:#e0eae5;border-radius:3px}.gauge b{display:block;height:10px;border-radius:3px}.gauge strong{text-align:right;font-variant-numeric:tabular-nums}
+.gauge i{background:#e0eae5;border-radius:3px}.gauge i.signed{background:linear-gradient(to right,#e0eae5 49.7%,#45675f 49.7% 50.3%,#e0eae5 50.3%)}.gauge b{display:block;height:10px;border-radius:3px}.gauge strong{text-align:right;font-variant-numeric:tabular-nums}
 .ribbon,.gates{display:flex;gap:4px;margin:15px auto;justify-content:center;flex-wrap:wrap}
 .ribbon>div,.gates>div{flex:1;padding:9px 3px;text-align:center;border-radius:5px;font-size:13px;min-width:34px}
 .ribbon .cool,.gates>div{background:#d9eee8}
@@ -245,3 +245,6 @@ main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
 #rail .quickSections{display:grid;grid-template-columns:1fr 1fr}
 #rail .quickSections button{font-size:13px;padding:4px;min-height:29px}
 @media(max-height:600px){#rail .quickSections{display:none}}
+
+.legend .swatch.line{width:20px;height:3px;border-radius:1px;vertical-align:middle}
+.legend .swatch.square{border-radius:1px}

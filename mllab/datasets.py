@@ -9,7 +9,15 @@ def table(name):
     import pandas as pd
     if name in ('iris','digits'):
         from sklearn.datasets import load_iris, load_digits
-        return (load_iris if name=='iris' else load_digits)(as_frame=True).frame
+        if name=='iris':
+            return load_iris(as_frame=True).frame
+        # Older sklearn reshapes its own array via .shape (deprecated by NumPy 2.5).
+        # Limit the compatibility exception to that exact upstream operation.
+        import warnings
+        with warnings.catch_warnings():
+            warnings.filterwarnings('ignore',r'Setting the shape on a NumPy array has been deprecated in NumPy 2\.5',
+                                    DeprecationWarning, module=r'sklearn\.datasets\._base')
+            return load_digits(as_frame=True).frame
     if name in ('robot2','robot4','robot24'):
         n=int(name[5:])
         columns=[f'US{i+1}' for i in range(n)] if n==24 else ['front','left','right','back'][:n]

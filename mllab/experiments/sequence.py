@@ -18,12 +18,13 @@ def folds(rng,t,e,blocks,degree):
         if i>=t:break
     rows=np.array(rows)
     score=np.average(rows[:,3],weights=rows[:,2])
+    grid=np.linspace(-1,1,201)
     return scene('Кто участвует в обучении?', 'Верхняя лента сохраняет порядок строк. В каждом раунде пересчитываем коэффициенты только по зелёным точкам. Квадраты — отложенный блок.',
         rf'Q_{{1:{i+1}}}={score:.4f}',{'Проверено':int(rows[:,2].sum()),'Средняя MSE':score,'Обучений':i+1},
         ['Блок','Обучение','Проверка','MSE'],rows,stepLimit=n-1,activeRow=i,
-        ribbon=['Проверка' if j in held else 'Обучение' for j in range(len(x))],
+        classNames=['Обучение','Проверка'],ribbon=['Проверка' if j in held else 'Обучение' for j in range(len(x))],
         points=np.c_[x,y,np.isin(range(len(x)),held).astype(int)],axes=['Аргумент','Измерение'],
-        lines=[curve('Полином по обучающей части',x,f(x))],caption=['Проверяем блок',f'{i+1} из {n}. Ошибка на его строках {loss:.4f}. Средняя по увиденным строкам {score:.4f}.'])
+        lines=[curve('Полином по обучающей части',grid,f(grid))],caption=['Проверяем блок',f'{i+1} из {n}. Ошибка на его строках {loss:.4f}. Средняя по увиденным строкам {score:.4f}.'])
 
 
 @register('03.11',32,kind=('Распределение',0,['Нормальное','Лапласа']),scale=('Масштаб',1,.2,3,.1),obs=('Измерение',2,-3,3,.25))
@@ -44,7 +45,7 @@ def prior_loss(rng,t,e,kind,scale,obs):
 @register('05.03',4,sweep='count',count=('Число B слева',0,0,4,1))
 def information(rng,t,e,count):
     def entropy(p):
-        return -sum(x*np.log2(x) for x in [p,1-p] if x)
+        return 0.-sum(x*np.log2(x) for x in [p,1-p] if x)
     p=count/4
     h=entropy(p)
     x=np.linspace(0,1,101)
@@ -108,5 +109,5 @@ def records(rng,t,e,kind):
     freq=sum(v.count('a') for v in items)
     return scene('Читаем файлы по очереди','В списке показаны строки без символов перевода строки. Пустая строка имеет длину 0. В пустом файле строк нет.',
         rf'N={len(items)},\quad n_a={freq}',{'Строк':len(items),'Минимум':min(sizes,default='—'),'Максимум':max(sizes,default='—'),'Средняя длина':np.mean(sizes) if sizes else '—','Букв a':freq},
-        ['Файл','Строки','Число','Букв a'],rows,active=t,preview=dict(first=1),
+        ['Файл','Строки','Строк','Букв a'],rows,active=t,preview=dict(first=1,title='Прочитанные файлы'),
         caption=['Добавляем файл',f'{t+1}.txt. В нём строк {len(sets[t])}. Всего собрано {len(items)} строк, букв a — {freq}.'])

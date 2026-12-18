@@ -55,10 +55,12 @@ def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v):
         compare=dict(title='Потеря Q в зависимости от числа обработанных примеров',
                      axes=['Обработано примеров','Потеря Q'],bounds=[0,max(32,budget),0,max(.1,max(exact),max(row[5] for row in history))*1.06],
                      focus=[budget,loss(w)],markers=[[spent[-1],exact[-1]]],
-                     lines=[curve(['','SGD','Инерция','Нестеров'][mode],np.arange(i+1)*batch,np.array(history)[:,5]),
+                     lines=[curve(['','SGD','Инерция','Нестеров'][mode],np.repeat(np.arange(i+1)*batch,2)[1:],np.repeat(np.array(history)[:,5],2)[:-1]),
                             curve('Полный градиент',spent,exact)])
         summary+=' Пакет выбирается с возвращением. Для полного шага нужны 32 примера. На нижнем графике сравнивайте высоты при одном бюджете. Время реализации и вычисление Q для показа в бюджет не входят.'
         if np.linalg.norm(full)>10:summary+=' Полный метод вышел за радиус 10, его линия оборвана.'
+    if mode in [2,3]:
+        summary+=' Память β = 0,8. '+('Градиент пакета вычислен в точке упреждения.' if mode==3 else 'Градиент пакета вычислен при текущих весах.')
     if done:summary+=' Расчёт остановлен. '+('Точка вышла за радиус 10.' if diverged else 'Норма градиента меньше 10⁻⁶.')
     span=max(3.2,np.max(np.abs(path))*1.12)
     bounds=(-span,span,-span,span)
@@ -85,7 +87,7 @@ def boundary(rng,t,e,a,b,c):
     i=t%len(y)
     d=m/norm if norm else np.full(len(m),np.nan)
     projection=x[i]-s[i]*w/(norm**2) if norm else x[i]
-    return scene('Чему равен отступ?','Штрих соединяет объект с его ортогональной проекцией. В последнем столбце дан ненормированный вес для выборки около границы.' if norm else 'Нулевой вектор не определяет нормаль. Расстояние не задано.',
+    return scene('Чему равен отступ?','Круг — метка −1, квадрат — +1. Пунктир соединяет объект с его ортогональной проекцией. В последнем столбце дан ненормированный вес для выборки около границы.' if norm else 'Нулевой вектор не определяет нормаль. Расстояние не задано.',
         rf's={a}x_1+({b})x_2+({c})',{'M':m[i],'M / ‖w‖':d[i],'Ошибок и ничьих':np.sum(m<=0)},
         ['№','s','M','M / ‖w‖','exp(−|M|)'],zip(np.array(ids)+1,s,m,d,np.exp(-abs(m))),
         **cloud(x,y,ids,stepLimit=len(x)-1,active=i,links=[[x[i],projection]],heat=field(lambda u:(u@w+c>=0).astype(int))))
@@ -113,11 +115,11 @@ def perceptron(rng,t,e,mode,xor,eta,m):
     return scene('Один объект за шаг','Нулевой отступ считаем нарушением. Pocket хранит лучший встреченный вектор. На XOR не существует прямой, правильно разделяющей все четыре вершины.',
         rf'L_{{hinge}}({m})={max(0,1-m):.3f}',{'Нарушений':error(w),'Перцептронная':max(0,-m),'Логистическая':np.logaddexp(0,-m),'Экспоненциальная':np.exp(-m),'Квадратичная':(1-m)**2},
         ['Шаг','Объект','w₁','w₂','b','Ошибки','Лучший'],log,activeRow=t,
-        comparison=dict(title='Потери при одном отступе M',focus=[m,max(0,1-m)],lines=[
+        comparison=dict(title='Потери при заданном вручную отступе M',axes=['Отступ M','Потеря'],focus=[m,max(0,1-m)],lines=[
             curve('Перцептрон',grid,np.maximum(0,-grid)),curve('Hinge',grid,np.maximum(0,1-grid)),
             curve('Логистическая',grid,np.logaddexp(0,-grid)),curve('Экспоненциальная',grid,np.exp(-grid)),
             curve('Квадратичная',grid,(1-grid)**2),curve('Отступ M',[m,m],[0,9])]),
-        points=np.c_[x,(y+1)//2],focus=x[j],heat=field(lambda a:(a@w[:2]+w[2]>=0).astype(int),(-2,2,-2,2)))
+        points=np.c_[x,(y+1)//2],classNames=['−1','+1'],focus=x[j],heat=field(lambda a:np.where(a@w[:2]+w[2]==0,-1,(a@w[:2]+w[2]>0).astype(int)),(-2,2,-2,2)))
 
 
 @register('03.07 X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
@@ -138,7 +140,7 @@ def logistic(rng,t,e,eta,y,w1,w2):
         rf'M={y}\cdot({w@x:.4f}),\quad L=\ln(1+e^{{{-m:.4f}}})={L:.5f}',
         {'Отступ':m,'Потеря':L,'σ(−M)':z,'Ответ':'граница' if m==0 else 'верно' if m>0 else 'ошибка'},
         ['Шаг','w₁','w₂','b','M','L','∂w₁','∂w₂','∂b'],rows,
-        focus=[m,L],active=t,lines=[curve('L',a,np.logaddexp(0,-a)),curve('σ',a,expit(a)),curve('dL/dM',a,-expit(-a)),curve('Касательная',m+np.array([-1,1]),L-z*np.array([-1,1]))])
+        focus=[m,L],active=t,lines=[curve('L',a,np.logaddexp(0,-a)),curve('σ(M) · вероятность верной метки',a,expit(a)),curve('dL/dM',a,-expit(-a)),curve('Касательная',m+np.array([-1,1]),L-z*np.array([-1,1]))])
 
 
 @register('03.08 03.09',10,mode=('Задача',0,['Порог и ROC','Softmax','Независимые сигмоиды']),a=('Оценка A',.4,-3,3,.1),b=('Оценка B',1,-3,3,.1),c=('Оценка C',-.5,-3,3,.1))
@@ -148,7 +150,7 @@ def multi(rng,t,e,mode,a,b,c):
         p=softmax(s) if mode==1 else expit(s)
         return scene('Три оценки','Независимые бинарные ответы могут пересекаться. Нормировать их простым делением на сумму и применить softmax к исходным оценкам — разные операции.',
                      r'p_j=e^{s_j}/\sum_k e^{s_k}' if mode==1 else r'p_j=\sigma(s_j)',
-                     {'Сумма':p.sum(),'Первый максимум':'ABC'[p.argmax()]},['Класс','s','exp(s)','Оценка'],zip('ABC',s,np.exp(s),p),stepLimit=0,bars=list(zip('ABC',p)))
+                     {'Сумма':p.sum(),'Первый максимум':'ABC'[p.argmax()]},['Класс','s','exp(s)','Оценка'],zip('ABC',s,np.exp(s),p),stepLimit=0,barScale=1,bars=list(zip('ABC',p)))
     from sklearn.metrics import roc_curve,roc_auc_score
     y=np.array([0,1,0,1,0,0,1,1,1,0])
     scores=np.array([.02,.16,.29,.43,.48,.53,.62,.78,.85,.67])
@@ -157,7 +159,7 @@ def multi(rng,t,e,mode,a,b,c):
     fpr,tpr,_=roc_curve(y,scores)
     fp=sum(a&(y==0));tp=sum(a&(y==1))
     return scene('Движение по ROC','На каждом шаге порог проходит ещё один балл. По горизонтали доля ложных тревог среди исправных, по вертикали полнота. Площадь характеризует ранжирование по всем порогам.',
-        (r's\ge 0' if t==0 else rf's>{np.sort(scores)[t-1]:.2f}'),{'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),
+        (r's\ge 0' if t==0 else rf's>{np.sort(scores)[t-1]:.2f}'),{'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),activeRow=int(np.argsort(scores)[t-1]) if t else None,
         lines=[curve('ROC',fpr,tpr),curve('Случайная', [0,1],[0,1])],focus=[fp/5,tp/5])
 
 
@@ -174,6 +176,6 @@ def regularize(rng,t,e,rho,alpha):
         m.fit(x[:60],y[:60])
         rows.append([l,*m.coef_,np.mean((m.predict(x[60:])-y[60:])**2)])
     a=np.array(rows)
-    return scene('Траектории коэффициентов','Первые два столбца коррелируют. На оси x показан логарифм силы штрафа. Для чистого L2 учтена нормировка Ridge по числу объектов.',
+    return scene('Траектории коэффициентов','«Сходство» задаёт корреляцию первых двух признаков в распределении. На оси x показан десятичный логарифм λ. Крест отмечает первый вес. К половине MSE добавляем λR. Для чистого L2 учтена нормировка Ridge по числу объектов.',
       rf'R={alpha}\|w\|_1+{(1-alpha)/2:.3f}\|w\|^2',{'λ':lambdas[t],'Ненулевых':sum(abs(a[t,1:-1])>1e-6),'MSE контроля':a[t,-1]},
-      ['λ','w₁','w₂','w₃','w₄','w₅','MSE'],rows,active=t,focus=[np.log10(lambdas[t]),a[t,1]],lines=[curve(f'w{j}',np.log10(lambdas),a[:,j]) for j in range(1,6)])
+      ['λ','w₁','w₂','w₃','w₄','w₅','MSE'],rows,active=t,cursor=np.log10(lambdas[t]),focus=[np.log10(lambdas[t]),a[t,1]],lines=[curve(f'w{j}',np.log10(lambdas),a[:,j]) for j in range(1,6)])

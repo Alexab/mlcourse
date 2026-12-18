@@ -123,7 +123,7 @@ def test_ada_product_and_weights():
             if error>1e-7:
                 assert normalizer==pytest.approx(2*math.sqrt(error*(1-error)),abs=2e-6)
         weights=np.exp(-np.array(s['rows'])[:,3])
-        np.testing.assert_allclose(weights/weights.sum(),np.array(s['rows'])[:,4],atol=1e-7)
+        np.testing.assert_allclose(weights/weights.sum(),np.array(s['rows'])[:,-1],atol=1e-7)
     for seed in range(120):
         task,answer,*_=problem('08.02',seed,2)
         d=task['variables']['d']

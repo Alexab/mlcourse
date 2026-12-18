@@ -12,6 +12,7 @@ def robot(rng,t,e,front,left,limit):
     model=DecisionTreeClassifier(max_depth=depth,random_state=3).fit(X[:3500],codes[:3500])
     pred=model.predict([[front,left]])[0]
     rule='Sharp-Right-Turn' if front<=limit else 'Move-Forward'
+    actions={'Move-Forward':'Вперёд','Sharp-Right-Turn':'Резко вправо','Slight-Right-Turn':'Чуть вправо','Slight-Left-Turn':'Чуть влево'}
     select=np.flatnonzero((X[:,0]<3)&(X[:,1]<2))
     i=rng.choice(select,90,replace=False)
     splits=[]
@@ -30,20 +31,20 @@ def robot(rng,t,e,front,left,limit):
         for child,bounds in zip((tree.children_left[node],tree.children_right[node]),parts):
             stack.append((child,*bounds,level+1))
     return scene('Развилка у стены','Крест — текущий запрос. Фон показывает решение дерева. Синий пунктир отмечает новые вопросы дерева. Вдоль горизонтали отложено расстояние впереди, вдоль вертикали — слева. Контроль составляют последние 1 956 наблюдений.',
-            r'f(x)=\operatorname{tree}(x_1,x_2)',{'Глубина':model.get_depth(),'Ваше правило':rule,'Дерево':names[pred],'Правило на контроле':np.mean(y.iloc[3500:].to_numpy()==np.where(X[3500:,0]<=limit,'Sharp-Right-Turn','Move-Forward')),'Дерево на контроле':model.score(X[3500:],codes[3500:])},
-            ['Метка','Решение','Объектов'],[(j,n,sum(codes==j)) for j,n in enumerate(names)],
-            splits=splits,depth=depth,classNames=names.tolist(),points=np.c_[X[i],codes[i]],focus=[front,left],heat=field(model.predict,(0,3,0,2)),lines=[curve('Порог',[limit,limit],[0,2])])
+            r'f(x)=\operatorname{tree}(x_1,x_2)',{'Глубина':model.get_depth(),'Ваше правило':actions[rule],'Дерево':actions[names[pred]],'Правило на контроле':np.mean(y.iloc[3500:].to_numpy()==np.where(X[3500:,0]<=limit,'Sharp-Right-Turn','Move-Forward')),'Дерево на контроле':model.score(X[3500:],codes[3500:])},
+            ['Метка','Решение','Объектов'],[(j,actions[n],sum(codes==j)) for j,n in enumerate(names)],
+            splits=splits,depth=depth,classNames=[actions[n] for n in names],points=np.c_[X[i],codes[i]],focus=[front,left],heat=field(model.predict,(0,3,0,2)),lines=[dict(curve('Порог правила',[limit,limit],[0,2]),color=4)])
 
 
-@register('01.02',4, data=('Задача',0,['Отказ станка','Состояние прибора','Мощность','Направление движения']), features=('Число столбцов',2,1,6,1))
+@register('01.02',4, data=('Задача',0,['Отказ станка','Состояние прибора','Мощность','Направление движения']), features=('Число признаков',2,1,6,1))
 def features(rng,t,e,data,features):
     name=['ai4i','meter','power','robot4'][data]
     x,y=xy(name)
     view=x.iloc[t*8:t*8+8,:features]
     a=view.to_numpy().tolist()
     # Keep the factor order in the dataset. Show the selected eight rows in the chart as well.
-    return scene('Что знал датчик до решения?', ['Признаки отказа TWF, HDF, PWF, OSF и RNF исключены. Это сведения о событии.','Класс обозначен цифрой, но усреднять такие метки бессмысленно.','Мощность измеряется числом. Ошибка на 2 МВт отличается от ошибки на 20 МВт.','Четыре действия образуют множество классов.'][data],
-                 rf'X\in\mathcal{{X}}^{{{len(x)}\times {view.shape[1]}}}',{'Объектов':len(x),'Выбрано признаков':view.shape[1],'Задача':'регрессия' if data==2 else 'классификация'},
+    return scene('Что знал датчик до решения?', ['Type — категория изделия, Air temperature — температура воздуха в кельвинах. Machine failure равен 1 при отказе и 0 в остальных случаях. Коды причин отказа известны только после события.','Класс обозначен цифрой, но усреднять такие метки бессмысленно.','Мощность измеряется числом. Ошибка на 2 МВт отличается от ошибки на 20 МВт.','Четыре действия образуют множество классов.'][data],
+                 rf'n={len(x)},\quad d={view.shape[1]},\quad n\cdot d={len(x)*view.shape[1]}',{'Объектов':len(x),'Выбрано признаков':view.shape[1],'Задача':'регрессия' if data==2 else 'классификация'},
                  [*view.columns,y.name],[row+[target] for row,target in zip(a,y.iloc[view.index])],
                  activeRow=0, preview=dict(first=t*8+1),
                  bars=[('Используемые',view.shape[1]),('Доступные',x.shape[1])])
@@ -56,8 +57,8 @@ def errors(rng,t,e,slope,b,noise):
     y[4]+=noise
     fit=x*slope+b
     r=y-fit
-    return scene('Цена отклонения','Пройдите по точкам стрелками. Удвоение остатка увеличивает его квадрат в четыре раза.',
-        rf'r_{{{t+1}}}={y[t]:.2f}-({fit[t]:.2f})={r[t]:.2f}',
+    return scene('Цена отклонения','Кольцо отмечает выбранное измерение. Ползунок «Выброс» сдвигает только пятую точку. Удвоение остатка увеличивает его квадрат в четыре раза.',
+        rf'r_{{{t+1}}}\approx {y[t]:.4f}-({fit[t]:.2f})\approx {r[t]:.4f}',
         {'MAE':np.mean(abs(r)),'MSE':np.mean(r**2),'Остаток':r[t],'Доля суммы квадратов':r[t]**2/(r@r) if r@r else None},
         ['x','y','Прогноз','|r|','r²'],zip(x,y,fit,abs(r),r*r),
         points=np.c_[x,y,np.zeros(6)],links=[[[j,y[j]],[j,fit[j]]] for j in x],lines=[curve('Модель',x,fit),curve('Остаток',[t,t],[y[t],fit[t]])],active=t)

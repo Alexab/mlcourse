@@ -65,6 +65,7 @@ def knn(rng,t,e,k,mode,u,v):
 @register('02.03',19,k=('Соседей',3,1,11,1),mode=('Разбиение',0,['LOO','5 блоков','Без исключения']))
 def cv(rng,t,e,k,mode):
     x,y,_=points(rng,{},n=10)
+    x[10]=x[0]+[.09,.06]  # similar measurements, opposite labels
     d=cdist(x,x)
     groups=np.arange(len(x))%(20 if mode==0 else 5)
     if mode!=2:d[groups[:,None]==groups[None,:]]=np.inf
@@ -73,9 +74,9 @@ def cv(rng,t,e,k,mode):
     sel=np.argsort(d[t])[:k]
     return scene('Кто попал в обучение?', 'Крестом отмечен проверяемый объект. При равном числе голосов здесь выбирается A. Идентификаторы блоков начинаются с нуля.',
         rf'E={int((pred!=y).sum())}/20',{'Ошибок':sum(pred!=y),'Ошибка':np.mean(pred!=y),'Номер блока':int(groups[t]) if mode!=2 else 'нет'},
-        ['№','Блок','Класс','Прогноз'],[(i+1,g,'AB'[a],'AB'[b]) for i,(g,a,b) in enumerate(zip(groups,y,pred))],
-        points=np.c_[x,y],focus=x[t],links=[[x[t],x[i]] for i in sel],active=t,
-        bars=[(str(j+1),np.mean(a!=y)) for j,a in enumerate(predictions)])
+        ['№','Блок','Класс','Прогноз'],[(i+1,g if mode!=2 else '—','AB'[a],'AB'[b]) for i,(g,a,b) in enumerate(zip(groups,y,pred))],
+        axes=['Признак 1','Признак 2'],classNames=['A','B'],points=np.c_[x,y],focus=x[t],links=[[x[t],x[i]] for i in sel],active=t,
+        activeBar=k-1,bars=[(f'Ошибка · k = {j+1}',np.mean(a!=y)) for j,a in enumerate(predictions)])
 
 
 @register('02.04',17,True,h=('Ширина h',1.8,.1,4,.1),kind=('Ядро',3,KERNELS),adapt=('Окно',0,['Фиксированное','До 4-го соседа']),u=('Запрос x',0,-3,3,.1),v=('Запрос y',0,-3,3,.1))
@@ -112,8 +113,9 @@ def stolp(rng,t,e,mode,h,delta,sample):
     x,y,ids=points(rng,e,base,n=12)
     require_binary(y)
     K=kernel(cdist(x,x)/h,4)
-    K0=K.copy()
-    np.fill_diagonal(K0,0)
+    logs=-.5*(cdist(x,x)/h)**2
+    np.fill_diagonal(logs,-np.inf)
+    K0=np.exp(logs-logs.max(1,keepdims=True))
     sign=1-2*y
     margins=(K0@sign)*sign/np.maximum(K0.sum(1),1e-12)
     ok=margins>=delta
@@ -133,7 +135,9 @@ def stolp(rng,t,e,mode,h,delta,sample):
         frames.append((weights.copy(),selected))
     weights,last=frames[min(t,step)]
     v=sign*weights
-    return scene('Сколько объектов оставить?','Учебный STOLP использует нормированный отступ без собственного голоса и сохраняет по представителю каждого класса. В режиме потенциалов шаг усиливает объект с худшим отступом.',
+    return scene('Чей голос усиливаем?' if mode else 'Сколько объектов оставить?',
+        ('Усиливаем точку с наименьшим неположительным отступом. Эталоны — точки с положительным весом.' if mode else 'Начинаем с точки с наибольшим отступом LOO в каждом классе.')+
+        ' В формуле y = 0 для A и 1 для B. Текущий M — перевес своего класса с учётом весов. Отступ LOO вычислен без самой точки при единичных весах и поделён на сумму голосов.',
         rf'\Gamma_A-\Gamma_B=\sum_i \gamma_i(1-2y_i)K(d_i/{h})',
         {'Эталонов':np.count_nonzero(weights),'Ошибок и ничьих':np.sum((K@v)*sign<=0)},
         ['№','Отступ LOO','Вес','Текущий M'],[(i+1,m,w,b) for i,m,w,b in zip(ids,margins,weights,(K@v)*sign)],
@@ -142,8 +146,10 @@ def stolp(rng,t,e,mode,h,delta,sample):
 
 @register('02.07 X.02',10,h=('Ширина h',.8,.1,3,.1),kind=('Ядро',4,KERNELS),k=('Соседей k',5,1,12,1),n=('Число точек',25,12,80,1))
 def nw(rng,t,e,h,kind,k,n):
-    x=np.sort(rng.uniform(-3,3,n))
+    x=rng.uniform(-3,3,80)[:n]
     y=np.sin(1.7*x)+rng.normal(0,.26,n)
+    order=x.argsort()
+    x,y=x[order],y[order]
     q=-3+t*.6
     u=np.r_[q,np.linspace(-3,3,121)]
     d=abs(u[:,None]-x)
@@ -157,6 +163,6 @@ def nw(rng,t,e,h,kind,k,n):
     mean=y[d.argsort(1)[:,:k]].mean(1)
     return scene('Локальное среднее',('Для устойчивости гауссовы веса разделены на максимум в каждой точке. Отношение сохраняется. ' if kind==4 else '')+'Шаг меняет точку запроса. При нулевом знаменателе кривая прерывается. Нормированные веса при ненулевой сумме складываются в единицу.',
         rf'\hat y({q:.2f})=\frac{{{w[0]@y:.5g}}}{{{total[0]:.5g}}}\approx {z[0]:.5g}' if total[0] else r'\sum_i w_i=0',
-        {'kNN':mean[0],'Надарая — Ватсон':z[0],'Сумма весов':total[0]},
-        ['x','y','Вес','Вклад в числитель','Вклад в прогноз'],zip(x,y,w[0],w[0]*y,w[0]*y/total[0] if total[0] else [None]*n),points=np.c_[x,y,np.zeros(n)],focus=[q,z[0] if total[0] else mean[0]],
+        {'kNN':mean[0],'Надарая — Ватсон':z[0],'Сумма весов':total[0],'Ненулевых весов':np.count_nonzero(w[0])},
+        ['x','y','Вес','Вклад в числитель','Вклад в прогноз'],zip(x,y,w[0],w[0]*y,w[0]*y/total[0] if total[0] else [None]*n),points=np.c_[x,y,np.zeros(n)],**({'focus':[q,z[0]]} if total[0] else {}),
         lines=[curve('Ядерная',u[1:],z[1:]),curve('kNN',u[1:],mean[1:])])

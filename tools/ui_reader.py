@@ -28,6 +28,16 @@ def check():
                 widget.locator('.expand').click()
                 assert not widget.evaluate("e=>e.classList.contains('large')")
                 count+=1
+            if k=='03.02':
+                # With a fixed scale, variance at n=4 must be a quarter of its value at n=1.
+                p.locator('.mini input').press('ArrowRight')
+                for _ in range(2): p.locator('.mini input').press('ArrowRight')
+                assert p.locator('.gauge b').first.evaluate('el=>el.style.width')=='25%'
+            if k=='11.10':
+                for _ in range(5): p.locator('.mini input').press('ArrowRight')
+                bars=p.locator('.gauge .signed b').evaluate_all(
+                    'els=>els.map(el=>[parseFloat(el.style.marginLeft),parseFloat(el.style.width)])')
+                assert bars[0][0]==50 and bars[1][0]<50 and bars[2][1]==0,bars
             if k=='05.03':
                 p.locator('[data-figure=entropy] input').press('End')
                 assert p.input_value('[data-figure=partition] input')=='1'

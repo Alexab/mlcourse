@@ -256,25 +256,34 @@ function showResult(c,s){
  for(const el of all('[data-key]')){
    const p=s.state.params,engine=c.unit.engine
    const locked={
-     '02.05':['mode','delta'],'03.02':['mode'],'03.09':['mode'],'04.05':['penalties'],'06.06':['mode'],'07.07':['mode','target','subgroup'],'08.03':['kind'],'11.04':['drop','train','bn'],'11.08':['mode','f','output'],'11.09':['mode'],'11.10':['output']
+     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.02':['mode'],'03.09':['mode'],'06.06':['mode','out','trim'],'06.07':['out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'07.07':['mode','target','subgroup'],'X.16':['kind'],'08.03':['kind'],'11.04':['drop','train','bn'],'11.08':['mode','f','output'],'11.09':['mode'],'11.10':[]
    }
    const hidden=locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
        (c.unit.id==='03.01'&&p.mode===0&&el.dataset.key==='mode')||
        (['noise','batch'].includes(el.dataset.key)&&![1,2,3].includes(p.mode))))||
+       (engine==='memory'&&((!p.mode&&el.dataset.key==='f')||(p.mode!==2&&el.dataset.key==='reset')||(p.mode!==1&&el.dataset.key==='output')))||
+       (engine==='deep'&&((p.kind!==3&&el.dataset.key==='slope')||(!p.train&&el.dataset.key==='drop')))||
+       (engine==='density'&&p.adapt&&el.dataset.key==='h')||
        (engine==='multi'&&p.mode===0&&['a','b','c'].includes(el.dataset.key))||
        (engine==='adaboost'&&p.kind!==1&&['lo','hi'].includes(el.dataset.key))||
        (engine==='robust'&&p.mode!==2&&el.dataset.key==='q')||
        (engine==='svm'&&p.line===0&&['angle','bias'].includes(el.dataset.key))||
-       (engine==='quadratic'&&((!p.penalties&&el.dataset.key==='mu')||(p.kind!==3&&el.dataset.key==='degree')||(p.kind<2&&el.dataset.key==='gamma')))||
+       (engine==='quadratic'&&((p.kind!==3&&el.dataset.key==='degree')||(p.kind<2&&el.dataset.key==='gamma')))||
        (engine==='semi'&&!p.mode&&['target','subgroup'].includes(el.dataset.key))
    el.closest('label').hidden=hidden
  }
- $('#metrics').innerHTML=Object.entries(s.metrics).map(([k,v])=>`<div><small>${esc(k)}</small><strong>${num(v)}</strong></div>`).join('')
+ $('#settingsTitle').textContent=all('#knobs label:not([hidden])').length?'Настройки модели':'Результат шага'
+ const noStump=c.unit.engine==='adaboost'&&!s.metrics['Пней']
+ // Preserve the saved metric keys while distinguishing full results from the current step.
+ const labels=c.unit.engine==='knn'?{'Решение':'Итог по всем k','Перевес A':'Итоговый перевес A'}:
+   c.unit.id==='03.11'?{'Без штрафа':'Лучший w без штрафа','Минимум по w':'Лучший w со штрафом','Сумма':'Q при выбранном w'}:{}
+ $('#metrics').innerHTML=Object.entries(s.metrics).filter(([,v])=>!noStump||v!=null).map(([k,v])=>`<div><small>${esc(labels[k]??k)}</small><strong>${num(v)}</strong></div>`).join('')
  $('#formula').innerHTML=box(s.formula)
  $('#explain').textContent=s.summary
- const count=c.unit.id==='03.01'&&!s.state.params.mode?6:s.columns.length
- $('#computation').innerHTML=(s.rows.length?table(s.columns.slice(0,count),s.rows.map(r=>r.slice(0,count)),s.activeRow??s.active):'')+(s.corpus?'<p>'+s.corpus.map(esc).join(' · ')+'</p>':'')
- if(s.historyTable){
+ const count=c.unit.id==='03.01'&&!s.state.params.mode?6:c.unit.engine==='backprop'?Math.max(2,s.state.t):s.columns.length
+ const visible=row=>noStump?[...row.slice(0,4),row===s.columns?'Начальный вес':row.at(-1)]:c.unit.engine==='robust'&&![1,4].includes(s.state.params.mode)?[row[0],row[2],row[3],row[5]]:c.unit.engine==='memory'&&s.state.params.mode!==1?row.filter((_,i)=>i!==2):row.slice(0,count)
+ $('#computation').innerHTML=(s.rows.length?table(visible(s.columns),s.rows.map(visible),s.activeRow??s.active):'')+(s.corpus?'<p>'+s.corpus.map(esc).join(' · ')+'</p>':'')
+ if(s.historyTable?.rows.length){
     const h=s.historyTable
     $('#computation').insertAdjacentHTML('beforeend','<h3>'+esc(h.title)+'</h3>'+table(h.columns,h.rows,h.active??h.rows.length-1))
  }
@@ -282,7 +291,11 @@ function showResult(c,s){
  updateKnobs()
  for(const data of all('#computation .scroll')){
    const row=data.querySelector('tr.active')
-   if(row)data.scrollTop=Math.max(0,row.offsetTop-data.querySelector('table').offsetTop-100)
+   if(row){
+     const reveal=()=>{data.scrollTop=Math.max(0,row.getBoundingClientRect().top-data.getBoundingClientRect().top+data.scrollTop-100)}
+     if(data.clientHeight)reveal()
+     else requestAnimationFrame(reveal)
+   }
  }
  const linked=s.activeRow==null&&s.points?.length===s.rows.length
  if(linked)for(let el of all('#computation .scroll:first-child tr[data-i]')){
@@ -590,7 +603,7 @@ function progress(c,values){
 }
 function editor(c){
  const u=c.unit,required=u.tasks.find(q=>q.codeRequired)
- $('#code').innerHTML=`<h3>${esc(u.title)}</h3>${u.example&&!u.reading.code?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p>${required?'<pre class="script">'+esc(u.example.code)+'</pre>':''}<p>${esc(u.example.reason)} В примере получается ${esc(u.example.answer)}.</p>`:'<p>'+inline(u.reading.python||u.reading.guide)+'</p>'}<p>${u.lab?'Реализуйте функцию по условию работы.':required?'В функции solve замените None выражением через аргументы.':'Запустите расчёт, затем измените только один из входных параметров. Объясните изменение числа в выводе.'}</p>${required?`<div class="note">${esc(required.story+' '+required.question)}<p>Запишите выражение для result через переменные. При запуске проверим ещё три набора значений.</p></div>`:''}
+ $('#code').innerHTML=`<h3>${esc(u.title)}</h3>${u.example&&!u.reading.code?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p>${required?'<pre class="script">'+esc(u.example.code)+'</pre>':''}<p>${esc(u.example.reason)} В примере получается ${esc(u.example.answer)}.</p>`:'<p>'+inline(u.reading.python||u.reading.guide)+'</p>'}<p>${u.lab?esc(u.lab):required?'В функции solve замените None выражением через аргументы.':'Запустите расчёт, затем измените только один из входных параметров. Объясните изменение числа в выводе.'}</p>${required?`<div class="note">${esc(required.story+' '+required.question)}<p>Запишите выражение для result через переменные. При запуске проверим ещё три набора значений.</p></div>`:''}
  <textarea id="source" class="code" spellcheck="false" wrap="off" aria-label="Программа Python" ${c.demo?'readonly':''}></textarea>
  ${c.demo?'':`<div id="codeActions" class="row"><button id="run" class="primary">▶ Запустить</button>${u.lab?'<button id="assess">Проверить функцию</button>':''}<button id="halt" disabled>Стоп</button><button id="save">Сохранить</button><button id="reload">Перечитать</button><button id="folder">Папка</button><button id="selectEdit">К правке</button></div>
  <small id="file"></small><p class="compact">Программа выполняется с вашими правами на этом компьютере. Запускайте только знакомый код. Лимит ${u.lab?60:20} с.</p>
@@ -660,7 +673,7 @@ function tasks(c){
  if($('#reflect'))$('#reflect').onclick=async()=>{progress(c,(await call('reflection',{note:a.note})).progress);toast('Наблюдение записано')}
  if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Выводы сохранены')}
  if(!u.tasks.length){
-   $('#tasks').innerHTML=u.lab?'<h3>Два этапа</h3><p>Сначала запустите код и нажмите «Проверить функцию». Автоматическая проверка оценивает вычисления. Затем опишите условия сравнения, значения метрик и ограничения в выводах.</p><button data-goto="code">К программе</button>':`<p>${inline(u.experiment)}</p><p>Сохраните два эксперимента, сравните показатели. Чтобы закончить занятие, запишите наблюдение и его причину.</p><button data-goto="notes">Записать вывод</button>`
+   $('#tasks').innerHTML=u.lab?'<h3>Два этапа</h3><p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><p>'+inline(u.reading.result)+'</p><p>Запишите в выводах условия сравнения, численный результат и его объяснение.</p><button data-goto="code">К программе</button> <button data-goto="notes">Записать вывод</button>':`<p>${inline(u.experiment)}</p><p>Сохраните два эксперимента, сравните показатели. Чтобы закончить занятие, запишите наблюдение и его причину.</p><button data-goto="notes">Записать вывод</button>`
    return
  }
  $('#tasks').innerHTML=`<p>У каждого пункта свои числа. Округляйте до четырёх знаков после запятой.</p>`+u.tasks.map((q,i)=>`<div class="task">

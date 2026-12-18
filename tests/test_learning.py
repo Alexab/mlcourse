@@ -134,8 +134,8 @@ def test_stop(tmp_path):
 
 # Developer-only reference snippets, outside the installed course.
 BODIES=[
-    'texts=[p.read_text(encoding="utf8") for p in paths]; n=list(map(len,texts)); return min(n),max(n),sum(n)/len(n),"".join(texts).count("a")',
-    'return [np.bincount(y[np.argsort(np.linalg.norm(X-q,axis=1))[:k]]).argmax() for q in Q]',
+    'texts=[line for p in paths for line in p.read_text(encoding="utf8").splitlines()]; n=list(map(len,texts)); return min(n),max(n),sum(n)/len(n),"".join(texts).count("a")',
+    'return [np.bincount(y[np.argsort(np.linalg.norm(X-q,axis=1),kind="stable")[:k]]).argmax() for q in Q]',
     'return w+eta*np.mean(X*(y/(1+np.exp(y*(X@w))))[:,None],axis=0)',
     'return np.exp(-gamma*((X[:,None]-Z)**2).sum(axis=2))',
     '''g=lambda a:2*np.mean(a)*np.mean(1-a)

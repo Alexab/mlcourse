@@ -994,7 +994,7 @@ title = "SVM · ядра"
 module = "Лабораторные работы"
 route = "lab"
 minutes = 90
-requires = ["04.06"]
+requires = ["04.05"]
 slides = ["04/57"]
 
 [[unit]]
@@ -1030,7 +1030,7 @@ title = "Регрессия · энергия"
 module = "Лабораторные работы"
 route = "lab"
 minutes = 90
-requires = ["09.01"]
+requires = ["09.03"]
 slides = []
 
 [[unit]]

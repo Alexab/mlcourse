@@ -44,12 +44,13 @@ for path in sorted(ROOT.glob('*.md')):
 
 LEADS = dict(line.split(' ',1) for line in (ROOT/'orientation.txt').read_text(encoding='utf8').splitlines() if line.strip())
 
-LAB_MAP=['00.03','02.02','03.07','04.05','05.05','06.03','07.02','09.01','07.06','08.02','11.03','11.06']
+# Only labs with the same calculation as the lesson share an engine.
+LAB_MAP={'P.02':'02.02','P.03':'03.07','P.04':'04.05','P.05':'05.05',
+         'P.07':'07.02','P.09':'07.06','P.10':'08.02'}
 
 
 def model(key):
-    if key=='P.01':return MODELS[key]
-    return MODELS[LAB_MAP[int(key[2:])-1] if key.startswith('P.') else key]
+    return MODELS[LAB_MAP.get(key,key)]
 
 
 def revision(key):
