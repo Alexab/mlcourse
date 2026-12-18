@@ -35,7 +35,7 @@ def impurity(y,kind):
     return 1-p@p if kind==0 else -sum(p[p>0]*np.log2(p[p>0]))
 
 
-@register('05.03 05.04 X.10',6,root=('Первый порог',3,1,7,1),left=('Слева порог y',1,0,3,1),right=('Справа порог y',2,0,3,1),kind=('Критерий',0,['Джини','Энтропия']),xor=('Данные',0,['Восемь объектов','XOR']))
+@register('05.04 05.05 X.10',6,root=('Первый порог',3,1,7,1),left=('Слева порог y',1,0,3,1),right=('Справа порог y',2,0,3,1),kind=('Критерий',0,['Джини','Энтропия']),xor=('Данные',0,['Восемь объектов','XOR']))
 def tree(rng,t,e,root,left,right,kind,xor):
     if xor:
         x=np.array([1,1,8,8])
@@ -57,7 +57,7 @@ def tree(rng,t,e,root,left,right,kind,xor):
     leaves=leaf(data)
     cls=[int(np.mean(y[leaves==i])>.5) if (leaves==i).any() else -1 for i in range(4)]
     pred=lambda u:np.array(cls)[leaf(u)]
-    a,b=y[x<=root],y[x>root]
+    a,b=y[x<=t+1],y[x>t+1]
     levels=[]
     for threshold in range(4):
         code=(x>root).astype(int)+2*(z>threshold)
@@ -65,8 +65,8 @@ def tree(rng,t,e,root,left,right,kind,xor):
         levels.append([threshold,*np.bincount(code,minlength=4),rows[root-1][-1],
                        impurity(y,kind)-residual-rows[root-1][-1],impurity(y,kind)-residual])
     return scene('От порога к четырём листьям','Цвет фона — большинство в листе, серый означает пустой лист. Критерий в таблице измеряет только первое разбиение. Стрелками сравнивайте кандидатов. При равенстве голосов выбирается A.',
-        rf'\Delta I={impurity(y,kind):.3f}-\frac{{{len(a)}}}{{{n}}}\cdot {impurity(a,kind):.3f}-\frac{{{len(b)}}}{{{n}}}\cdot {impurity(b,kind):.3f}',
-        {'Прирост':rows[root-1][-1],'Лучший порог':'все равны' if xor else max(rows,key=lambda a:a[-1])[0],'Ошибок':sum(pred(data)!=y),'Кандидат k':t+1,'ΔI кандидата':rows[t][-1]},
+        rf'\Delta I_{{k={t+1}}}={impurity(y,kind):.3f}-\frac{{{len(a)}}}{{{n}}}\cdot {impurity(a,kind):.3f}-\frac{{{len(b)}}}{{{n}}}\cdot {impurity(b,kind):.3f}',
+        {'Прирост корня':rows[root-1][-1],'Прирост':rows[root-1][-1],'Лучший порог':'все равны' if xor else max(rows,key=lambda a:a[-1])[0],'Ошибок':sum(pred(data)!=y),'Кандидат k':t+1,'ΔI кандидата':rows[t][-1]},
         ['k','A слева','B слева','A справа','B справа','ΔI'],rows,
         points=np.c_[x,z,y],heat=field(pred,(0,9,-1,4)),activeRow=t,lines=[curve('Корень',[root+.5]*2,[-1,4]),curve('Слева',[0,root+.5],[left+.5]*2),curve('Справа',[root+.5,9],[right+.5]*2)],cursor=t+1.5,activeBar=t,
         historyTable=dict(title='Один порог y на весь второй уровень · варианты для выбранного корня',
@@ -75,7 +75,7 @@ def tree(rng,t,e,root,left,right,kind,xor):
         tree=[f'x < {root+.5:g}',f'y ≤ {left+.5:g}',f'y ≤ {right+.5:g}',*['AB–'[i] for i in cls]],bars=[(str(r[0]),r[-1]) for r in rows])
 
 
-@register('05.05 08.05 X.09',34,n=('Деревьев',10,1,35,1),depth=('Глубина',5,1,10,1),m=('Признаков на узел',1,1,2,1),boot=('Строки',1,['Все','Бутстрэп']),alpha=('Усечение α',0,0,.2,.005),final=('Итоговый тест',0,['Скрыт','Открыть после выбора']))
+@register('05.06 08.06 X.09',34,n=('Деревьев',10,1,35,1),depth=('Глубина',5,1,10,1),m=('Признаков на узел',1,1,2,1),boot=('Строки',1,['Все','Бутстрэп']),alpha=('Усечение α',0,0,.2,.005),final=('Итоговый тест',0,['Скрыт','Открыть после выбора']))
 def forest(rng,t,e,n,depth,m,boot,alpha,final):
     from sklearn.datasets import make_moons
     from sklearn.model_selection import train_test_split

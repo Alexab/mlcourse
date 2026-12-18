@@ -148,7 +148,7 @@ def pseudo(rng,t,e,mode,thr,n,flip):
         stepLimit=i if not len(candidates) else 10,classNames=['A','B'],points=np.c_[x,seen],emphasis=original.astype(int),activeRow=i)
 
 
-@register('07.07',20,subgroup=('Группа XR',0,['Все','Только x ≥ 0','Только x < 0']),mode=('Цель',0,['TSVM','XR']),strength=('Сила ограничения',1,0,5,.1),target=('Ожидаемая доля B',.3,.05,.95,.05))
+@register('07.07 07.08',20,subgroup=('Группа XR',0,['Все','Только x ≥ 0','Только x < 0']),mode=('Цель',0,['TSVM','XR']),strength=('Сила ограничения',1,0,5,.1),target=('Ожидаемая доля B',.3,.05,.95,.05))
 def semi(rng,t,e,mode,strength,target,subgroup):
     x=np.r_[rng.normal(-1.3,.43,12),rng.normal(1.2,.43,8)]
     mask=[np.ones(len(x),bool),x>=0,x<0][subgroup if mode else 0]

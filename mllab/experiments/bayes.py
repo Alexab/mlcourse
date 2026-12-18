@@ -56,8 +56,10 @@ def density(rng,t,e,h,kind,adapt):
         lines=[curve('Плотность',u,f.sum(0)),curve('Вклад',u,f[t])],points=np.c_[x,np.zeros((len(x),2))])
 
 
-@register('06.05 06.06',43,mode=('Ковариации',1,['Общая LDA','Свои QDA','Диагональные']),rho=('Корреляция',.7,-1,1,.05),lam=('Добавка λ',.05,0,1,.01),out=('Выброс',0,0,6,.25),trim=('Исключить из каждого класса',0,0,3,1))
+@register('06.06 06.07 06.08',43,mode=('Ковариации',1,['Общая LDA','Свои QDA','Диагональные']),rho=('Корреляция',.7,-1,1,.05),lam=('Добавка λ',.05,0,1,.01),out=('Выброс',0,0,6,.25),trim=('Исключить из каждого класса',0,0,3,1))
 def lda(rng,t,e,mode,rho,lam,out,trim):
+    # The paired LDA/QDA lessons must show exactly the same observations.
+    rng=np.random.default_rng(42)
     sets=[]
     for j in [0,1]:
         a,b=rng.normal(size=(2,22))

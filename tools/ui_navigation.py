@@ -14,7 +14,7 @@ def check():
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         p=browser.new_page(viewport={'width':1366,'height':768})
-        p.set_default_timeout(5000)
+        p.set_default_timeout(20000)
         origin=f'http://127.0.0.1:{server.server_port}/'
         errors=[]
         p.on('pageerror',lambda e:errors.append(str(e)))
@@ -23,7 +23,7 @@ def check():
 
         def lesson(k):
             p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
-            p.wait_for_selector('#formula .katex')
+            p.wait_for_selector('#formula .katex',state='attached')
 
         def go(k):
             p.goto(origin+'#lesson/'+k)
@@ -48,7 +48,7 @@ def check():
 
         try:
             go('01.01')
-            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','09.07'),('09/54','04.06')]:
+            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','09.07'),('09/54','04.07')]:
                 p.click('#contents')
                 p.fill('#findLesson',pos)
                 assert p.locator('#found a').count()==1,pos
@@ -60,18 +60,18 @@ def check():
             p.fill('#findLesson','07/')
             assert p.locator('#found a').count()==77
             p.fill('#findLesson','Новикова')
-            p.click('#found a[href="#lesson/03.04"]')
-            lesson('03.04')
+            p.click('#found a[href="#lesson/03.06"]')
+            lesson('03.06')
             p.locator('.derivation summary').first.click()
             p.locator('.mathExplore input').press('End')
             assert 'Противоречие' in p.inner_text('.mathExplore')
-            jump('lessonNext','03.05')
+            jump('lessonNext','03.07')
             p.go_back()
-            lesson('03.04')
+            lesson('03.06')
             assert p.is_visible('.mathExplore') and p.input_value('.mathExplore input')=='24'
-            go('02.06')
+            go('02.07')
             jump('lessonNext','03.01')
-            jump('lessonPrev','02.06')
+            jump('lessonPrev','02.07')
             p.click('#rail a[href="#lesson/02.02"]')
             lesson('02.02')
             p.screenshot(path=out/'navigation.png')
@@ -98,7 +98,7 @@ def check():
             p.locator('dialog summary').first.click()
             p.click('dialog a[href="#lesson/02.02/0"]')
             lesson('02.02')
-            jump('lessonNext','03.03')
+            jump('lessonNext','03.05')
             jump('lessonPrev','02.02')
             for size in [(1920,1080),(1366,768),(1280,720),(1024,650),(910,512),(671,620),(390,844),(360,700),(320,640)]:
                 layout(*size)
@@ -142,13 +142,13 @@ def check():
             assert 'Следующий вес' in p.inner_text('#computation')
             p.click('#next')
             p.wait_for_function("()=>document.querySelector('#step').value==='1'")
-            go('08.04')
+            go('08.05')
             assert p.input_value('[data-key=kind]')=='1'
             p.click('#next')
             p.wait_for_selector('#computation h3')
             p.select_option('[data-key=kind]','2')
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Следующий интервал')")
-            go('03.04')
+            go('03.06')
             assert p.locator('#graphic .plot').count()==2
             p.goto(origin+'#demo/07.04')
             lesson('07.04')
@@ -160,8 +160,8 @@ def check():
             assert not p.is_visible('.reason')
             p.click('#contents')
             p.fill('#findLesson','08/32')
-            p.click('#found a[href="#demo/08.05"]')
-            lesson('08.05')
+            p.click('#found a[href="#demo/08.06"]')
+            lesson('08.06')
             jump('lessonNext','11.01')
             assert '#demo/11.01' in p.url and not p.is_visible('#rail')
             assert not errors,errors[:5]

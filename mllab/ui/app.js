@@ -1,3 +1,4 @@
+import {illustration,setupFigures} from './reading.js'
 import {illustrate} from './derivations.js'
 import {frame} from './steps.js'
 import {esc,num,charts,table,color,surface} from './plots.js'
@@ -5,15 +6,15 @@ const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
 let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
 const deepening={
- '01.01':'00.01','01.02':'00.02 00.03 P.01','01.03':'09.01 09.02','01.04':'00.04 X.17','01.05':'P.01',
- '02.01':'X.01','02.02':'P.02','02.03':'P.02','02.04':'X.02','02.05':'X.03','02.06':'X.02 09.07',
- '03.01':'09.06','03.02':'X.03 P.03','03.03':'X.03','03.04':'P.03','03.05':'X.04 X.20 P.03','03.06':'X.06','03.07':'09.03 09.04 X.19',
- '04.01':'X.05','04.02':'X.05','04.03':'X.05','04.04':'P.04','04.05':'X.06 P.04','04.06':'09.08 P.08',
- '05.01':'X.07','05.02':'X.07','05.03':'X.08 X.10','05.04':'X.09 P.05','05.05':'X.17 P.05',
- '06.01':'X.11','06.02':'X.11','06.03':'X.12 P.06','06.04':'X.02','06.05':'X.12 09.01','06.06':'09.05 X.19',
+ '01.01':'00.01','01.02':'00.02 00.03 P.01','01.03':'09.01 09.02','01.04':'00.04 X.17','01.06':'P.01',
+ '02.01':'X.01','02.02':'P.02','02.03':'P.02','02.04':'X.02','02.05':'X.03','02.07':'X.02 09.07',
+ '03.01':'09.06','03.02':'X.03 P.03','03.05':'X.03','03.06':'P.03','03.07':'X.04 X.20 P.03','03.09':'X.06','03.10':'09.03 09.04 X.19',
+ '04.01':'X.05','04.02':'X.05','04.03':'X.05','04.04':'P.04','04.05':'X.06 P.04','04.07':'09.08 P.08',
+ '05.01':'X.07','05.02':'X.07','05.04':'X.08 X.10','05.05':'X.09 P.05','05.06':'X.17 P.05',
+ '06.01':'X.11','06.02':'X.11','06.03':'X.12 P.06','06.04':'X.02','06.05':'X.12 09.01','06.08':'09.05 X.19',
  '07.01':'X.13','07.02':'X.14 X.15 P.07','07.03':'X.13','07.04':'X.13','07.05':'X.13 P.09','07.06':'P.09','07.07':'X.04 P.09',
- '08.01':'X.18','08.02':'X.16 P.10','08.03':'P.10','08.04':'X.16 P.10','08.05':'X.17',
- '11.01':'X.23','11.02':'P.11','11.03':'X.21 P.11','11.04':'X.22','11.05':'P.12','11.06':'X.24 P.12','11.07':'X.23','11.08':'X.24',
+ '08.01':'X.18','08.02':'X.16 P.10','08.03':'P.10','08.05':'X.16 P.10','08.06':'X.17',
+ '11.01':'X.23','11.02':'P.11','11.03':'X.21 P.11','11.04':'X.22','11.06':'P.12','11.07':'X.24 P.12','11.08':'X.23','11.11':'X.24',
 }
 const views=new Map(),backlinks=new Map()
 let lastRead,restoreReading=false,navEpoch=0
@@ -126,8 +127,8 @@ function home(){
  let list=core(),done=list.filter(u=>course.progress[u.id]===3).length
  let next=list.find(u=>course.progress[u.id]!==3&&u.requires.every(d=>course.progress[d]===3))||list[0]
  let modules=[...new Set(list.map(u=>u.id.slice(0,2)))]
- root.innerHTML=`<div class="wrap"><section class="hero"><div><div class="eyebrow">Интерактивный курс　 /　9 лекций</div><h1>Машинное обучение</h1><p>Меняйте данные, вычисляйте прогноз и проверяйте свои гипотезы на работающих моделях.</p><a class="btn" href="#lesson/${next.id}">${done===55?'Повторить':Object.keys(course.progress).length?'Продолжить':'Начать курс'}　${next.id}　→</a></div>${hero()}</section>
- <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из 55 занятий · около 21 ч</small><button id="routes">Маршруты по темам</button></div></div>
+ root.innerHTML=`<div class="wrap"><section class="hero"><div><div class="eyebrow">Интерактивный курс　 /　${modules.length} лекций</div><h1>Машинное обучение</h1><p>Меняйте данные, вычисляйте прогноз и проверяйте свои гипотезы на работающих моделях.</p><a class="btn" href="#lesson/${next.id}">${done===list.length?'Повторить':Object.keys(course.progress).length?'Продолжить':'Начать курс'}　${next.id}　→</a></div>${hero()}</section>
+ <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из ${list.length} · около ${num(Math.round(list.reduce((t,v)=>t+v.minutes,0)/6)/10)} ч</small><button id="routes">Маршруты по темам</button></div></div>
  <div class="grid">${modules.map((m,i)=>{
  let items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
  return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${items.reduce((x,v)=>x+v.minutes,0)} мин</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
@@ -243,7 +244,7 @@ function move(t,manual=true){
 function showResult(c,s){
  c.scene=s;c.state=structuredClone(s.state);c.compare?.()
  $('#modelTitle').textContent=s.title
- const [action,detail]=frame(c.unit.engine,s)
+ const [action,detail]=s.caption||frame(c.unit.engine,s)
  $('#frameTitle').textContent=action
  $('#frameDetail').textContent=detail
  const last=s.stepLimit??c.unit.steps
@@ -254,7 +255,10 @@ function showResult(c,s){
  $('#exportPic').hidden=!$('#graphic svg')
  for(const el of all('[data-key]')){
    const p=s.state.params,engine=c.unit.engine
-   const hidden=(engine==='optimize'&&(
+   const locked={
+     '02.05':['mode','delta'],'03.02':['mode'],'03.09':['mode'],'04.05':['penalties'],'06.06':['mode'],'07.07':['mode','target','subgroup'],'08.03':['kind'],'11.04':['drop','train','bn'],'11.08':['mode','f','output'],'11.09':['mode'],'11.10':['output']
+   }
+   const hidden=locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
        (c.unit.id==='03.01'&&p.mode===0&&el.dataset.key==='mode')||
        (['noise','batch'].includes(el.dataset.key)&&![1,2,3].includes(p.mode))))||
        (engine==='multi'&&p.mode===0&&['a','b','c'].includes(el.dataset.key))||
@@ -360,6 +364,8 @@ function showResult(c,s){
 function controls(c){
  const u=c.unit
  $('#knobs').innerHTML=Object.entries(u.controls).map(([k,a])=>`<label>${esc(a[0])} ${a.length===3?`<select data-key="${k}">${a[2].map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>`:`<output id="val-${k}"></output><input data-key="${k}" type="range" min="${a[2]}" max="${a[3]}" step="${a[4]}">`}</label>`).join('')
+ if(u.id==='03.08')$('[data-key=mode] option[value="0"]').remove()
+ if(u.id==='03.03')$('[data-key=mode] option[value="4"]').remove()
  for(let el of all('[data-key]'))el.oninput=()=>{
     stop()
     if(c.scene.clusterMode&&el.dataset.key==='start')for(let j=1;j<=5;j++)delete c.state.edits[-j]
@@ -384,7 +390,15 @@ function controls(c){
  }
  $('#reset').onclick=()=>{stop();if($('#angle'))$('#angle').value=-26;c.state=structuredClone(c.initial);c.undo=[];$('#undo').disabled=true;updateKnobs();rerender(0)}
  $('#undo').onclick=()=>{if(c.undo.length){c.state=c.undo.pop();rerender(0)}$('#undo').disabled=!c.undo.length}
- $('#zoom').onclick=()=>{root.classList.toggle('full');$('#zoom').textContent=root.classList.contains('full')?'Вернуть текст':'Крупнее'}
+ $('#zoom').onclick=()=>{
+   const before=scrollY
+   const full=root.classList.toggle('full'),lab=$('.lab')
+   $('#zoom').textContent=full?'Вернуться к тексту':'Крупнее'
+   if(full){
+     c.readY=before;c.placeholder=document.createComment('place')
+     lab.before(c.placeholder);$('.study').append(lab);lab.scrollIntoView({block:'start'})
+   }else{c.placeholder.replaceWith(lab);scrollTo(0,c.readY)}
+ }
  if($('#fullscreen'))$('#fullscreen').onclick=async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await document.body.requestFullscreen()}
  $('#exportData').onclick=()=>download(u.id+'-experiment.json',JSON.stringify({...c.scene,unit:u.id,version:course.version},null,2))
  $('#importData').onclick=()=>$('#importFile').click()
@@ -437,13 +451,39 @@ function pins(c){
  }
  c.compare=compare;compare()
 }
+function chapterText(u){
+ let out='',lines=[]
+ function flush(){if(lines.length)out+=paper(lines.splice(0).join('\n'))}
+ for(const {kind,content} of u.blocks){
+   if(kind==='figure'){flush();out+=illustration(content)}
+   if(kind==='scheme'){flush();out+='<ol class="scheme">'+content.map(step=>'<li>'+esc(step)+'</li>').join('')+'</ol>'}
+   if(['heading','text','formula'].includes(kind))lines.push(content)
+ }
+ flush()
+ return out
+}
+function placeSections(c){
+ const u=c.unit
+ if(c.demo)return
+ const lab=$('.lab'),ex=$('#explanation')
+ $('#insertLab').append(lab)
+ setupFigures(ex)
+ const toc=$('#localContents')
+ const headings=all('#explanation>h3,#explanation>.mini h3,#modelTitle,#conclusion')
+ headings.forEach((el,i)=>{
+   const button=document.createElement('button')
+   button.textContent=el.id==='modelTitle'?'Интерактивная модель':el.textContent
+   button.onclick=()=>{toc.open=false;el.scrollIntoView({block:'start'});el.tabIndex=-1;el.focus({preventScroll:true})}
+   toc.append(button)
+ })
+}
 async function openLesson(key,demo=false,newTry=false){
  const expected=location.hash
  const r=await api(demo?'demo':newTry?'new':'open',{unit:key})
  if(location.hash!==expected)return
  if(r.progress)course.progress=r.progress
  const c=current={...r,demo,hash:location.hash,undo:[]},u=c.unit,a=c.attempt
- let missing=u.requires.filter(d=>course.progress[d]!==3)
+
  const initial=await call('scene',{state:{seed:demo?0:a.seed}})
  c.initial=structuredClone(initial.state)
  const result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
@@ -459,16 +499,20 @@ async function openLesson(key,demo=false,newTry=false){
  <div class="study">${demo?'':`<aside id="rail" aria-label="Занятия раздела">${rail(c)}</aside>`}<div class="reading" tabindex="-1"><div class="panel">
  <div class="tabs">${(demo?[['theory','Сценарий'],['code','Python']]:[['theory',u.lab?'Работа':'Теория'],['code','Python'],['tasks',u.lab?'Проверка':'Практика'],['notes','Выводы']]).map(([k,s])=>`<button data-tab="${k}">${s}</button>`).join('')}</div>
  <div id="theory" data-page>
- ${!demo&&missing.length?`<details class="compact"><summary>Полезно вспомнить · ${missing.length}</summary>${missing.map(d=>line(unit(d))).join('')}</details>`:''}
+ ${!demo?`<details id="localContents"><summary>Разделы занятия</summary></details>`:''}
+ ${!demo&&u.recap.length?`<details class="compact"><summary>Полезно вспомнить · ${u.recap.length}</summary>${u.recap.map(d=>line(unit(d.id))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
  ${u.lead?`<p class="lead">${inline(u.lead)}</p>`:''}
+ ${!demo&&u.reading.example?`<div class="opening"><p>${inline(u.reading.example)}</p></div>`:''}
  ${u.lab?`<h2>Задача</h2><p>${esc(u.lab)}</p><button class="primary" data-goto="code">Открыть программу</button>`:''}
  ${demo?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка демонстрации · 3–7 мин</summary><p>Перед демонстрацией повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на обсуждение, 2–4 мин на эксперимент, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
- <div class="paper" id="explanation" ${demo?'hidden':''}>${paper(u.body)}${u.details.map(derivation).join("")}
+ <div class="paper" id="explanation" ${demo?'hidden':''}>${chapterText(u)}
+ ${demo?'':`<section class="studyGuide"><h3>Как читать модель</h3><p>${inline(u.reading.guide)}</p>${u.experiment?'<p>'+inline(u.experiment)+'</p>':''}</section><div id="insertLab"></div>`}
+ ${u.details.map(derivation).join("")}
  ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}
  ${u.example?`<details class="note"><summary>Вычисление на примере</summary><p>${esc(u.example.story)} ${esc(u.example.question)}</p><pre class="script">${esc(u.example.code)}</pre><b>Ответ　${u.example.answer}</b><p>${esc(u.example.reason)}</p></details>`:''}</div>
- <h3>Проверьте на модели</h3><p>${inline(u.experiment||'Сравните результаты для двух наборов параметров.')}</p>
- <button class="inspectModel">Перейти к модели</button>
+ ${demo?`<h3>Проверьте на модели</h3><p>${inline(u.reading.guide)}</p><p>${inline(u.experiment)}</p><button class="inspectModel">Перейти к модели</button>`:`<div class="row follow"><button data-goto="code">Открыть Python</button><button class="inspectModel">Вернуться к модели ↑</button></div>`}
  ${u.predict?`<div class="selfcheck"><strong>${demo?'Вопрос для обсуждения':'Вопрос для самопроверки'}</strong><p>${inline(u.predict)}</p></div>`:''}
+ ${!demo?`<section class="takeaway"><h3 id="conclusion">Что мы выяснили</h3><p>${inline(u.reading.result)}</p></section>`:''}
  ${!demo&&deepening[key]?`<details class="branch"><summary>Углубление и практика по выбору</summary>${deepening[key].split(' ').map(id=>line(unit(id))).join('')}</details>`:''}
  <div class="row">${!demo?'<button class="primary" data-goto="tasks">К практике →</button>':''}<button id="references">Источники</button></div>
  ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict" class="section">Дополнительно · предположить результат</button><div id="forecast"></div></div>':''}
@@ -489,6 +533,8 @@ async function openLesson(key,demo=false,newTry=false){
  <details id="tablePanel" open><summary>Вычисления</summary><div id="computation"></div></details>
  <div class="row"><button id="pin">Сохранить результат</button><button id="exportData">Данные ↓</button><button id="importData">Воспроизвести</button><input id="importFile" type="file" accept=".json" hidden><button id="exportPic">График ↓</button></div><div id="pins"></div>
  </div></aside></div>`
+ placeSections(c)
+ if(demo)setupFigures($('#explanation'))
  illustrate(key,$('#explanation .derivation'))
  $('#contents').onclick=()=>contents(c)
  $('#topLesson').onclick=()=>window.scrollTo(0,0)
@@ -498,12 +544,13 @@ async function openLesson(key,demo=false,newTry=false){
    el.getAnimations().forEach(a=>a.cancel())
    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el.animate([{outline:'3px solid #228778'},{outline:'3px solid transparent'}],{duration:1200})
  }
- $('#toText').onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(!busy)goTab('theory');jump('.reading')}
- $('#toControls').onclick=()=>jump('#settingsTitle')
- $('#toPlot').onclick=$('.inspectModel').onclick=()=>jump('.lab')
+ $('#toText').onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(busy)return;if(tab!=='theory')switchView('theory');else jump('.reading')}
+ const modelJump=target=>{if(!demo&&tab!=='theory')goTab('theory');jump(target)}
+ $('#toControls').onclick=()=>modelJump('#settingsTitle')
+ $('#toPlot').onclick=$('.inspectModel').onclick=()=>modelJump('.lab')
  if(!demo)all('#theory .item').forEach(el=>el.onclick=()=>backlinks.set(el.hash,c.hash))
  alignRail()
- $('#references').onclick=()=>modal('Источники',Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')+'<a href="#help">Словарь и лицензии</a>')
+ $('#references').onclick=()=>modal('Источники',Object.entries(course.sources).filter(([id])=>!id.startsWith('teaching_')||id==='teaching_'+u.reading.ref).sort(([a],[b])=>Number(b.startsWith('teaching_'))-Number(a.startsWith('teaching_'))).map(([,s])=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')+'<a href="#help">Словарь и лицензии</a>')
  if(demo)$('#conceal').onclick=()=>{
    const hidden=root.classList.toggle('conceal')
    $('#conceal').textContent=hidden?'Показать ответ':'Скрыть ответ'
@@ -514,10 +561,19 @@ async function openLesson(key,demo=false,newTry=false){
 
  controls(c);showResult(c,result);editor(c);tasks(c);inlineTerms()
  if($('#predict'))$('#predict').onclick=()=>predict(c)
- all('[data-tab]').forEach(x=>x.onclick=()=>goTab(x.dataset.tab))
- all('[data-goto]').forEach(x=>x.onclick=()=>{goTab(x.dataset.goto);$('.reading').scrollIntoView()})
+ all('[data-tab]').forEach(x=>x.onclick=()=>switchView(x.dataset.tab))
+ all('[data-goto]').forEach(x=>x.onclick=()=>switchView(x.dataset.goto))
  goTab('theory')
  if(!newTry)resumeView(c)
+}
+function switchView(name){
+ if(name===tab)return
+ stop()
+ const y=current.positions??={}
+ y[tab]=scrollY
+ goTab(name)
+ if(y[name]!=null)scrollTo(0,y[name])
+ else $('.reading').scrollIntoView({block:'start'})
 }
 function goTab(name){
  tab=name
@@ -534,12 +590,12 @@ function progress(c,values){
 }
 function editor(c){
  const u=c.unit,required=u.tasks.find(q=>q.codeRequired)
- $('#code').innerHTML=`${required?`<div class="note">${esc(required.story+' '+required.question)}<p>Запишите выражение для result через переменные. При запуске проверим ещё три набора значений.</p></div>`:''}
+ $('#code').innerHTML=`<h3>${esc(u.title)}</h3>${u.example&&!u.reading.code?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p>${required?'<pre class="script">'+esc(u.example.code)+'</pre>':''}<p>${esc(u.example.reason)} В примере получается ${esc(u.example.answer)}.</p>`:'<p>'+inline(u.reading.python||u.reading.guide)+'</p>'}<p>${u.lab?'Реализуйте функцию по условию работы.':required?'В функции solve замените None выражением через аргументы.':'Запустите расчёт, затем измените только один из входных параметров. Объясните изменение числа в выводе.'}</p>${required?`<div class="note">${esc(required.story+' '+required.question)}<p>Запишите выражение для result через переменные. При запуске проверим ещё три набора значений.</p></div>`:''}
  <textarea id="source" class="code" spellcheck="false" wrap="off" aria-label="Программа Python" ${c.demo?'readonly':''}></textarea>
  ${c.demo?'':`<div id="codeActions" class="row"><button id="run" class="primary">▶ Запустить</button>${u.lab?'<button id="assess">Проверить функцию</button>':''}<button id="halt" disabled>Стоп</button><button id="save">Сохранить</button><button id="reload">Перечитать</button><button id="folder">Папка</button><button id="selectEdit">К правке</button></div>
  <small id="file"></small><p class="compact">Программа выполняется с вашими правами на этом компьютере. Запускайте только знакомый код. Лимит ${u.lab?60:20} с.</p>
  <pre class="script" id="console" role="status">Здесь появится результат запуска.</pre>
- <div class="row"><button id="outputFolder" hidden>Файлы запуска</button><button data-goto="tasks">К проверке →</button></div>`}`
+ <p>${inline(u.reading.result)}</p><div class="row"><button id="outputFolder" hidden>Файлы запуска</button><button data-goto="tasks">К проверке →</button></div>`}`
  const area=$('#source')
  area.value=c.source.text
  if(c.demo)return
@@ -597,7 +653,7 @@ function editor(c){
 function tasks(c){
  if(c.demo)return
  const u=c.unit,a=c.attempt
- $('#notes').innerHTML=`<h3>Что вы заметили?</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="9" aria-label="Выводы"></textarea>
+ $('#notes').innerHTML=`<p>${inline(c.unit.reading.result)}</p><h3>Что вы заметили?</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="9" aria-label="Выводы"></textarea>
  ${u.route==='extra'?'<button class="primary" id="reflect">Завершить занятие</button>':'<button id="writeNote">Сохранить выводы</button>'}`
  $('#note').value=a.note
  $('#note').oninput=e=>{a.note=e.target.value;clearTimeout(saveTimer);saveTimer=setTimeout(()=>remember(c),600)}
@@ -608,8 +664,8 @@ function tasks(c){
    return
  }
  $('#tasks').innerHTML=`<p>У каждого пункта свои числа. Округляйте до четырёх знаков после запятой.</p>`+u.tasks.map((q,i)=>`<div class="task">
- <h3>${['1 · Расчёт','2 · Изменение условий','3 · Перенос'][i]}</h3>
- <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong></p><div class="row">
+ <h3>${['1 · Расчёт','2 · Объяснение результата','3 · Перенос'][i]}</h3>
+ <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong>${i===1?' После расчёта объясните своими словами, почему получился такой результат. Объяснение можно записать в «Выводах».':''}</p><div class="row">
  ${q.codeRequired?'<button data-goto="code">Решить в Python</button><small id="codeStatus">Запустите программу для этого варианта.</small>':`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
  <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+'<button class="primary" id="submit">Проверить ответы</button>'
  if(u.bonus)bonus(c,u.bonus)
@@ -632,7 +688,7 @@ function tasks(c){
 function reportBody(data){
  let n=core().filter(u=>data.progress[u.id]===3).length
  const date=t=>new Date(t*1000).toLocaleString('ru-RU')
- return `<h1>Машинное обучение · отчёт</h1><p>MLLab ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из 55</p>
+ return `<h1>Машинное обучение · отчёт</h1><p>MLLab ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>
  <div class="panel"><h2>Прогресс</h2>${table(['Занятие','Тема','Результат'],course.units.filter(i=>i.route==='core'||i.id in data.progress).map(i=>[i.id,i.title,status(data.progress[i.id])]))}</div>
  <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p><p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
  <h2 class="section">Сохранённые результаты</h2>${data.pins.map(p=>`<section class="panel"><h3>${p.unit} · ${esc(p.label)}</h3><p>${date(p.created)} · шаг ${p.state.t} · вариант ${p.state.seed}</p><p>${esc(Object.entries(p.state.params).map(([k,v])=>k+' = '+num(v)).join(', '))}</p>${table(['Показатель','Значение'],Object.entries(p.metrics))}${p.figure?`<div class="shot">${p.figure}</div>`:''}</section>`).join('')}`
@@ -834,12 +890,23 @@ function directions(c){
  <div class="jumps" role="group" aria-label="Перейти внутри занятия"><button id="toText" title="Перейти к объяснению">${c.demo?'К сценарию':c.unit.lab?'К задаче':'К теории'}</button><button id="toPlot" title="Перейти к интерактивной модели">К модели</button><button id="toControls" title="Прокрутить к настройкам модели">К настройкам</button></div>
  ${link(-1,'lessonPrev','Предыдущее')}${link(1,'lessonNext','Следующее')}</div>`
 }
+function quickSections(c){
+ if(c.demo)return ''
+ return '<div class="quickSections">'+[['theory','Чтение'],['code','Python'],['tasks','Практика'],['notes','Выводы']].map(([key,title])=>'<button data-quick="'+key+'">'+title+'</button>').join('')+'</div>'
+}
+document.addEventListener('click',e=>{
+ const target=e.target.closest('button[data-quick]')
+ if(!target||!current||busy)return
+ if(dlg.open)dlg.close()
+ if(root.classList.contains('full'))$('#zoom').click()
+ switchView(target.dataset.quick)
+})
 function rail(c){
  const {list,at,title,to,custom,part}=itinerary(c),section=custom?list:group(part)
  const n=section.filter(u=>course.progress[u.id]===3).length
  const name=custom?title:part==='X'||part==='P'?title:'Лекция '+part
  return `<div class="sidehead"><b>${esc(name)}</b> <small>${n} / ${section.length}</small></div>${pct(n,section.length)}
- <div class="outline">${section.map(u=>`<a href="${to(u.id)}" ${u.id===list[at].id?'aria-current="page"':''}><b>${course.progress[u.id]===3?'✓ ':''}${u.id}</b>${esc(u.title)}</a>`).join('')}</div>
+ ${quickSections(c)}<div class="outline">${section.map(u=>`<a href="${to(u.id)}" ${u.id===list[at].id?'aria-current="page"':''}><b>${course.progress[u.id]===3?'✓ ':''}${u.id}</b>${esc(u.title)}</a>`).join('')}</div>
  <div class="sidelinks">${custom?`<a href="#lesson/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Словарь и источники</a><a href="#home">Все лекции</a></div>`
 }
 function alignRail(){
@@ -849,7 +916,7 @@ function alignRail(){
 function contents(c){
  const {list,to,part,custom,title}=itinerary(c),mode=c.demo?'demo':'lesson'
  const sections=[...new Set(course.units.map(u=>u.id.split('.')[0]))]
- modal('Содержание курса',`<input type="search" id="findLesson" placeholder="Тема, занятие или слайд 07/24" aria-label="Поиск занятия">
+ modal('Содержание курса',`${quickSections(c)}<input type="search" id="findLesson" placeholder="Тема, занятие или слайд 07/24" aria-label="Поиск занятия">
  <div class="row spread compact"><a href="#${c.demo?'demo':'home'}">${c.demo?'Все демонстрации':'Программа курса'}</a>${custom?`<a href="#${mode}/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Справочник</a></div><div id="found"></div>`)
  const input=$('#findLesson')
  input.oninput=()=>{
@@ -897,4 +964,3 @@ function resumeView(c){
    document.fonts.ready.then(()=>{if(c===current)window.scrollTo(0,v.y)})
  }
 }
-

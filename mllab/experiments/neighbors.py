@@ -52,11 +52,13 @@ def knn(rng,t,e,k,mode,u,v):
     a,b=s[0]
     idx=np.argsort(dist[0],kind='stable')
     count=min(k,t)
+    contributions=w[0,idx[:count]]@np.eye(2)[y[idx[:count]]]
+    partial_a,partial_b=contributions
     return scene('Кто определяет ответ?', 'Серая область ничьей не получает класс. При совпадении с запросом в режиме 1/d голосуют только совпавшие соседи. В начале связи скрыты. Шаги 1…k открывают их по рангу. Итог учитывает все k.',
-        rf'\Gamma_A={a:.3f},\quad\Gamma_B={b:.3f}',
-        {'Фактическое k':k,'Решение':{0:'A',1:'B',-1:'ничья'}[winner(s)[0]],'Перевес A':a-b},
+        rf'\Gamma_A^{{({count})}}={partial_a:.3f},\quad\Gamma_B^{{({count})}}={partial_b:.3f}',
+        {'Фактическое k':k,'Решение':{0:'A',1:'B',-1:'ничья'}[winner(s)[0]],'Перевес A':a-b,'Открыто A':partial_a,'Открыто B':partial_b},
         ['№','Класс','d','Ранг','Вес'],[(i+1,'AB'[j],r,l+1,z) for i,j,r,l,z in zip(ids,y,dist[0],idx.argsort(),w[0])],
-        **cloud(x,y,ids,focus=q,stepLimit=k,bars=[('A',a),('B',b)],links=[[q,x[i]] for i in idx[:count]],active=idx[count-1] if count else -1,
+        **cloud(x,y,ids,focus=q,stepLimit=k,bars=[('A · открыто',partial_a),('B · открыто',partial_b)],links=[[q,x[i]] for i in idx[:count]],active=idx[count-1] if count else -1,
             heat=field(lambda a:winner(votes(cdist(a,x),y,k,mode)[1]))))
 
 
@@ -100,7 +102,7 @@ def parzen(rng,t,e,h,kind,adapt,u,v):
           lines=[curve('Ширина',u+r*np.cos(theta),v+r*np.sin(theta))] if r<6 else []))
 
 
-@register('02.05',15, True, mode=('Алгоритм',0,['STOLP','Потенциалы']),sample=('Данные',0,['Две пары облаков','Случайная выборка']),h=('Радиус',1,.2,3,.1),delta=('Порог шума',-.7,-1,0,.05))
+@register('02.05 02.06',15, True, mode=('Алгоритм',0,['STOLP','Потенциалы']),sample=('Данные',0,['Две пары облаков','Случайная выборка']),h=('Радиус',1,.2,3,.1),delta=('Порог шума',-.7,-1,0,.05))
 def stolp(rng,t,e,mode,h,delta,sample):
     base=None
     if not sample:
@@ -138,7 +140,7 @@ def stolp(rng,t,e,mode,h,delta,sample):
         **cloud(x,y,ids,stepLimit=step,active=last,emphasis=weights,heat=field(lambda a:winner(kernel(cdist(a,x)/h,4)@(np.eye(2)[y]*weights[:,None])))))
 
 
-@register('02.06 X.02',10,h=('Ширина h',.8,.1,3,.1),kind=('Ядро',4,KERNELS),k=('Соседей k',5,1,12,1),n=('Число точек',25,12,80,1))
+@register('02.07 X.02',10,h=('Ширина h',.8,.1,3,.1),kind=('Ядро',4,KERNELS),k=('Соседей k',5,1,12,1),n=('Число точек',25,12,80,1))
 def nw(rng,t,e,h,kind,k,n):
     x=np.sort(rng.uniform(-3,3,n))
     y=np.sin(1.7*x)+rng.normal(0,.26,n)

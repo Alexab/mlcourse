@@ -180,3 +180,68 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 .observations .alarm{border-top-color:#233b62}
 .observations .mistake{background:#ffdfbd;color:#823710}
 @media(max-width:490px){.observations{grid-template-columns:repeat(4,1fr)}}
+
+/* Course reader. The model stays in the same document, including its state. */
+main:not(.demo):not(.full) .study{display:grid;grid-template-columns:minmax(0,900px);justify-content:center;gap:clamp(16px,3vw,54px)}
+@media(min-width:1200px){
+ main:not(.demo):not(.full) .study{grid-template-columns:clamp(202px,18vw,265px) minmax(0,900px)}
+}
+main:not(.demo) .intro{max-width:1210px;margin-inline:auto}
+main:not(.demo) .reading>.panel{padding:0 clamp(16px,3.8vw,52px) 36px}
+main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
+.reading,.lab,.paper h3,#conclusion{scroll-margin-top:68px}
+.reading .paper p,.reading #theory>p,.opening p,.takeaway p{font-size:17px;line-height:1.67;margin:13px 0}
+.reading .paper>h3,.takeaway h3,.studyGuide h3{margin:30px 0 12px;font-size:21px;line-height:1.3}
+.reading .paper>h3:first-child{margin-top:22px}
+#localContents{margin:4px 0 12px;color:var(--green)}
+#localContents button{display:block;text-align:left;background:none;border:0;border-left:2px solid #cde2dc;margin:3px 4px;border-radius:0;color:var(--green)}
+#localContents button:hover{background:#edf7f4}
+.opening{border-left:3px solid #bd6237;padding-left:17px;margin:18px 0 26px}
+.takeaway{padding:18px 22px;background:#e6f4f0;border-radius:10px;margin:20px 0}
+.takeaway h3{margin:0;font-size:18px}.takeaway p{margin-bottom:0}
+#insertLab>.lab{margin:16px -25px 24px;min-width:0}
+#insertLab .panel{border-color:#b9d1c9;padding:18px;box-shadow:0 4px 14px #143b3210}
+#insertLab .figure{background:#fbfdfc}
+#insertLab .eyebrow{display:none}
+#insertLab .plot{max-height:430px}
+#insertLab .landscape .plot{max-height:340px}
+#insertLab .frame strong{color:inherit}
+#insertLab #explain{font-size:15px}
+#insertLab .lab .panel>h3{margin-top:20px}
+.follow{margin:15px 0}.studyGuide p{font-size:16px!important}
+.mini{border-radius:12px;background:#f4f8f6;padding:20px 24px;margin:23px 0;border:1px solid #d5e4de}
+.mini h3{margin:0;font-size:18px}.mini label{display:block;margin:14px 0 0;font-weight:600}
+.mini input{width:100%;margin:12px 0 2px}.mini output{color:var(--green);font-variant-numeric:tabular-nums;padding-left:10px}
+.mini .picture{margin:15px 0}.mini svg{display:block;width:100%;max-height:330px;margin:0 auto 15px}
+.mini.large{position:fixed;inset:2vh 3vw;margin:0;overflow:auto;z-index:15;box-shadow:0 0 0 100vmax #12383bc7;padding:clamp(12px,4vw,48px)}
+.mini.large svg{max-height:50vh}.mini p{font-size:15px!important;margin-bottom:0!important}
+.gauge{display:grid;grid-template-columns:minmax(90px,31%) 1fr 85px;gap:12px;align-items:center;font-size:14px}
+.gauge i{background:#e0eae5;border-radius:3px}.gauge b{display:block;height:10px;border-radius:3px}.gauge strong{text-align:right;font-variant-numeric:tabular-nums}
+.ribbon,.gates{display:flex;gap:4px;margin:15px auto;justify-content:center;flex-wrap:wrap}
+.ribbon>div,.gates>div{flex:1;padding:9px 3px;text-align:center;border-radius:5px;font-size:13px;min-width:34px}
+.ribbon .cool,.gates>div{background:#d9eee8}
+.ribbon .warm,.gates>div:nth-child(2){background:#ffe5d4}
+.gates>div{min-width:120px}.gates span{display:block}.gates span:last-child{font-size:18px;font-weight:600}
+@media(max-width:980px){#insertLab>.lab{margin-inline:0}.reading .paper p,.reading #theory>p{font-size:16px}}
+@media(max-width:670px){
+ main:not(.demo) .reading>.panel{padding:0 12px 20px}
+ #insertLab .panel,.mini{padding:12px 8px}
+ .reading,.lab,.paper h3,#conclusion{scroll-margin-top:96px}
+ .reading .paper>h3{font-size:19px}
+ .mini .gauge{font-size:12px;gap:5px;grid-template-columns:92px 1fr 75px}
+ main:not(.demo) .reading .tabs{gap:1px}
+ .ribbon>div{font-size:11px}
+}
+.scheme{list-style:none;padding:0;display:flex;align-items:stretch;gap:25px;margin:18px 0}
+.scheme li{position:relative;flex:1;background:#edf6f1;border-radius:9px;color:#114c47;display:grid;place-items:center;text-align:center;padding:11px 8px;line-height:1.35;font-size:15px}
+.scheme li+li:before{content:'→';position:absolute;left:-20px}
+@media(max-width:720px){.scheme{flex-direction:column}.scheme li+li:before{content:'↓';top:-23px;left:49%}}
+#graphic{scroll-margin-top:195px}
+#insertLab .dot{scroll-margin-top:190px}
+@media(min-width:671px){#theory .paper>p .katex{font-size:1.08em}}
+@media(max-width:670px){.ribbon{overflow:auto}.paper .katex{overflow-wrap:normal}.reading p{overflow-wrap:anywhere}}
+.quickSections{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 12px}
+.quickSections button{font-size:14px;padding:5px 8px;min-height:32px;flex:1}
+#rail .quickSections{display:grid;grid-template-columns:1fr 1fr}
+#rail .quickSections button{font-size:13px;padding:4px;min-height:29px}
+@media(max-height:600px){#rail .quickSections{display:none}}

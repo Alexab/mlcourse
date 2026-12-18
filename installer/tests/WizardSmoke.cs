@@ -18,7 +18,10 @@ internal static class WizardSmoke
         Application.DoEvents();
         var body=(Panel)Field("body");
         foreach (Control c in body.Controls)
+        {
             if (c.Visible && c.Height<=0) throw new Exception(c.Text);
+            Check(!c.Text.Contains("55 основных") && !c.Text.Contains("Опыты работают"),"Outdated course description");
+        }
         using(var full=new Bitmap(wizard.Width,wizard.Height))
         {
             wizard.DrawToBitmap(full,new Rectangle(Point.Empty,full.Size));

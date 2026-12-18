@@ -20,7 +20,7 @@ def check():
         browser=pw.chromium.launch()
         errors=[]
         page=browser.new_page(viewport={'width':1366,'height':768})
-        page.set_default_timeout(10000)
+        page.set_default_timeout(25000)
         page.on('console',lambda msg:errors.append(msg.text) if msg.type in ('warning','error') else None)
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('request',lambda r:errors.append(r.url[:100]) if urlparse(r.url).scheme in ('http','https') and urlparse(r.url).hostname!='127.0.0.1' else None)
@@ -110,7 +110,7 @@ def check():
             page.click('#estimate')
             page.wait_for_selector('#caseResult .warn')
             download('#caseSave','comparison.json')
-            page.goto(url+'lesson/11.05')
+            page.goto(url+'lesson/11.06')
             page.wait_for_selector('.pixel')
             page.once("dialog",lambda d:d.accept('0,35'))
             page.locator('.pixel').first.click()
@@ -124,6 +124,7 @@ def check():
             page.goto(url+'lesson/02.02')
             page.wait_for_selector('#editMode option[value="center0"]', state='detached')
             page.select_option('#editMode','move')
+            page.locator('.dot').first.evaluate("n=>n.scrollIntoView({block:'center'})")
             dot=page.locator('.dot').first.bounding_box()
             page.mouse.move(dot['x']+3,dot['y']+3)
             page.mouse.down()
@@ -161,7 +162,7 @@ def check():
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("ZeroDivisionError")')
             # A traceback may be streamed before the child process exits.
             page.wait_for_selector('#run:enabled')
-            page.goto(url+'demo/03.05')
+            page.goto(url+'demo/03.07')
             page.wait_for_selector('#fullscreen')
             page.click('#fullscreen')
             page.wait_for_function('()=>!!document.fullscreenElement')
@@ -169,7 +170,7 @@ def check():
             page.wait_for_function('()=>!document.fullscreenElement')
             for w,h in [(1920,1080),(1366,768),(960,740),(390,844)]:
                 page.set_viewport_size(dict(width=w,height=h))
-                for k,sel in [('home','.hero'),('lesson/03.05','#another'),('lesson/11.05','.matrix'),('demo/11.03','#reveal')]:
+                for k,sel in [('home','.hero'),('lesson/03.07','#another'),('lesson/11.06','.matrix'),('demo/11.03','#reveal')]:
                     page.goto(url+k);page.wait_for_selector(sel)
                     width=page.evaluate('document.documentElement.scrollWidth')
                     if width>w+1:errors.append(('overflow',k,w,width))

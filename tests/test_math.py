@@ -43,7 +43,7 @@ def run(key,t=0,**params):
 
 
 def test_metrics():
-    stats=run('01.05',source=1)['metrics']
+    stats=run('01.06',source=1)['metrics']
     assert stats['Precision'] is None and stats['Recall']==0
     assert stats['Accuracy']==.9661
 
@@ -57,7 +57,7 @@ def test_neighbors():
 
 
 def test_logistic():
-    s=run('03.05',1)
+    s=run('03.07',1)
     np.testing.assert_allclose(s['rows'][1][1:6],[.35378828,.07310586,-.07310586,-.56136485,1.01271431],atol=1e-7)
 
 
@@ -72,7 +72,7 @@ def test_svm():
 
 
 def test_tree():
-    rows=run('05.04')['rows']
+    rows=run('05.05')['rows']
     assert rows[2][-1]==.3
     assert rows[3][-1]==.125
 
@@ -98,7 +98,7 @@ def test_bp():
         num=[(backward(w+h,x,1)[0]-backward(w-h,x,1)[0])/(2*eps) for h in np.eye(9)*eps]
         np.testing.assert_allclose(grad,num,atol=1e-8)
     assert run('11.01',cross=-2)['metrics']['Ошибок']==0
-    assert run('11.05',stride=2)['metrics']['Ширина']==3
+    assert run('11.06',stride=2)['metrics']['Ширина']==3
 
 def test_sign_and_direction():
     for t in range(6):
@@ -107,17 +107,17 @@ def test_sign_and_direction():
         assert result['metrics']['Остаток']==pytest.approx(y-p,abs=1e-7)
     a,b=run('03.01',1,eta=.2)['rows'][:2]
     np.testing.assert_allclose(b[1:3],np.array(a[1:3])-.2*np.array(a[3:5]))
-    s=run('03.05',1,w1=0,w2=0,y=1,eta=.2)
+    s=run('03.07',1,w1=0,w2=0,y=1,eta=.2)
     np.testing.assert_allclose(s['rows'][1][1:5],[.2,-.1,.1,.6])
 
 
 def test_local_regression():
     for kernel in range(5):
-        view=run('02.06',4,kind=kernel,h=1.5)
+        view=run('02.07',4,kind=kernel,h=1.5)
         x,y,w,raw,c=np.asarray(view['rows']).T
         assert np.dot(w,y)/w.sum()==pytest.approx(view['metrics']['Надарая — Ватсон'],abs=1e-6)
         assert c.sum()==pytest.approx(view['metrics']['Надарая — Ватсон'],abs=1e-6)
-    assert run('02.05',1)['metrics']['Эталонов']>=2
+    assert run('02.06',1)['metrics']['Эталонов']>=2
 
 
 def test_posterior():
@@ -126,8 +126,8 @@ def test_posterior():
     assert z['metrics']['Порог']==.1
     assert run('06.03',1,obs=1,dup=1,alpha=0)['metrics']['Итог P(B)']==1
     assert run('06.04',kind=4)['metrics']['Площадь на экране']==pytest.approx(1,abs=.01)
-    assert run('06.06',rho=1,lam=0)['metrics']['Минимальное λᵢ']<=1e-7
-    assert run('06.06',rho=1,lam=.2)['metrics']['Минимальное λᵢ']>=.199
+    assert run('06.08',rho=1,lam=0)['metrics']['Минимальное λᵢ']<=1e-7
+    assert run('06.08',rho=1,lam=.2)['metrics']['Минимальное λᵢ']>=.199
 
 
 def test_density_and_linkage():
@@ -146,9 +146,8 @@ def test_projection_and_memory():
     assert run('09.05',rank=3)['metrics']['Ошибка восстановления']<1e-20
     for stride in [1,2]:
         for i in [0,4,8]:
-            s=run('11.05',i,stride=stride)
+            s=run('11.06',i,stride=stride)
             assert sum(r[0]*r[1] for r in s['rows'])==pytest.approx(s['metrics']['Ответ'])
     for f in [.2,.7,.95]:
-        z=run('11.07',7,mode=1,f=f,w=0)['rows']
+        z=run('11.09',7,mode=1,f=f,w=0)['rows']
         assert z[7][2]==pytest.approx(z[0][2]*f**7,abs=1e-7)
-

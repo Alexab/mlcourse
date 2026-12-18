@@ -22,7 +22,7 @@ class Store:
         for d in ['progress','projects','experiments','results','reports','backups']:
             (self.home/d).mkdir(parents=True,exist_ok=True)
         self.lock=StateLock(self.home/'progress'/'state.lock')
-        self.file=self.home/'progress'/'learn.sqlite'
+        self.file=self.home/'progress'/'learn-v6.sqlite'
         with self.db() as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS attempts (
@@ -89,7 +89,7 @@ class Store:
         return out
 
     def workfile(self,a):
-        folder=self.home/'projects'/a['unit']/f"{a['id']}-{a['seed']}"
+        folder=self.home/'projects'/a['unit']/f"v6-{a['id']}-{a['seed']}"
         folder.mkdir(parents=True,exist_ok=True)
         p=folder/'main.py'
         with self.lock:
@@ -133,7 +133,7 @@ class Store:
             events=[dict(r) for r in db.execute('SELECT * FROM events ORDER BY created')]
         if include_code:
             for a in rows:
-                path=self.home/'projects'/a['unit']/f"{a['id']}-{a['seed']}"/'main.py'
+                path=self.home/'projects'/a['unit']/f"v6-{a['id']}-{a['seed']}"/'main.py'
                 if path.exists():a['code']=path.read_text(encoding='utf-8-sig',errors='replace')[:100000]
         return dict(progress=self.progress(),attempts=rows,pins=[s for k in {a['unit'] for a in rows} for s in self.pins(k)],events=events)
 

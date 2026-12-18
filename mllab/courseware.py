@@ -18,13 +18,14 @@ MODELS = load()
 SOURCES = tomllib.loads((ROOT/'sources.toml').read_text(encoding='utf8'))
 UNITS = {u['id']:u for u in tomllib.loads((ROOT/'catalog.toml').read_text(encoding='utf8'))['unit']}
 ROUTES = {
-    'Геометрия':'02.01 02.02 03.03 04.01 04.04 07.01 07.02 07.03 07.04',
-    'Оптимизация':'01.03 03.01 03.02 03.05 03.07 04.02 04.03 08.03 11.03',
-    'Вероятности':'X.11 06.01 06.02 06.03 06.04 03.05 X.04 06.05 06.06',
-    'Обобщение':'01.04 02.03 03.07 05.04 X.09 05.05 08.05 X.17 11.04',
-    'Инженерные задачи':'01.01 01.02 01.05 03.06 05.01 06.02 06.06 08.05 P.08',
+    'Геометрия':'02.01 02.02 03.05 04.01 04.04 07.01 07.02 07.03 07.04',
+    'Оптимизация':'01.03 03.01 03.02 03.03 03.04 03.07 03.10 04.02 04.03 08.03 11.03',
+    'Вероятности':'06.01 X.11 06.02 06.03 06.04 03.07 X.04 06.05 06.06 06.07 06.08',
+    'Обобщение':'01.04 01.05 02.03 03.10 05.05 X.09 05.06 08.06 X.17 11.04',
+    'Инженерные задачи':'01.01 01.02 01.06 03.09 05.01 06.02 06.08 08.06 P.08',
     'Реализация с нуля':'P.02 P.03 P.06 P.07 P.10 P.11 P.12',
 }
+READING=json.loads((ROOT/'reading.json').read_text(encoding='utf8'))
 DETAILS=json.loads((ROOT/'details.json').read_text(encoding='utf8'))
 with (ROOT/'slide_review.tsv').open(encoding='utf8',newline='') as stream:
     SLIDE_INDEX={r['slide']:(r['study'],r['topic'],r['visible']=='1',r['unit'])
@@ -43,10 +44,11 @@ for path in sorted(ROOT.glob('*.md')):
 
 LEADS = dict(line.split(' ',1) for line in (ROOT/'orientation.txt').read_text(encoding='utf8').splitlines() if line.strip())
 
-LAB_MAP=['00.03','02.02','03.05','04.05','05.04','06.03','07.02','09.01','07.06','08.02','11.03','11.05']
+LAB_MAP=['00.03','02.02','03.07','04.05','05.05','06.03','07.02','09.01','07.06','08.02','11.03','11.06']
 
 
 def model(key):
+    if key=='P.01':return MODELS[key]
     return MODELS[LAB_MAP[int(key[2:])-1] if key.startswith('P.') else key]
 
 
@@ -65,12 +67,35 @@ def code(key,seed):
     chapter,number=key.split('.')
     if number in EXAMPLES.get(chapter,{}):return EXAMPLES[chapter][number]
     if key in LABS:return LABS[key]['starter']
-    if key in problems.BANK:return problems.starter(key,seed)
-    return ('from mllab.experiments import load\n'
-            f'model = load()["{key}"]\n'
-            '# Измените номер шага или значение параметра.\n'
-            'state = model.create()\nstate["t"] = 1\n'
-            'print(state["params"])\nprint(model.evaluate(state)["metrics"])\n')
+    if key in problems.CODE:return problems.starter(key,seed)
+    if 'code' in READING[key]:return READING[key]['code']
+    return problems.starter(key,seed)
+
+
+def blocks(key,body):
+    """Preserve mathematical paragraphs and place diagrams after their derivation."""
+    info=READING[key]
+    result=[]
+    def add(kind,content):
+        if content:result.append(dict(kind=kind,content=content))
+    add('example',info['example'])
+    add('scheme',info.get('scheme'))
+    figures=iter(info.get('figures',[]))
+    lines=body.splitlines()
+    for i,line in enumerate(lines):
+        kind='heading' if line.startswith('### ') else 'formula' if line.startswith('$') else 'text'
+        add(kind,line)
+        if key=='02.02' and 'будет ничья' in line:
+            add('figure',next(figures,None))
+        if i and lines[i-1].startswith('$') and kind=='text' and not (key=='03.07' and 'логитом' in line):
+            add('figure',next(figures,None))
+    for widget in figures:add('figure',widget)
+    add('model',info['guide'])
+    add('detail',key if key in DETAILS else None)
+    add('python',key)
+    add('question',key)
+    add('summary',info['result'])
+    return result
 
 
 def lesson(key,seed):
@@ -83,7 +108,7 @@ def lesson(key,seed):
     ex=None
     if key in problems.BANK:
         ex=problems.problem(key,seed,0,example=True)[0]
-    return dict(**unit,lead=LEADS[key],body=text,details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
+    return dict(**unit,lead=LEADS[key],body=text,reading=READING[key],blocks=blocks(key,text),recap=[dict(id=k,body=READING[k]['result'].split('. ')[0].rstrip('.')+'.') for k in unit['requires']],details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
                 engine=m.calc.__name__,steps=m.steps,sweep=m.sweep,descending=m.descending,controls=m.controls,editable=m.editable,example=ex,
                 tasks=questions(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
 

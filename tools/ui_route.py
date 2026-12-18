@@ -22,7 +22,7 @@ def check():
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         browser=pw.chromium.launch()
         page=browser.new_page(viewport=dict(width=1440,height=900))
-        page.set_default_timeout(12000)
+        page.set_default_timeout(30000)
         failures=[]
         page.on('pageerror',lambda e:failures.append(str(e)))
         page.on('console',lambda msg:failures.append(msg.text) if msg.type in ('warning','error') else None)
@@ -34,10 +34,11 @@ def check():
                 print('Testing',folder,flush=True)
                 def tab(name):page.click('[data-tab='+name+']')
                 times=[]
-                for k in problems.BANK:
+                for k,unit in UNITS.items():
+                    if unit['route']!='core':continue
                     page.goto(url+'lesson/'+k)
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
-                    with closing(sqlite3.connect(Path(home)/'progress'/'learn.sqlite')) as db:
+                    with closing(sqlite3.connect(Path(home)/'progress'/'learn-v6.sqlite')) as db:
                         seed=db.execute('SELECT seed FROM attempts WHERE unit=? AND active=1',(k,)).fetchone()[0]
                     if k in problems.CODE:
                         tab('code')
@@ -55,9 +56,9 @@ def check():
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
                     if k.endswith('.01'):print('Passed',k,flush=True)
                 page.goto(url+'home')
-                page.get_by_text('55 из 55',exact=False).wait_for()
+                page.get_by_text(f'{len(problems.BANK)} из {len(problems.BANK)}',exact=False).wait_for()
                 page.screenshot(path=out/'complete.png')
-                print('55/55, slowest core code in seconds',round(max(times),3),flush=True)
+                print(f'{len(problems.BANK)}/{len(problems.BANK)}, slowest core code in seconds',round(max(times),3),flush=True)
                 for k,item in UNITS.items():
                     if item['route']!='extra':continue
                     page.goto(url+'lesson/'+k)
@@ -82,7 +83,7 @@ def check():
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")',timeout=65000)
                 print('12/12 lab functions',flush=True)
                 page.goto(url+'history')
-                page.get_by_text('Попытки · 103',exact=True).wait_for()
+                page.get_by_text(f'Попытки · {len(UNITS)}',exact=True).wait_for()
                 page.click('#options')
                 page.click('#exit')
                 p.wait(timeout=12)

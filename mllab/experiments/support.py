@@ -37,7 +37,7 @@ def svm(rng,t,e,C,outlier,line,angle,bias):
         **cloud(x,y,ids,stepLimit=len(y)-1,heat=field(lambda u:(u@w+b>=0).astype(int)),active=i,emphasis=alpha if not line else np.zeros(len(x)),lines=lines))
 
 
-@register('04.04 04.05',7,True,kind=('Ядро',1,['Линейное','Квадратичное','RBF','Полиномиальное']),C=('Штраф C',2,.1,10,.1),gamma=('γ',.5,.1,3,.1),degree=('Степень',3,2,5,1),penalties=('Сравнение штрафов',0,['Скрыто','Показать']),mu=('Селективность μ',1,.1,3,.1))
+@register('04.04 04.05 04.06',7,True,kind=('Ядро',1,['Линейное','Квадратичное','RBF','Полиномиальное']),C=('Штраф C',2,.1,10,.1),gamma=('γ',.5,.1,3,.1),degree=('Степень',3,2,5,1),penalties=('Сравнение штрафов',0,['Скрыто','Показать']),mu=('Селективность μ',1,.1,3,.1))
 def quadratic(rng,t,e,kind,C,gamma,degree,penalties,mu):
     from sklearn.metrics.pairwise import pairwise_kernels
     x,y,ids=points(rng,e,[[a,b,int(a*b>0)] for a in [-2,-1,1,2] for b in [-1,1]])
@@ -72,7 +72,7 @@ def quadratic(rng,t,e,kind,C,gamma,degree,penalties,mu):
           **cloud(x,y,ids,stepLimit=len(y)-1,heat=field(m.predict),matrix=g[:12,:12],comparison=comparison,matrixAxes=[j+1 for j in ids[:12]],matrices=extra,active=i,emphasis=abs(a)))
 
 
-@register('04.06',14,True,h=('Окно сравнения',.5,.1,2,.1),epsilon=('Полуширина ε',.25,0,1,.05),C=('Штраф C',2,.1,10,.1),gamma=('γ',.7,.1,3,.1))
+@register('04.07',14,True,h=('Окно сравнения',.5,.1,2,.1),epsilon=('Полуширина ε',.25,0,1,.05),C=('Штраф C',2,.1,10,.1),gamma=('γ',.7,.1,3,.1))
 def svr(rng,t,e,epsilon,C,gamma,h):
     x=np.linspace(-3,3,15)
     y=np.sin(1.7*x)+rng.normal(0,.3,len(x))

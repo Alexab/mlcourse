@@ -16,7 +16,7 @@ def test_routes_and_defaults():
         ids=path.split()
         assert len(ids)==len(set(ids)) and set(ids)<=set(UNITS)
     assert view('07.05')['state']['params']['labels']>0
-    assert view('08.04')['state']['params']['kind']==1
+    assert view('08.05')['state']['params']['kind']==1
     assert view('09.08')['state']['params']['mode']==2
     assert view('03.02')['state']['params']['mode']==1
 
@@ -45,10 +45,10 @@ def test_sgd_replay_and_normalization():
 def test_logistic_and_perceptron():
     for y in (0,1):
         for w in (-2,.3,2):
-            r=view('03.05',y=y,w1=w)['rows'][0]
+            r=view('03.07',y=y,w1=w)['rows'][0]
             loss=lambda a:math.log1p(math.exp(-(2*y-1)*2*a))
             assert r[6]==pytest.approx((loss(w+1e-5)-loss(w-1e-5))/2e-5,abs=1e-7)
-    s=view('03.04',m=-.1)
+    s=view('03.06',m=-.1)
     assert s['metrics']['Логистическая']<1<s['metrics']['Логистическая']/math.log(2)
     assert s['comparison']['focus']==[-.1,1.1]
 
@@ -64,16 +64,16 @@ def test_svm_kernel_reconstruction(kind):
 
 
 def test_tree_and_validation():
-    r=view('05.04',kind=1)['rows'][2]
+    r=view('05.05',kind=1)['rows'][2]
     entropy=-.2*math.log2(.2)-.8*math.log2(.8)
     assert r[-1]==pytest.approx(1-5/8*entropy)
-    assert view('05.05')['metrics']['Тест леса']=='скрыт'
-    assert 0<=view('05.05',final=1)['metrics']['Тест леса']<=1
+    assert view('05.06')['metrics']['Тест леса']=='скрыт'
+    assert 0<=view('05.06',final=1)['metrics']['Тест леса']<=1
 
 
 @pytest.mark.parametrize('mode',[0,1,2])
 def test_lda_qda_manual_inversion(mode):
-    s=view('06.06',29,mode=mode,lam=.05,out=6)
+    s=view('06.08',29,mode=mode,lam=.05,out=6)
     points=np.array(s['points'])
     expected=[]
     for j in (0,1):
@@ -145,7 +145,7 @@ def test_pca_and_embedding_objective():
     np.testing.assert_allclose(((r[:,1:4]-r[:,4:7])**2).mean(1),r[:,7],atol=5e-8)
     assert r[:,7].mean()==pytest.approx(s['metrics']['Ошибка восстановления'])
     for i in (0,4):
-        s=view('11.08',i,window=2)
+        s=view('11.11',i,window=2)
         c=np.array(s['matrix'])
         n=len(c)
         u,v=np.random.default_rng(4).normal(0,.35,(2,n,3))
@@ -176,8 +176,8 @@ def test_forbidden_merges():
 
 def test_committee_search():
     for t in (1,2,4,6):
-        prev=view('08.04',t-1,kind=2,noise=1)
-        s=view('08.04',t,kind=2,noise=1)
+        prev=view('08.05',t-1,kind=2,noise=1)
+        s=view('08.05',t,kind=2,noise=1)
         old=np.array(prev['rows'])[:,2]
         new=np.array(s['rows'])[:,2]
         assert set(abs(old-new))=={1}
@@ -186,7 +186,7 @@ def test_committee_search():
 
 
 def test_xr_and_pruning():
-    s=view('07.07',9,mode=1,subgroup=1)
+    s=view('07.08',9,mode=1,subgroup=1)
     x=np.array(s['points'])[:,0]
     p=np.mean(1/(1+np.exp(s['metrics']['Порог']-x[x>=0])))
     assert p==pytest.approx(s['metrics']['Средняя P(B)'])
@@ -204,19 +204,19 @@ def test_python_lessons():
 
 
 def test_outlier_screen_and_penalties():
-    s=view('06.06',out=6,trim=1)
+    s=view('06.08',out=6,trim=1)
     assert s['metrics']['Исключено']==2 and s['emphasis'][0]==1
     x=np.array(s['points'])[:22,:2]
     np.testing.assert_allclose(s['rows'][0][1:3],x[1:].mean(0),atol=2e-8)
-    cmp=view('04.05',mu=1)['comparison']['lines']
+    cmp=view('04.06',mu=1)['comparison']['lines']
     curves=[dict(c['xy']) for c in cmp]
     assert curves[2][1]==1 and curves[2][2]==2.5
     assert curves[3][2]==pytest.approx(math.log(5))
 
 
 def test_step_limits():
-    for key,kw,n in [('02.02',dict(k=10),3),('05.05',dict(n=1),0),
-                      ('11.05',dict(stride=2),8),('06.03',dict(dup=3),3)]:
+    for key,kw,n in [('02.02',dict(k=10),3),('05.06',dict(n=1),0),
+                      ('11.06',dict(stride=2),8),('06.03',dict(dup=3),3)]:
         s=view(key,100,**kw)
         assert s['state']['t']==s['stepLimit']==n
         assert s==view(key,n,**kw)

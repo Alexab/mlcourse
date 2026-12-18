@@ -47,31 +47,31 @@ change = "Ссылка для чтения. Текст и рисунки не р
 title = "Krizhevsky, Sutskever, Hinton · AlexNet"
 url = "https://proceedings.neurips.cc/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html"
 license = "Библиография"
-change = "11.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+change = "11.07 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
 
 [vgg]
 title = "Simonyan, Zisserman · VGG"
 url = "https://arxiv.org/abs/1409.1556"
 license = "Библиография"
-change = "11.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+change = "11.07 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
 
 [inception]
 title = "Szegedy и соавт. · Inception"
 url = "https://arxiv.org/abs/1409.4842"
 license = "Библиография"
-change = "11.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+change = "11.07 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
 
 [resnet]
 title = "He и соавт. · ResNet"
 url = "https://arxiv.org/abs/1512.03385"
 license = "Библиография"
-change = "11.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+change = "11.07 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
 
 [word]
 title = "Mikolov и соавт. · векторные представления"
 url = "https://arxiv.org/abs/1301.3781"
 license = "Библиография"
-change = "11.08 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+change = "11.11 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
 
 [vae]
 title = "Kingma, Welling · вариационный автоэнкодер"
@@ -89,10 +89,262 @@ change = "X.22 · ссылка для самостоятельного чтен�
 title = "Srivastava и соавт. · dropout"
 url = "https://www.jmlr.org/papers/v15/srivastava14a.html"
 license = "Библиография"
-change = "11.04 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+change = "11.05 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
 
 [rvm]
 title = "Tipping · метод релевантных векторов"
 url = "https://jmlr.org/papers/v1/tipping01a.html"
 license = "Библиография"
-change = "04.05 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+change = "04.06 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[teaching_google]
+title = "Google ML Crash Course · Loss"
+url = "https://developers.google.com/machine-learning/crash-course/linear-regression/loss"
+change = "Отклонение отдельного прогноза, затем среднее по выборке и сравнение штрафов."
+license = "CC BY 4.0 для текста, кроме оговорённых исключений"
+
+[teaching_threshold]
+title = "Google ML Crash Course · Thresholds"
+url = "https://developers.google.com/machine-learning/crash-course/classification/thresholding"
+change = "От балла к решению через порог, затем подсчёт изменившихся ответов."
+license = "CC BY 4.0 для текста, кроме оговорённых исключений"
+
+[teaching_data]
+title = "Inria · Scikit-learn MOOC"
+url = "https://inria.github.io/scikit-learn-mooc/python_scripts/02_numerical_pipeline_introduction.html"
+change = "Работа с таблицей, отделение цели, обучение и проверка на отложенных строках."
+license = "CC BY 4.0 · условия Inria, в курсе только ссылка"
+
+[teaching_knn]
+title = "Cornell CS4780 · kNN"
+url = "https://www.cs.cornell.edu/courses/cs4780/2023fa/lectures/lecturenote02_kNN.html"
+change = "Запрос на рисунке, подсчёт голосов соседей, обобщение и влияние размерности."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_isl]
+title = "Stanford · An Introduction to Statistical Learning"
+url = "https://www.statlearning.com/online-courses"
+change = "Сопоставление гибкости и ошибки на новых данных. После теоретического раздела следует программная практика."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_stolp]
+title = "А. В. Грабовой · Семинары по машинному обучению"
+url = "https://github.com/andriygav/MachineLearningSeminars"
+change = "Для метрических методов полезно разделить правило классификации и процедуру настройки на выборке."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_opt]
+title = "Google ML Crash Course · Hyperparameters"
+url = "https://developers.google.com/machine-learning/crash-course/linear-regression/hyperparameters"
+change = "Влияние шага и размера пакета разбирается через траекторию и стоимость обновления."
+license = "CC BY 4.0 для текста, кроме оговорённых исключений"
+
+[teaching_acc]
+title = "Stanford CS231n · Neural network updates"
+url = "https://cs231n.github.io/neural-networks-3/"
+change = "Сопоставление вычислительных правил шага и траекторий при изменении скорости."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_stan]
+title = "Stanford CS229 · Machine Learning"
+url = "https://cs229.stanford.edu/summer2020/syllabus-summer2020.html"
+change = "От гипотезы о распределении к функции правдоподобия, оценкам параметров и границе решения."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_svm]
+title = "Stanford CS229 · Support vector machines"
+url = "https://cs229.stanford.edu/notes_archive/cs229-notes3.pdf"
+change = "Отступ на рисунке, затем ограничения, множители, двойственная форма и скалярные произведения."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_trees]
+title = "Inria · Classification trees"
+url = "https://inria.github.io/scikit-learn-mooc/python_scripts/trees_classification.html"
+change = "Один признак и одна граница, затем несколько уровней и сопоставление областей с путями дерева."
+license = "CC BY 4.0 · условия Inria, в курсе только ссылка"
+
+[teaching_forest]
+title = "Penn State STAT 508 · Ensembles"
+url = "https://online.stat.psu.edu/stat508/Lesson12.html"
+change = "От разброса одиночного дерева к усреднению и дополнительной случайности при выборе признаков."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_info]
+title = "MIT 6.441 · Information Theory"
+url = "https://ocw.mit.edu/courses/6-441-information-theory-spring-2016/pages/lecture-notes/"
+change = "Энтропия, расхождение распределений и взаимная информация рассматриваются через ожидания и свойства логарифма."
+license = "MIT OCW CC BY-NC-SA 4.0, кроме отдельно отмеченных материалов"
+
+[teaching_bayes]
+title = "Penn State STAT 508 · Discriminant Analysis"
+url = "https://online.stat.psu.edu/stat508/Lesson10.html"
+change = "Вероятности классов, отношение плотностей и сравнение линейного и квадратичного решений."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_density]
+title = "Scikit-learn · Kernel density estimation"
+url = "https://scikit-learn.org/stable/modules/density.html"
+change = "Переход от гистограммы к сумме сглаженных вкладов отдельных наблюдений."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_clusters]
+title = "Penn State STAT 508 · Cluster Analysis"
+url = "https://online.stat.psu.edu/stat508/Lesson13.html"
+change = "Сначала задаётся сходство объектов. Сравнение группировок и интерпретация дендрограммы зависят от его выбора."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_semi]
+title = "Carnegie Mellon 10-601 · Semi-supervised learning"
+url = "https://www.cs.cmu.edu/~ninamf/courses/601sp15/lectures.shtml"
+change = "От допущений о структуре неразмеченных данных к процедуре присвоения меток."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_tsvm]
+title = "Carnegie Mellon 10-701 · Transductive SVM"
+url = "https://www.cs.cmu.edu/~guestrin/Class/10701-S06/Slides/tsvms-pca-annotated.pdf"
+change = "Разделяющая полоса строится с учётом неразмеченных точек и возможных назначений классов."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_xr]
+title = "Mann, McCallum · Expectation regularization"
+url = "https://people.cs.umass.edu/~mccallum/papers/xr-icml2007.pdf"
+change = "Ограничение на ожидание признака сопоставляется с ожиданием модели, затем строится штраф за расхождение."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_boost]
+title = "Учебник Яндекса · Градиентный бустинг"
+url = "https://education.yandex.ru/handbook/ml/article/gradientnyj-busting"
+change = "От исправления ошибок композиции к антиградиенту потери по предсказаниям."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_deep]
+title = "Stanford CS231n · Backpropagation"
+url = "https://cs231n.github.io/optimization-2/"
+change = "Вычислительный граф с численным прямым проходом и локальными производными на обратном."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_conv]
+title = "Dive into Deep Learning · Padding and strides"
+url = "https://d2l.ai/chapter_convolutional-neural-networks/padding-and-strides.html"
+change = "Окно на сетке, разбор размеров выходного массива, программная проверка."
+license = "CC BY-SA 4.0 для текста D2L"
+
+[teaching_recurrent]
+title = "Dive into Deep Learning · LSTM"
+url = "https://d2l.ai/chapter_recurrent-modern/lstm.html"
+change = "Рекуррентная связь, отдельный путь памяти, формулы вентилей и пошаговое обновление состояния."
+license = "CC BY-SA 4.0 для текста D2L"
+
+[teaching_words]
+title = "Dive into Deep Learning · Word2vec"
+url = "https://en-v2.d2l.ai/chapter_natural-language-processing-pretraining/word2vec-pretraining.html"
+change = "От соседства в тексте к положительным и отрицательным парам в обучающем пакете."
+license = "CC BY-SA 4.0 для текста D2L"
+
+[teaching_python]
+title = "Harvard CS50P · Functions and variables"
+url = "https://cs50.harvard.edu/python/notes/0/"
+change = "От простого запуска и вывода к типам, преобразованиям и функциям."
+license = "CC BY-NC-SA 4.0 · условия CS50, в курсе только ссылка"
+
+[teaching_files]
+title = "Harvard CS50P · File I/O"
+url = "https://cs50.harvard.edu/python/notes/6/"
+change = "Чтение строк, накопление структур данных и обработка полей CSV."
+license = "CC BY-NC-SA 4.0 · условия CS50, в курсе только ссылка"
+
+[teaching_numpy]
+title = "NumPy · Quickstart"
+url = "https://numpy.org/doc/stable/user/quickstart.html"
+change = "От формы небольшого массива к срезам, вычислениям по осям и проверке размерностей."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_pca]
+title = "Penn State STAT 508 · Principal Components"
+url = "https://online.stat.psu.edu/stat508/Lesson07.html"
+change = "Направление наибольшего разброса и связь с долей объяснённой дисперсии."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_sel]
+title = "Scikit-learn · SequentialFeatureSelector"
+url = "https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.SequentialFeatureSelector.html"
+change = "Один шаг добавления или удаления признака с оценкой по кросс-валидации."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_fisher]
+title = "Penn State STAT 504 · Contingency tables"
+url = "https://online.stat.psu.edu/stat504/Lesson04"
+change = "Таблица сопряжённости и проверка гипотезы при заданных итогах."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_drop]
+title = "Dive into Deep Learning · Dropout"
+url = "https://www.d2l.ai/chapter_multilayer-perceptrons/dropout.html"
+change = "Шум при обучении, масштабирование сохранённых активаций и различие режимов."
+license = "CC BY-SA 4.0 для текста D2L"
+
+[teaching_gru]
+title = "Dive into Deep Learning · GRU"
+url = "https://classic.d2l.ai/chapter_recurrent-modern/gru.html"
+change = "Вентиль сброса меняет кандидата, вентиль обновления выбирает долю старой памяти."
+license = "CC BY-SA 4.0 для текста D2L"
+
+[teaching_local]
+title = "Scikit-learn · Nearest neighbors"
+url = "https://scikit-learn.org/stable/modules/neighbors.html"
+change = "Взвешивание по расстоянию и переход от голосования к прогнозу числа."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_cal]
+title = "Scikit-learn · Probability calibration"
+url = "https://scikit-learn.org/stable/modules/calibration.html"
+change = "Сопоставление предсказаний с эмпирическими частотами и калибровка на независимых прогнозах."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_cut]
+title = "Scikit-learn · Minimal cost-complexity pruning"
+url = "https://scikit-learn.org/stable/auto_examples/tree/plot_cost_complexity_pruning.html"
+change = "Путь усечения и сравнение качества на обучении и проверке при разных штрафах."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_cat]
+title = "CatBoost · Grow policy"
+url = "https://catboost.ai/docs/en/concepts/parameter-tuning"
+change = "Сопоставление симметричного разбиения уровня с выбором правил для отдельных листьев."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_em]
+title = "Stanford CS229 · EM"
+url = "https://cs229.stanford.edu/notes2022fall/em.pdf"
+change = "Скрытая принадлежность к компоненте приводит к чередованию ожидания и максимизации."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_som]
+title = "Aalto · Self-organizing maps"
+url = "https://users.ics.aalto.fi/mikkok/thesis/book/node12.html"
+change = "Победитель и соседство на решётке определяют направление движения прототипов."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_obd]
+title = "LeCun et al. · Optimal Brain Damage"
+url = "https://proceedings.neurips.cc/paper/1989/hash/6c9882bbac1c7093bd25041881277658-Abstract.html"
+change = "Чувствительность оценивается по локальному изменению потери при удалении параметра."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_bn]
+title = "D2L TVM · Batch Normalization"
+url = "https://tvm.d2l.ai/chapter_common_operators/batch_norm.html"
+change = "Статистики группы преобразуют активации, затем масштаб и сдвиг задаются обучаемыми параметрами."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_lif]
+title = "EPFL · Neuronal Dynamics"
+url = "https://neuronaldynamics.epfl.ch/online/Ch1.S3.html"
+change = "Пассивная мембрана, порог и сброс объясняют динамику между импульсами."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[teaching_vae]
+title = "Doersch · Tutorial on Variational Autoencoders"
+url = "https://arxiv.org/abs/1606.05908"
+change = "От восстановления через скрытое представление к вероятностной генерации."
+license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"

@@ -23,7 +23,7 @@ def test_order_and_openings():
         assert 'ККТ' not in s['title'] and 'α' not in s['columns']
 
 
-@pytest.mark.parametrize('key,parameter,lo,hi',[('01.04','d',1,12),('01.05','p',1.05,0)])
+@pytest.mark.parametrize('key,parameter,lo,hi',[('01.04','d',1,12),('01.06','p',1.05,0)])
 def test_slider_playback_restores_both_directions(key,parameter,lo,hi):
     m=model(key)
     state=m.create()
@@ -55,7 +55,7 @@ def test_overfitting_visible_in_every_default_variant():
 
 
 def test_cost_matrix_and_cursor_always_agree():
-    m=model('01.05')
+    m=model('01.06')
     totals=[]
     for i in range(22):
         s=m.evaluate({'t':i})
@@ -90,10 +90,10 @@ def test_trajectory_and_fair_computational_budget():
 
 
 def test_inactive_modes_and_real_termination():
-    for key,params in [('03.06',dict(mode=2)),('03.06',dict(mode=1)),('07.06',dict(thr=1)),('X.09',{})]:
+    for key,params in [('03.09',dict(mode=2)),('03.09',dict(mode=1)),('07.06',dict(thr=1)),('X.09',{})]:
         s=model(key).evaluate(dict(t=9,params=params))
         assert s['stepLimit']==s['state']['t']==0
-    for key in ['01.01','02.05','07.02','08.02','08.04','09.06','09.08','X.20']:
+    for key in ['01.01','02.06','07.02','08.02','08.05','09.06','09.08','X.20']:
         m=model(key)
         for seed in (0,3,7):
             last=m.evaluate(dict(t=m.steps,seed=seed))

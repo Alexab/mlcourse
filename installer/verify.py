@@ -56,7 +56,7 @@ def verify(variant):
                 req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLLab':session})
                 return json.load(urllib.request.urlopen(req,timeout=40))
             items=api('course')['units']
-            assert len(items)==103
+            assert len(items)==119
             assert api('case',name='iot',kind='forest')['metrics']['Контроль']==.56
             assert api('case',name='meter',kind='qda')['lowRank']
             for u in items:
@@ -69,7 +69,7 @@ def verify(variant):
                 time.sleep(.2)
                 j=api('job',job=j['id'],**b)
             assert j['status']=='ok',j
-            print('103 scenes, Python:',j['output'][-90:])
+            print('119 scenes, Python:',j['output'][-90:])
             api('shutdown')
             assert app.wait(timeout=12)==0
         finally:

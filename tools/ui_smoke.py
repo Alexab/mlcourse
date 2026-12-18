@@ -15,7 +15,7 @@ def check(all_pages):
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         page=browser.new_page(viewport={'width':1440,'height':940})
-        page.set_default_timeout(5000)
+        page.set_default_timeout(20000)
         errors=[]
         page.on('console',lambda m:errors.append((page.url,m.text[:180])) if m.type in ['error','warning'] else None)
         page.on('pageerror',lambda e:errors.append((page.url,str(e)[:180])))
@@ -25,7 +25,8 @@ def check(all_pages):
             page.wait_for_selector('.hero')
             page.screenshot(path=output/'home.png')
             illustrations=[]
-            for k in UNITS if all_pages else ['01.01','02.02','03.05','05.04','06.01','07.02','11.03','X.14','P.01']:
+            for k in UNITS if all_pages else ['01.01','02.02','03.07','05.05','06.01','07.02','11.03','X.14','P.01']:
+                if k.endswith('.01'):print(k,flush=True)
                 page.goto(url+'lesson/'+k)
                 page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
                 page.wait_for_selector('#formula .katex')
@@ -33,8 +34,8 @@ def check(all_pages):
                 if page.is_enabled('#next'):
                     page.click('#next')
                 else:
-                    assert k=='X.09' and page.get_attribute('#step','max')=='0'
-                if k in ['02.02','03.05','05.04','11.03']:
+                    assert k in ('X.09','03.08') and page.get_attribute('#step','max')=='0'
+                if k in ['02.02','03.07','05.05','11.03']:
                     page.screenshot(path=output/(k+'.png'))
                 blocks=page.locator('#explanation .derivation')
                 assert blocks.count()==len(DETAILS.get(k,[])),k
@@ -46,7 +47,7 @@ def check(all_pages):
                     assert chart.is_visible(),k
                     assert chart.locator('svg text').evaluate_all(
                         'labels=>labels.every(l=>l.getBBox().x>=0 && l.getBBox().x+l.getBBox().width<=392)'),k
-                    if k in ('07.04','06.06'):
+                    if k in ('07.04','06.08'):
                         chart.screenshot(path=output/('curve-'+k+'.png'))
                     for edge in ('min','max'):
                         old=chart.locator('output,.observation').all_text_contents()

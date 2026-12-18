@@ -90,7 +90,7 @@ def ratio(a,b):
     return float(a/b) if b else None
 
 
-@register('01.05',21,sweep='p',descending=True,p=('Порог',1.05,0,1.05,.05),cost=('Цена пропуска',8,1,50,1),source=('Пример',0,['12 наблюдений','AI4I · нулевой балл','AI4I · оценка по моменту']))
+@register('01.06',21,sweep='p',descending=True,p=('Порог',1.05,0,1.05,.05),cost=('Цена пропуска',8,1,50,1),source=('Пример',0,['12 наблюдений','AI4I · нулевой балл','AI4I · оценка по моменту']))
 def metrics(rng,t,e,p,cost,source):
     if source:
         x,y=xy('ai4i')

@@ -71,7 +71,7 @@ def verify(target):
                 def api(op,**b):
                     req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLLab':session})
                     return json.load(urllib.request.urlopen(req,timeout=15))
-                assert len(api('course')['units'])==103 and api('course')['tray']
+                assert len(api('course')['units'])==119 and api('course')['tray']
                 assert send('background')==0
                 assert log.read_text(encoding='utf-8-sig').count('http://127.0.0.1:')==1
                 assert session not in log.read_text(encoding='utf-8-sig')

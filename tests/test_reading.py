@@ -1,0 +1,101 @@
+"""Independent checks for the dev6 learning path and its mathematical examples."""
+import math
+import numpy as np
+import pytest
+from mllab.courseware import READING, SOURCES, ROUTES, UNITS, lesson, model, code
+from mllab import problems
+
+
+def test_reading_order_and_links():
+    assert set(READING)==set(UNITS)
+    assert sum(u['route']=='core' for u in UNITS.values())==71
+    for key,u in UNITS.items():
+        page=lesson(key,314)
+        r=page['reading']
+        assert sum(r['timing'])==u['minutes'] and len(r['timing'])==4
+        assert SOURCES['teaching_'+r['ref']]['url'].startswith('https://')
+        assert len(page['recap'])==len(u['requires'])
+        assert [x['content'] for x in page['blocks'] if x['kind']=='figure']==r.get('figures',[])
+        assert page['blocks'][-1]['kind']=='summary' and r['result'] and r['guide']
+        if u['route']=='core':
+            assert len(page['tasks'])==3 and page['example']['code']
+        if u['route']!='lab':
+            assert '### ' in page['body'] and page['details']
+    for route in ROUTES.values():
+        seen=set()
+        for k in route.split():
+            page=lesson(k,42)
+            assert all(d in seen or any(p['id']==d and p['body'] for p in page['recap']) for d in page['requires'])
+            seen.add(k)
+
+
+@pytest.mark.parametrize('k',[k for k,u in UNITS.items() if u['route']!='lab'])
+def test_reader_code(k,monkeypatch,tmp_path,capsys):
+    monkeypatch.chdir(tmp_path)
+    source=code(k,77)
+    assert 'mllab.experiments' not in source
+    if k in problems.CODE:
+        source=lesson(k,77)['example']['code']
+    exec(compile(source,k,'exec'),{'__name__':'__main__'})
+    assert capsys.readouterr().out.strip(),k
+
+
+@pytest.mark.parametrize('i,n',enumerate([2,3,4,6,12]))
+def test_folds(i,n):
+    x=np.linspace(-1,1,12)
+    y=x**2+.15*np.sin(17*x)
+    residuals=[]
+    m=model('01.05')
+    for t in range(n):
+        result=m.evaluate({'t':t,'params':{'blocks':i}})
+        test=np.arange(12)//(12//n)==t
+        assert [s=='Проверка' for s in result['ribbon']]==test.tolist()
+        mat=np.vander(x,3)
+        w=np.linalg.lstsq(mat[~test],y[~test],rcond=None)[0]
+        residuals.extend((mat[test]@w-y[test])**2)
+        assert result['metrics']['Средняя MSE']==pytest.approx(np.mean(residuals))
+    assert len(residuals)==12
+
+
+def test_prior_entropy_covariance():
+    for kind in (0,1):
+        for obs in (-2.5,0,.25,2):
+            for scale in (.2,1,3):
+                w=np.linspace(-4,4,80001)
+                loss=(w-obs)**2/2+(np.abs(w)/scale if kind else w**2/(2*scale**2))
+                m=model('03.11').evaluate({'params':dict(obs=obs,scale=scale,kind=kind)})
+                assert m['metrics']['Минимум по w']==pytest.approx(w[np.argmin(loss)],abs=.00006)
+    for count in range(5):
+        a=model('05.03').evaluate({'t':count})
+        p=count/4
+        gain=sum(x*math.log2(x/.5) for x in (p,1-p) if x)
+        assert a['metrics']['Выигрыш']==pytest.approx(gain)
+        assert a['ribbon'][:4].count('B')==count
+    for rho in (-1,0,.75,1):
+        for t in (0,5,19):
+            a=model('06.05').evaluate({'t':t,'params':dict(rho=rho)})
+            cov=np.cov(np.asarray(a['points'])[:,:2].T,bias=True)
+            np.testing.assert_allclose(a['matrix'],cov,atol=1e-8)
+
+
+def test_sampling_and_empty_file():
+    for n in (1,3,8):
+        a=model('11.12').evaluate({'t':1,'params':dict(neg=n)})
+        np.testing.assert_allclose(a['rows'][1][1:3],[.15,-.15])
+        assert a['metrics']['Потеря']==pytest.approx((1+n)*math.log1p(math.exp(-.15)))
+    assert model('P.01').evaluate({'t':3})['metrics']['Строк']==8
+    assert model('P.01').evaluate({'t':3,'params':{'kind':2}})['metrics']['Минимум']=='—'
+
+
+def test_forward_before_gradients():
+    for x1 in range(2):
+        for x2 in range(2):
+            state={'t':1,'params':dict(x1=x1,x2=x2)}
+            z1=.8*x1-.4*x2+.1
+            z2=-.6*x1+x2-.2
+            s=.7/(1+math.exp(-z1))-.5/(1+math.exp(-z2))+.15
+            a=model('11.02').evaluate(state)
+            assert a['metrics']['p']==pytest.approx(1/(1+math.exp(-s)))
+            assert a['metrics']['p']==model('11.03').evaluate(state)['metrics']['p']
+    assert model('11.02').steps==1
+    assert model('11.02').evaluate({})['network']['layers'][-1]==[None]

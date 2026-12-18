@@ -44,7 +44,7 @@ def verify():
         assert python.is_relative_to(app) and 'venv' in python.parts
         subprocess.run([python,'-I','-c','from mllab.storage import Store; import sys; s=Store(sys.argv[1]); '
                         'a=s.attempt("00.01"); s.workfile(a); s.update(a,note="test version",phase=3)',profile],check=True)
-        db=profile/'progress/learn.sqlite'
+        db=profile/'progress/learn-v6.sqlite'
         project=next(profile.rglob('main.py'))
         original=db.read_bytes(),project.read_bytes()
         files=snapshot()

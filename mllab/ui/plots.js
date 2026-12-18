@@ -30,7 +30,7 @@ function network(n){
  n.layers.flat().forEach((a,i)=>{
  let [x,y]=pos[i]
  out+=tag('circle',{cx:x,cy:y,r:38,fill:([0,3].includes(n.phase)?[2,3].includes(i):[1,2].includes(n.phase)?i===4:n.phase===5)?'#ffdda1':'#e5f4ed',stroke:color(0),'stroke-width':2})
- out+=text(x,y-5,['x₁','x₂','h₁','h₂','p'][i],{'font-size':16,'font-weight':600})+text(x,y+15,num(+a.toFixed(5)))
+ out+=text(x,y-5,['x₁','x₂','h₁','h₂','p'][i],{'font-size':16,'font-weight':600})+text(x,y+15,a==null?'?':num(+a.toFixed(5)))
  if(i>=2){const j=[2,5,8][i-2];out+=text(x,y+56,'b = '+num(n.weights[j]),j===n.edge?{fill:'#b44723','font-weight':700}:{})}
  })
  return svg(out+text(300,315,['Входы → скрытые нейроны','Скрытые нейроны → выход','← Ошибка выходного нейрона','← Ошибки скрытых нейронов','Численная проверка выбранной производной','Повторный расчёт с новыми весами →'][n.phase]),332)
@@ -183,8 +183,18 @@ export function surface(s,angle=-26){
  return svg(html,440,'surface',{'aria-label':'Траектория на поверхности Q(x, y)'})
 }
 export function charts(s,edit,key,angle){
- let html=cartesian(s,edit,/^(11\.01|02\.0[1-5]|03\.0[123]|04\.0[1-5]|06\.0[56]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
+ let html=cartesian(s,edit,/^(11\.01|02\.0[12456]|03\.0[1-5]|04\.0[1-6]|06\.0[5-8]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
  if(s.surface)html='<div class="landscape"><div><strong>Поверхность Q(x, y)</strong><div class="mesh">'+surface(s,angle)+'</div></div><div><strong>Вид сверху</strong>'+html+'</div></div>'
+ if(s.ribbon)html='<div class="ribbon">'+s.ribbon.map((name,i)=>'<div class="'+(name==='A'||name==='Обучение'?'cool':'warm')+'" style="'+(i===s.divide?'margin-left:20px':'')+'">'+(i+1)+'<br>'+esc(name.length===1?name:name==='Обучение'?'Обуч.':'Пров.')+'</div>').join('')+'</div>'+html
+ if(s.vectorStep){
+   const {memory:m,gradient:g,total:v,eta}=s.vectorStep
+   if(s.state.params.mode===1)html+='<h3>Следующий шаг по пакету</h3>'+table(['Ось','Градиент пакета','Сдвиг'],g.map((x,j)=>['xy'[j],x,-eta*x]))
+   else html+='<h3>Следующий шаг · из чего складывается направление</h3>'+table(['Ось','Инерция','Градиент пакета','Сумма','Сдвиг'],m.map((x,j)=>['xy'[j],x,g[j],v[j],-eta*v[j]]))
+ }
+ if(s.gates){
+   const {old,new:write,retain,write:i,output:o,candidate,value,h}=s.gates
+   html+='<div class="gates">'+['Сохранено|'+num(retain)+' × прошлое|'+num(old),'Записано|'+num(i)+' × '+num(candidate)+'|'+num(write),'Состояние|Сумма|'+num(value),'Выход|'+(o==null?'Без изменения':num(o)+' × tanh')+'|'+num(h)].map((s,i)=>'<div>'+s.split('|').map(v=>'<span>'+v+'</span>').join('')+'</div>').join('')+'</div>'
+ }
  if(s.preview)html='<h3>Строки '+s.preview.first+'–'+(s.preview.first+s.rows.length-1)+'</h3>'+table(s.columns,s.rows,s.active)+html
  if(s.network)html+=network(s.network)
  if(s.tree)html+=tree(s.tree)

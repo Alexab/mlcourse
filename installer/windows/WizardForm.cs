@@ -276,10 +276,10 @@ namespace MLLab.Setup
                 : s.Options.Action == "modify" ? "Изменение установки MLLab"
                 : "Установка MLLab";
             SetHeader(actionTitle + " " + BuildVersion.Text, "Интерактивный курс машинного обучения");
-            var about = Para("MLLab открывается в браузере на этом компьютере. В курсе 55 основных занятий, "
-                + "дополнительные темы и 12 лабораторных работ. Для показа на лекции предусмотрен отдельный режим.\n\n"
+            var about = Para("MLLab открывается в браузере на этом компьютере. В программу входят основные занятия, "
+                + "дополнительные темы и лабораторные работы. Для лекций есть режим «Демонстрация».\n\n"
                 + "Установщик подготовит изолированное окружение Python, формулы, наборы данных и графики. "
-                + "Проекты и прогресс хранятся отдельно и сохраняются при обновлении или удалении.\n\n"
+                + "Проекты и прежние результаты сохраняются. У новой программы отдельный профиль без переноса оценок из dev5.\n\n"
                 + "После запуска значок MLLab в области уведомлений позволит вернуться в курс или завершить работу.", 0);
             var net = Para(s.IsLite
                     ? "Lite возьмёт проверенные пакеты из локальной папки, кэша или загрузит с PyPI. После установки интернет не требуется."
@@ -466,7 +466,7 @@ namespace MLLab.Setup
                 cbPython.Enabled=rbExisting.Checked;
                 rbExisting.CheckedChanged+=(o,e)=>cbPython.Enabled=rbExisting.Checked;
             }
-            var cpuNote=Below(Para("Опыты работают на процессоре. Отдельная видеокарта не требуется. "
+            var cpuNote=Below(Para("Модели работают на процессоре. Отдельная видеокарта не требуется. "
                 + "Пакеты устанавливаются только для MLLab.",0,0,Color.DimGray),info,20);
             if (s.IsLite)
             {
@@ -519,9 +519,9 @@ namespace MLLab.Setup
                 tbUser.Text = chkAllUsers.Checked ? everyUser : InstallRecord.DefaultUserDir();
             };
             if (allUsers) { tbUser.Enabled = bUser.Enabled = false; tbUser.Text = everyUser; }
-            var keepProgress = Below(Place(new RadioButton { Text = "Сохранить прогресс курса",
+            var keepProgress = Below(Place(new RadioButton { Text = "Сохранить прогресс текущей программы",
                 AutoSize = true, Checked = !s.Options.ResetProgress }, 0, 0), chkDesktopLearn, 14);
-            resetProgress = Below(Place(new RadioButton { Text = "Сбросить прогресс курса после установки",
+            resetProgress = Below(Place(new RadioButton { Text = "Сбросить прогресс текущей программы после установки",
                 AutoSize = true, Checked = s.Options.ResetProgress }, 0, 0), keepProgress, 4);
             chkAllUsers.Enabled = s.Report.Existing==null && !s.Options.LocalLinks && rbOwn.Checked;
             chkAllUsers.CheckedChanged+=(o,e)=>{
@@ -534,7 +534,7 @@ namespace MLLab.Setup
                 tbDir.Enabled=bDir.Enabled=tbUser.Enabled=bUser.Enabled=chkDesktopLearn.Enabled=chkDesktopMain.Enabled=resetProgress.Enabled=false;
             var menuText = Below(Para("В меню «Пуск» появятся ярлыки курса, демонстраций, консоли, справочника, диагностики и удаления.", 0, 0, Color.DimGray), resetProgress, 12);
             if (s.Report.Existing != null)
-                Below(Para("Найдена версия " + s.Report.Existing.Version + ". Данные сохранятся. Для продолжения учёбы оставьте прежнюю папку данных.",
+                Below(Para("Найдена версия " + s.Report.Existing.Version + ". Прогресс dev5 останется отдельно. Для доступа к проектам оставьте прежнюю папку данных.",
                      0, 0, Color.DarkGreen), menuText, 8);
             next.Text = s.Options.Action == "repair" ? "Восстановить"
                 : s.Options.Action == "modify" ? "Изменить" : "Установить";

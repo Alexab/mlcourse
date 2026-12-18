@@ -20,7 +20,7 @@ def test_ledger():
     assert SLIDE_INDEX['07/24'][:3] == ('07.04', 'Центры и Уорд', True)
     assert SLIDE_INDEX['05/51'][0] == 'X.08'
     assert not SLIDE_INDEX['05/51'][2]
-    assert SLIDE_INDEX['09/54'][0] == '04.06'
+    assert SLIDE_INDEX['09/54'][0] == '04.07'
 
 
 def test_supplements():
@@ -38,7 +38,7 @@ def test_supplements():
                     assert line.count('$') % 2 == 0, (k,line)
                     if line.startswith('$$'):
                         assert line.endswith('$$') and line.count('$') == 4, k
-    assert len(titles) == 93
+    assert len(titles) == 109
 
 
 @pytest.mark.parametrize('k', ['00.01','00.02','00.03','00.04'])

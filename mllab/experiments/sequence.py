@@ -1,0 +1,112 @@
+"""Small independent calculations for the first reading of a method."""
+import numpy as np
+from scipy.special import expit
+from . import register,scene,curve
+
+
+@register('01.05',11,blocks=('Блоки',1,['2','3','4','6','12 · LOO']),degree=('Степень',2,1,5,1))
+def folds(rng,t,e,blocks,degree):
+    x=np.linspace(-1,1,12)
+    y=x**2+.15*np.sin(17*x)
+    n=(2,3,4,6,12)[blocks]
+    rows=[]
+    for i,held in enumerate(np.array_split(np.arange(len(x)),n)):
+        train=np.setdiff1d(np.arange(len(x)),held)
+        f=np.polynomial.Polynomial.fit(x[train],y[train],degree)
+        loss=np.mean((y[held]-f(x[held]))**2)
+        rows.append([i+1,len(train),len(held),loss])
+        if i>=t:break
+    rows=np.array(rows)
+    score=np.average(rows[:,3],weights=rows[:,2])
+    return scene('Кто участвует в обучении?', 'Верхняя лента сохраняет порядок строк. В каждом раунде пересчитываем коэффициенты только по зелёным точкам. Квадраты — отложенный блок.',
+        rf'Q_{{1:{i+1}}}={score:.4f}',{'Проверено':int(rows[:,2].sum()),'Средняя MSE':score,'Обучений':i+1},
+        ['Блок','Обучение','Проверка','MSE'],rows,stepLimit=n-1,activeRow=i,
+        ribbon=['Проверка' if j in held else 'Обучение' for j in range(len(x))],
+        points=np.c_[x,y,np.isin(range(len(x)),held).astype(int)],axes=['Аргумент','Измерение'],
+        lines=[curve('Полином по обучающей части',x,f(x))],caption=['Проверяем блок',f'{i+1} из {n}. Ошибка на его строках {loss:.4f}. Средняя по увиденным строкам {score:.4f}.'])
+
+
+@register('03.11',32,kind=('Распределение',0,['Нормальное','Лапласа']),scale=('Масштаб',1,.2,3,.1),obs=('Измерение',2,-3,3,.25))
+def prior_loss(rng,t,e,kind,scale,obs):
+    x=np.linspace(-4,4,101)
+    w=(t-16)/4
+    loss=lambda v:.5*(v-obs)**2
+    reg=lambda v:abs(v)/scale if kind else .5*(v/scale)**2
+    opt=np.sign(obs)*max(0,abs(obs)-1/scale) if kind else obs*scale**2/(1+scale**2)
+    return scene('Данные и априорное предпочтение','Одно наблюдение с единичной дисперсией. У нормального распределения масштаб равен σ, у Лапласа — b. Константы, общие для всех весов, опущены.',
+        r'Q(w)=\tfrac12(w-y)^2+'+(r'|w|/b' if kind else r'w^2/(2\sigma^2)'),
+        {'Без штрафа':obs,'Минимум по w':opt,'Сумма':loss(w)+reg(w)},['Вес','Потеря','Штраф','Сумма'],
+        [[v,loss(v),reg(v),loss(v)+reg(v)] for v in np.arange(-4,4.1,.25)],activeRow=t,focus=[w,loss(w)+reg(w)],
+        axes=['Вес w','Цена'],lines=[curve('Данные',x,loss(x)),curve('Штраф',x,reg(x)),curve('Сумма',x,loss(x)+reg(x))],
+        caption=['Проверяем вес',f'w = {w:g}. Сумма {loss(w):.3f} + {reg(w):.3f}. Минимум суммы при w = {opt:.3f}.'])
+
+
+@register('05.03',4,sweep='count',count=('Число B слева',0,0,4,1))
+def information(rng,t,e,count):
+    def entropy(p):
+        return -sum(x*np.log2(x) for x in [p,1-p] if x)
+    p=count/4
+    h=entropy(p)
+    x=np.linspace(0,1,101)
+    return scene('Сколько бит снимает вопрос?', 'Четыре строки слева и четыре справа. Всего по четыре объекта A и B. Каждая ветвь весит половину. Маркер показывает левую ветвь, правая имеет ту же энтропию.',
+        rf'I=1-\tfrac12({h:.3f}+{h:.3f})={1-h:.3f}',{'Исходно, бит':1,'Осталось':h,'Выигрыш':1-h},
+        ['Ветвь','A','B','H'],[['Левая',4-count,count,h],['Правая',count,4-count,h]],
+        ribbon=['A']*(4-count)+['B']*4+['A']*count,divide=4,
+        lines=[curve('Энтропия',x,[entropy(v) for v in x])],axes=['Доля B','Биты'],focus=[p,h],
+        bars=[('До',1),('После',h),('Выигрыш',1-h)],caption=['Меняем состав ветвей',f'Доля B слева {p:g}, справа {1-p:g}. Выигрыш {1-h:.3f} бита.'])
+
+
+@register('06.05',19,rho=('Корреляция',.75,-1,1,.05))
+def covariance(rng,t,e,rho):
+    u,v=rng.normal(size=(2,22))
+    data=np.c_[u-1,rho*u+np.sqrt(max(0,1-rho*rho))*v]
+    rows=[]
+    for n in range(3,t+4):
+        x=data[:n]
+        m=x.mean(axis=0)
+        s=(x-m).T@(x-m)/n
+        rows.append([n,*m,s[0,0],s[0,1],s[1,1]])
+    vals,vec=np.linalg.eigh(s)
+    a=np.linspace(0,2*np.pi,100)
+    ell=m[:,None]+(vec*np.sqrt(vals.clip(0)))@np.array([np.cos(a),np.sin(a)])
+    return scene('Накопление наблюдений','Крест — среднее. Полуоси эллипса равны корням из собственных значений оценки. Выделена добавленная точка.',
+        rf'\hat\Sigma_{{12}}=\tfrac1{{{n}}}\sum_i(x_{{i1}}-\bar x_1)(x_{{i2}}-\bar x_2)',
+        {'Объектов':n,'Ковариация':s[0,1]},['n','Центр x','Центр y','σ₁₁','σ₁₂','σ₂₂'],rows,activeRow=t,
+        points=np.c_[x,np.zeros(n)],focus=m,active=n-1,matrix=s,lines=[curve('Разброс',*ell)],axes=['Первый датчик','Второй датчик'],
+        caption=['Добавляем наблюдения',f'Учтено {n}. Центр ({m[0]:.2f}, {m[1]:.2f}). Ковариация {s[0,1]:.3f}.'])
+
+
+@register('11.12',20,neg=('Отрицательных пар',2,1,8,1),eta=('Темп',.3,.05,.8,.05))
+def negative_pairs(rng,t,e,neg,eta):
+    # The centre is the fixed scalar 1. Context embeddings are trainable scalars.
+    a=b=0.
+    rows=[]
+    for j in range(t+1):
+        loss=np.logaddexp(0,-a)+neg*np.logaddexp(0,b)
+        rows.append([j,a,b,loss,loss/(1+neg)])
+        if j<t:
+            a+=eta*expit(-a)
+            b-=eta*expit(b)
+    r=np.array(rows)
+    return scene('Наблюдаемая пара и шум','Центр фиксирован и равен 1. Векторы контекста одномерны. Отдельные отрицательные слова начали с нуля и движутся одинаково. Их линия совпадает.',
+        rf'L=\ln(1+e^{{-s_+}})+{neg}\ln(1+e^{{s_-}})',{'Потеря':loss,'На пару':loss/(neg+1)},
+        ['Шаг','s+','s−','Сумма','Среднее'],rows,activeRow=t,axes=['Шаг','Оценка'],focus=[t,a],
+        lines=[curve('Наблюдение',r[:,0],r[:,1]),curve('Шум',r[:,0],r[:,2])],bounds=[0,20,-3,3],
+        caption=['Обновляем контекст',f'Шаг {t}. Наблюдаемая пара {a:.3f}, каждое шумовое слово {b:.3f}.'])
+
+
+@register('P.01',3,kind=('Коллекция',0,['Измерения','С пустым файлом','Все файлы пусты']))
+def records(rng,t,e,kind):
+    sets=[['a1','beta'],['data',''],['alpha','xy'],['a','sigma']]
+    if kind:sets[1]=[]
+    if kind==2:sets=[[] for _ in sets]
+    rows=[];items=[]
+    for i,lines in enumerate(sets[:t+1]):
+        items.extend(lines)
+        rows.append([f'{i+1}.txt',repr(lines),len(lines),sum(v.count('a') for v in lines)])
+    sizes=list(map(len,items))
+    freq=sum(v.count('a') for v in items)
+    return scene('Читаем файлы по очереди','В списке показаны строки без символов перевода строки. Пустая строка имеет длину 0. В пустом файле строк нет.',
+        rf'N={len(items)},\quad n_a={freq}',{'Строк':len(items),'Минимум':min(sizes,default='—'),'Максимум':max(sizes,default='—'),'Средняя длина':np.mean(sizes) if sizes else '—','Букв a':freq},
+        ['Файл','Строки','Число','Букв a'],rows,active=t,preview=dict(first=1),
+        caption=['Добавляем файл',f'{t+1}.txt. В нём строк {len(sets[t])}. Всего собрано {len(items)} строк, букв a — {freq}.'])

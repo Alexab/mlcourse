@@ -2,7 +2,7 @@ import numpy as np
 from scipy.special import expit, softmax
 from . import register,scene,curve,field,cloud,points,require_binary
 
-@register('03.01 03.02',32,eta=('Шаг η',.22,.01,.5,.01),mode=('Метод',0,['Полный градиент','SGD · случайный пакет','Инерция (Momentum)','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Разброс градиента',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
+@register('03.01 03.02 03.03 03.04',32,eta=('Шаг η',.22,.01,.5,.01),mode=('Метод',0,['Полный градиент','SGD · случайный пакет','Инерция (Momentum)','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Разброс градиента',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
 def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v):
     a=1 if shape==0 else 8
     def loss(w):
@@ -62,15 +62,20 @@ def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v):
     if done:summary+=' Расчёт остановлен. '+('Точка вышла за радиус 10.' if diverged else 'Норма градиента меньше 10⁻⁶.')
     span=max(3.2,np.max(np.abs(path))*1.12)
     bounds=(-span,span,-span,span)
+    trace=None
+    if stochastic:
+        # Distinguish the sampled direction from the accumulated velocity.
+        old=.8*speed if mode in (2,3) else np.zeros(2)
+        trace=dict(memory=old, gradient=sample, total=old+sample, eta=eta)
     return scene('Спуск по поверхности потерь',summary,
         r'Q=\tfrac14(x^2-2)^2+4y^2' if shape==2 else rf'Q=(x^2+{a}y^2)/2',
         metrics,
         ['Шаг','x','y','∂x','∂y','Q','EMA','g₁ шага','g₂ шага'],history,active=i,focus=w,heat=field(loss,bounds,n=49),continuous=True,
-        stepLimit=i if done else 32,surface=np.array(history)[:,[1,2,5]],comparison=compare,
+        stepLimit=i if done else 32,surface=np.array(history)[:,[1,2,5]],comparison=compare,vectorStep=trace,
         lines=[curve('Путь',*np.array(path).T)],links=[[w,w-g/max(1,np.linalg.norm(g))]])
 
 
-@register('03.03 X.03',11,True,a=('Вес x₁',1,-3,3,.1),b=('Вес x₂',.7,-3,3,.1),c=('Сдвиг',0,-3,3,.1))
+@register('03.05 X.03',11,True,a=('Вес x₁',1,-3,3,.1),b=('Вес x₂',.7,-3,3,.1),c=('Сдвиг',0,-3,3,.1))
 def boundary(rng,t,e,a,b,c):
     x,y,ids=points(rng,e,n=6)
     w=np.array([a,b])
@@ -86,7 +91,7 @@ def boundary(rng,t,e,a,b,c):
         **cloud(x,y,ids,stepLimit=len(x)-1,active=i,links=[[x[i],projection]],heat=field(lambda u:(u@w+c>=0).astype(int))))
 
 
-@register('03.04',25,mode=('Правило',0,['Перцептрон','Pocket','ADALINE']),xor=('Данные',1,['ИЛИ','XOR']),eta=('Шаг',.2,.05,1,.05),m=('Проверить отступ',-.5,-2,2,.1))
+@register('03.06',25,mode=('Правило',0,['Перцептрон','Pocket','ADALINE']),xor=('Данные',1,['ИЛИ','XOR']),eta=('Шаг',.2,.05,1,.05),m=('Проверить отступ',-.5,-2,2,.1))
 def perceptron(rng,t,e,mode,xor,eta,m):
     x=np.array([[-1,-1],[-1,1],[1,-1],[1,1]])
     X=np.c_[x,np.ones(4)]
@@ -115,7 +120,7 @@ def perceptron(rng,t,e,mode,xor,eta,m):
         points=np.c_[x,(y+1)//2],focus=x[j],heat=field(lambda a:(a@w[:2]+w[2]>=0).astype(int),(-2,2,-2,2)))
 
 
-@register('03.05 X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
+@register('03.07 X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
 def logistic(rng,t,e,eta,y,w1,w2):
     y=2*y-1
     x=np.array([2,-1,1.])
@@ -136,7 +141,7 @@ def logistic(rng,t,e,eta,y,w1,w2):
         focus=[m,L],active=t,lines=[curve('L',a,np.logaddexp(0,-a)),curve('σ',a,expit(a)),curve('dL/dM',a,-expit(-a)),curve('Касательная',m+np.array([-1,1]),L-z*np.array([-1,1]))])
 
 
-@register('03.06',10,mode=('Задача',0,['Порог и ROC','Softmax','Независимые сигмоиды']),a=('Оценка A',.4,-3,3,.1),b=('Оценка B',1,-3,3,.1),c=('Оценка C',-.5,-3,3,.1))
+@register('03.08 03.09',10,mode=('Задача',0,['Порог и ROC','Softmax','Независимые сигмоиды']),a=('Оценка A',.4,-3,3,.1),b=('Оценка B',1,-3,3,.1),c=('Оценка C',-.5,-3,3,.1))
 def multi(rng,t,e,mode,a,b,c):
     if mode:
         s=np.array([a,b,c])
@@ -156,7 +161,7 @@ def multi(rng,t,e,mode,a,b,c):
         lines=[curve('ROC',fpr,tpr),curve('Случайная', [0,1],[0,1])],focus=[fp/5,tp/5])
 
 
-@register('03.07',15,rho=('Сходство',.95,0,1,.01),alpha=('Доля L1',.5,0,1,.05))
+@register('03.10',15,rho=('Сходство',.95,0,1,.01),alpha=('Доля L1',.5,0,1,.05))
 def regularize(rng,t,e,rho,alpha):
     from sklearn.linear_model import ElasticNet, Ridge
     x=rng.normal(size=(90,5))

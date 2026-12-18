@@ -19,7 +19,7 @@ def voting(rng,t,e,a,b,c,mix):
       **cloud(x,y,ids,stepLimit=len(y)-1,active=i,heat=field(lambda u:np.where(result(u)==0,-1,result(u)>0))))
 
 
-@register('08.02 08.04 X.16',14,kind=('Алгоритм',0,['AdaBoost','ComBoost · заданный интервал','ComBoost · перебор интервалов']),noise=('Шумовая метка',0,['Нет','Инвертировать']),lo=('Нижняя граница',-2,-6,0,1),hi=('Верхняя граница',1,0,6,1))
+@register('08.02 08.05 X.16',14,kind=('Алгоритм',0,['AdaBoost','ComBoost · заданный интервал','ComBoost · перебор интервалов']),noise=('Шумовая метка',0,['Нет','Инвертировать']),lo=('Нижняя граница',-2,-6,0,1),hi=('Верхняя граница',1,0,6,1))
 def adaboost(rng,t,e,kind,noise,lo,hi):
     x,y,_=points(rng,{},n=13)
     # Keep examples on both sides of any single axis-aligned cut.
@@ -97,7 +97,7 @@ def adaboost(rng,t,e,kind,noise,lo,hi):
         stepLimit=len(models) if stop else 14,points=np.c_[x,y],emphasis=w*len(w),heat=field(classify),bars=[(str(j+1),M[j]) for j in np.argsort(M)])
 
 
-@register('08.03',24,eta=('Темп',.3,.05,1,.05),depth=('Глубина',2,1,4,1),frac=('Доля подвыборки',1,.2,1,.1),kind=('Потеря',0,['Квадрат / 2','Логистическая']))
+@register('08.03 08.04',24,eta=('Темп',.3,.05,1,.05),depth=('Глубина',2,1,4,1),frac=('Доля подвыборки',1,.2,1,.1),kind=('Потеря',0,['Квадрат / 2','Логистическая']))
 def gradient(rng,t,e,eta,depth,frac,kind):
     x=np.linspace(-3,3,44)
     y=np.sin(1.7*x)+rng.normal(0,.2,len(x))
@@ -113,7 +113,7 @@ def gradient(rng,t,e,eta,depth,frac,kind):
     loss=np.mean(np.logaddexp(0,f)-f*y) if kind else .5*(r@r)/len(x)
     return scene('Поправка к текущей функции','Зелёные кольца указывают подвыборку для следующего дерева. При логистической потере прибавка применяется к логиту F. На графике прогноз показан в масштабе ответа.',
         rf'F_{{{t+1}}}=F_{{{t}}}+{eta}\,b_{{{t+1}}}',{'Потеря':loss,'MSE приближения':np.mean((r-b)**2),'В подвыборке':len(idx)},
-        ['x','y','F','−g','b','Новый F'],zip(x,y,f,r,b,f+eta*b),points=np.c_[x,y,np.zeros(len(y))],emphasis=np.isin(np.arange(len(y)),idx).astype(int),
+        ['x','y','F','−g','b','Новый F','Прогноз','После шага'],zip(x,y,f,r,b,f+eta*b,p,expit(f+eta*b) if kind else f+eta*b),points=np.c_[x,y,np.zeros(len(y))],emphasis=np.isin(np.arange(len(y)),idx).astype(int),
         lines=[curve('Прогноз',x,p),curve('Антиградиент',x,r),curve('Поправка b',x,b),curve('После шага',x,expit(f+eta*b) if kind else f+eta*b)])
 
 
