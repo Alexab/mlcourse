@@ -23,11 +23,11 @@ def visit():
             b.close();server.shutdown();server.server_close();server.service.jobs.close()
 
 import sys,json
-from mllab import __version__
+COURSE_EDITION='dev6'
 from PIL import Image,ImageDraw
 
 def audit():
-    dest=Path('artifacts')/('reading-'+__version__.split('.')[-1])
+    dest=Path('artifacts')/('reading-'+COURSE_EDITION)
     dest.mkdir(exist_ok=True,parents=True)
     stats={}
     with visit() as (p,go):
@@ -55,7 +55,7 @@ def audit():
             data=dict(formulas=wide(), blocks=p.locator('#explanation').inner_text(),diagnostics=[])
             p.screenshot(path=folder/'theory.jpg',full_page=True,quality=84)
             data['width']={}
-            if 'dev5' not in __version__:
+            if COURSE_EDITION!='dev5':
                 for w,h in [(1536,864),(1920,1080),(390,820),(1366,768)]:
                     p.set_viewport_size(dict(width=w,height=h))
                     data['width'][w]=dict(wide=wide(),overflow=p.evaluate('document.documentElement.scrollWidth>innerWidth'))

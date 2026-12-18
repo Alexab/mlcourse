@@ -16,6 +16,8 @@ def home_path():
 
 def main():
     parser=argparse.ArgumentParser(description='MLLab · локальная лаборатория машинного обучения')
+    from . import __version__
+    parser.add_argument('--version',action='version',version=f'mai-course {__version__}')
     parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','pilot','report','list','help'])
     parser.add_argument('option',nargs='?',default='')
     parser.add_argument('--home',type=Path)

@@ -146,16 +146,22 @@ namespace MLLab.Setup
                     stage(15,"Создание отдельного окружения Python 3.13");
                     Python(r.BasePython,dir,s.Log,cancel,"-m","venv","venv");
                 }
+                stage(20,"Подготовка pip в окружении курса");
+                Python(r.Python,dir,s.Log,cancel,"-c",
+                    "import importlib.util; importlib.util.find_spec('pip') or importlib.import_module('ensurepip').bootstrap(default_pip=True)");
+                Python(r.Python,dir,s.Log,cancel,"-m","pip","--version");
                 stage(24,s.IsLite?"Проверка кэша и загрузка недостающих пакетов":"Проверка пакетов Offline");
                 Wheels(s,old,r,cancel);
                 stage(42,"Установка зависимостей без обращения к сети");
                 Python(r.Python,dir,s.Log,cancel,"-m","pip","--isolated","--disable-pip-version-check","--no-cache-dir",
                     "install","--no-compile","--no-input","--only-binary=:all:","--no-index","--find-links","wheels","--require-hashes","-r","requirements.lock");
-                stage(70,"Установка материалов курса");
+                stage(70,"Установка локального пакета курса через pip");
                 Python(r.Python,dir,s.Log,cancel,"-m","pip","--isolated","--disable-pip-version-check","install",
-                    "--no-compile","--no-deps","--no-index",Directory.GetFiles(dir,"mai_course-*.whl").Single());
+                    "--no-compile","--no-deps","--no-index",Path.Combine(dir,"mai_course-"+BuildVersion.Text+"-py3-none-any.whl"));
                 stage(79,"Проверка Python, данных и учебных моделей");
                 Python(r.Python,dir,s.Log,cancel,"-m","pip","--isolated","--disable-pip-version-check","check");
+                Python(r.Python,dir,s.Log,cancel,"-c",
+                    "from importlib.metadata import version; import mllab,sys; sys.exit(0 if version('mai-course') == mllab.__version__ == sys.argv[1] else 1)",BuildVersion.Text);
                 Python(r.Python,dir,s.Log,cancel,"-m","mllab","doctor");
                 Python(r.Python,dir,s.Log,cancel,"-c","from mllab.courseware import model; print(model('01.01').evaluate({})['title']); import matplotlib");
                 r.LastValidation=DateTime.UtcNow.ToString("o");

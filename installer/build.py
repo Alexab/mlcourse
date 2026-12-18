@@ -1,6 +1,8 @@
 """Build the two Windows x64 variants from the same pure Python wheel."""
 from pathlib import Path
+import argparse
 import hashlib
+from email.parser import BytesParser
 import subprocess
 import sys
 import tarfile
@@ -21,10 +23,35 @@ def digest(path):
     with open(path,'rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
 
 
-def build():
+def course_wheel(path=None):
+    """Build locally or reuse an explicit file from the same package release."""
+    sys.path.insert(0,str(ROOT))
+    from mllab import __version__
+    name=f'mai_course-{__version__}-py3-none-any.whl'
+    if path is None:
+        subprocess.run([sys.executable,'-m','build','--wheel','--no-isolation'],cwd=ROOT,check=True)
+        path=OUT/name
+    path=path.resolve(strict=True)
+    if path.name!=name:
+        raise ValueError(f'Expected local wheel {name}')
+    with zipfile.ZipFile(path) as archive:
+        info=BytesParser().parsebytes(archive.read(f'mai_course-{__version__}.dist-info/METADATA'))
+        if info['Name']!='mai-course' or info['Version']!=__version__:
+            raise ValueError('Course wheel metadata mismatch')
+        for asset in ('course/catalog.toml','ui/index.html','data/manifest.json','windows/Launcher.cs'):
+            archive.getinfo('mllab/'+asset)
+    target=OUT/name
+    if path!=target:
+        import shutil
+        shutil.copyfile(path,target)
+    return target,__version__
+
+
+def build(path=None):
     if sys.version_info[:2]!=(3,13) or sys.platform!='win32':raise SystemExit('Required: Windows x64, Python 3.13')
     CACHE.mkdir(exist_ok=True)
     OUT.mkdir(exist_ok=True)
+    wheel,version=course_wheel(path)
     runtime=CACHE/NAME
     if not runtime.exists():urllib.request.urlretrieve(URL,runtime)
     if digest(runtime)!=SHA:raise ValueError('Runtime checksum')
@@ -35,11 +62,7 @@ def build():
         subprocess.run([sys.executable,'-m','pip','download','--dest',wheels,'--require-hashes','--only-binary=:all:','-r',LOCK],check=True)
     deps=selected()
     if len(deps)!=len(hashes):raise ValueError('Dependencies checksum')
-    subprocess.run([sys.executable,'-m','build','--wheel','--no-isolation'],cwd=ROOT,check=True)
-    wheel=max(OUT.glob('mai_course-*.whl'),key=lambda p:p.stat().st_mtime)
-    version=wheel.name.split('-')[1]
     result=[wheel]
-    sys.path.insert(0,str(ROOT))
     from mllab.winlauncher import SHARED,compile_app
     shared=sorted(SHARED.glob("*.cs"))
     launcher=CACHE/'launcher.exe'
@@ -74,4 +97,7 @@ def build():
     for p in result:print(p.name,p.stat().st_size)
 
 
-if __name__=='__main__':build()
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--wheel',type=Path,help='Existing local mai_course wheel')
+    build(parser.parse_args().wheel)

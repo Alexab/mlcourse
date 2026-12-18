@@ -1,4 +1,4 @@
-"""Install into isolated, non-roaming test folders. Menu links stay inside each folder."""
+"""Verify a pip installation with --package, or install Windows editions in isolation."""
 from pathlib import Path
 import urllib.request
 import subprocess
@@ -7,6 +7,7 @@ import os
 import json
 import re
 import time
+import tempfile
 import hashlib
 
 BASE=Path(__file__).resolve().parents[1]
@@ -14,7 +15,9 @@ OUT=BASE/'dist'
 
 
 def verify(variant):
-    installer=max(OUT.glob(f'*-{variant}-x64.exe'),key=lambda p:p.stat().st_mtime)
+    sys.path.insert(0,str(BASE))
+    from mllab import __version__
+    installer=OUT/f'MLLab-{__version__}-{variant}-x64.exe'
     target=BASE/'artifacts'/('Класс № 3 '+variant)
     t=time.monotonic()
     profile=target/'Личный профиль'
@@ -42,8 +45,24 @@ def verify(variant):
     assert all(Path(p).parent==folder/'Меню' and Path(p).is_file() for p in record['shortcuts'])
     assert (target/'launcher.exe').is_file() and (target/'mllab.ico').is_file()
     py=folder/'python'/'python.exe'
-    run=[py,'-I','-X','utf8','-m','mllab']
+    wheel=f'mai_course-{__version__}-py3-none-any.whl'
+    assert (folder/wheel).read_bytes()==(OUT/wheel).read_bytes()
+    subprocess.run([py,'-I','-m','pip','--version'],cwd=folder,check=True)
     print('setup',round(time.monotonic()-t,1),folder,flush=True)
+    verify_package(py,folder,target)
+
+
+def verify_package(py,folder,target):
+    # Isolated mode and an independent working directory rule out source-tree imports.
+    env=dict(os.environ,PYTHONUTF8='1')
+    run=[py,'-I','-X','utf8','-m','mllab']
+    subprocess.run([py,'-I','-m','pip','check'],cwd=folder,check=True)
+    version=subprocess.check_output([py,'-I','-c',
+        "from importlib.metadata import version; print(version('mai-course'))"],
+        cwd=folder,text=True).strip()
+    cli=subprocess.check_output(run+['--version'],cwd=folder,env=env,text=True).strip()
+    assert cli==f'mai-course {version}',cli
+    print(cli,flush=True)
     subprocess.run(run+['doctor'],cwd=folder,env=env,check=True)
     args=run+['ui','--no-browser','--home',str(target/'Личный профиль')]
     with subprocess.Popen(args,cwd=folder,env=env,stdout=subprocess.PIPE,encoding='utf-8') as app:
@@ -77,4 +96,8 @@ def verify(variant):
 
 
 if __name__=='__main__':
-    for name in sys.argv[1:] or ['Offline','Lite']:verify(name)
+    if sys.argv[1:]==['--package']:
+        with tempfile.TemporaryDirectory() as d:
+            verify_package(sys.executable,Path(d),Path(d))
+    else:
+        for name in sys.argv[1:] or ['Offline','Lite']:verify(name)
