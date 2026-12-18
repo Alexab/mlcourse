@@ -61,8 +61,15 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='02.01':
         return np.linalg.norm([a,-b],1),np.linalg.norm([a,-b]),np.linalg.norm([a/d,-b])
     if key=='02.02':
-        x,y,z=1/np.array([a,b,c])
-        return x/(x+y+z),np.dot([-1,1,1],[x,y,z]),b*c/(b+c)
+        ranks=np.arange(2,a+1)
+        return len(ranks),np.sum((a+1-ranks)/a),np.sum(p**(ranks-1))
+    if key=='02.08':
+        return np.exp(-2*np.square(a/b)),np.sqrt(np.square(b)/4),sum(np.array([a,c,n])/b<1)
+    if key=='02.09':
+        r=a/b
+        return (max(0.,1-r*r))**2,np.sum([c,a,-b]),n-np.sum([c,-b])
+    if key=='02.10':
+        return len(range(1,a+1)),len([(i,j) for i in range(c) for j in range(d)]),np.divide(b,n)
     if key=='02.03':
         wrong=set(range(a))
         changed=(wrong-{0,1})|{n-1}

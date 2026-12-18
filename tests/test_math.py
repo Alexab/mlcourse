@@ -50,8 +50,9 @@ def test_metrics():
 
 def test_neighbors():
     assert run('02.02')['metrics']['Решение']=='B'
-    assert run('02.02',mode=1)['metrics']['Решение']=='A'
-    assert run('02.02',mode=1,u=1)['metrics']['Перевес A']==1
+    assert run('02.02',mode=1)['metrics']['Решение']=='ничья'
+    assert run('02.02',mode=2)['metrics']['Решение']=='A'
+    assert abs(run('02.02',mode=2)['metrics']['Перевес A']-.04)<1e-12
     assert run('02.04',h=.1,u=3,v=3)['metrics']['Решение']=='пустое окно'
     assert run('02.03',k=1,mode=2)['metrics']['Ошибка']==0
 

@@ -15,7 +15,7 @@ def run(key, step=0, seed=4, **config):
 
 def test_ledger():
     assert verify() == dict(slides=706, visible=458, hidden=248, topic=639,
-                            context=67, **{'cross-reference':43})
+                            context=67, **{'cross-reference':42})
     assert len(SLIDE_INDEX) == 706
     assert SLIDE_INDEX['07/24'][:3] == ('07.04', 'Центры и Уорд', True)
     assert SLIDE_INDEX['05/51'][0] == 'X.08'
@@ -38,7 +38,7 @@ def test_supplements():
                     assert line.count('$') % 2 == 0, (k,line)
                     if line.startswith('$$'):
                         assert line.endswith('$$') and line.count('$') == 4, k
-    assert len(titles) == 112
+    assert len(titles) == 114
 
 
 @pytest.mark.parametrize('k', ['00.01','00.02','00.03','00.04'])
@@ -100,9 +100,9 @@ def test_two_routes_and_fitted_surrogate():
 
 
 def test_weights_loo_timing_and_diagonal():
-    first = np.array(run('09.07',mode=4,out=6)['rows'])
-    clean = np.array(run('09.07',mode=4,out=0)['rows'])
-    second = np.array(run('09.07',step=1,mode=4,out=6)['rows'])
+    first = np.array(run('02.09',mode=4,out=6)['rows'])
+    clean = np.array(run('02.09',mode=4,out=0)['rows'])
+    second = np.array(run('02.09',step=1,mode=4,out=6)['rows'])
     assert first[24,3] == clean[24,3] and first[24,2] > clean[24,2]
     np.testing.assert_array_equal(first[:,5], 1)
     np.testing.assert_array_equal(first[:,6], second[:,5])
@@ -115,12 +115,12 @@ def test_weights_loo_timing_and_diagonal():
     residual = np.abs(y-first[:,3])
     expected = np.maximum(0, 1-(residual/(6*np.median(residual)))**2)**2
     np.testing.assert_allclose(first[:,6],expected,atol=2e-7)
-    assert all(row[5] == 1 for row in run('09.07',mode=0,out=6)['rows'])
+    assert all(row[5] == 1 for row in run('02.09',mode=0,out=6)['rows'])
 
 
 def test_narrow_window_no_support():
     for step in (0,1,4,8):
-        result = run('09.07', step=step, mode=4, h=.2, out=6)
+        result = run('02.09', step=step, mode=4, h=.2, out=6)
         assert result['metrics']['Без соседей в LOO'] == sum(r[3] is None for r in result['rows'])
         assert result['metrics']['Нет прогноза'] == sum(r[2] is None for r in result['rows'])
         for row in result['rows']:

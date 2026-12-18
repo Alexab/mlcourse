@@ -48,7 +48,7 @@ def check():
 
         try:
             go('01.08')
-            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','09.07'),('09/54','04.07')]:
+            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','02.09'),('09/54','04.07')]:
                 p.click('#contents')
                 p.fill('#findLesson',pos)
                 assert p.locator('#found a').count()==1,pos
@@ -136,7 +136,7 @@ def check():
             p.select_option('[data-key=xor]','1')
             p.wait_for_function("()=>document.querySelector('#metrics').textContent.includes('все равны')")
             assert 'Δ уровня' in p.inner_text('#computation')
-            go('09.07')
+            go('02.09')
             p.select_option('[data-key=mode]','4')
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('LOO исключает')")
             assert 'Следующий вес' in p.inner_text('#computation')
