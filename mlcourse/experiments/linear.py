@@ -93,7 +93,7 @@ def boundary(rng,t,e,a,b,c):
         **cloud(x,y,ids,stepLimit=len(x)-1,active=i,links=[[x[i],projection]],heat=field(lambda u:(u@w+c>=0).astype(int))))
 
 
-@register('03.06',25,mode=('Правило',0,['Перцептрон','Pocket','ADALINE']),xor=('Данные',1,['ИЛИ','XOR']),eta=('Шаг',.2,.05,1,.05),m=('Проверить отступ',-.5,-2,2,.1))
+@register('03.07',25,mode=('Правило',0,['Перцептрон','Pocket','ADALINE']),xor=('Данные',1,['ИЛИ','XOR']),eta=('Шаг',.2,.05,1,.05),m=('Проверить отступ',-.5,-2,2,.1))
 def perceptron(rng,t,e,mode,xor,eta,m):
     x=np.array([[-1,-1],[-1,1],[1,-1],[1,1]])
     X=np.c_[x,np.ones(4)]
@@ -122,7 +122,7 @@ def perceptron(rng,t,e,mode,xor,eta,m):
         points=np.c_[x,(y+1)//2],classNames=['−1','+1'],focus=x[j],heat=field(lambda a:np.where(a@w[:2]+w[2]==0,-1,(a@w[:2]+w[2]>0).astype(int)),(-2,2,-2,2)))
 
 
-@register('03.07 X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
+@register('03.08 X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
 def logistic(rng,t,e,eta,y,w1,w2):
     y=2*y-1
     x=np.array([2,-1,1.])
@@ -143,7 +143,7 @@ def logistic(rng,t,e,eta,y,w1,w2):
         focus=[m,L],active=t,lines=[curve('L',a,np.logaddexp(0,-a)),curve('σ(M) · вероятность верной метки',a,expit(a)),curve('dL/dM',a,-expit(-a)),curve('Касательная',m+np.array([-1,1]),L-z*np.array([-1,1]))])
 
 
-@register('03.08 03.09',10,mode=('Задача',0,['Порог и ROC','Softmax','Независимые сигмоиды']),a=('Оценка A',.4,-3,3,.1),b=('Оценка B',1,-3,3,.1),c=('Оценка C',-.5,-3,3,.1))
+@register('03.09 03.10',10,mode=('Задача',0,['Порог и ROC','Softmax','Независимые сигмоиды']),a=('Оценка A',.4,-3,3,.1),b=('Оценка B',1,-3,3,.1),c=('Оценка C',-.5,-3,3,.1))
 def multi(rng,t,e,mode,a,b,c):
     if mode:
         s=np.array([a,b,c])
@@ -163,7 +163,7 @@ def multi(rng,t,e,mode,a,b,c):
         lines=[curve('ROC',fpr,tpr),curve('Случайная', [0,1],[0,1])],focus=[fp/5,tp/5])
 
 
-@register('03.10',15,rho=('Сходство',.95,0,1,.01),alpha=('Доля L1',.5,0,1,.05))
+@register('03.11',15,rho=('Сходство',.95,0,1,.01),alpha=('Доля L1',.5,0,1,.05))
 def regularize(rng,t,e,rho,alpha):
     from sklearn.linear_model import ElasticNet, Ridge
     x=rng.normal(size=(90,5))
@@ -179,3 +179,59 @@ def regularize(rng,t,e,rho,alpha):
     return scene('Траектории коэффициентов','«Сходство» задаёт корреляцию первых двух признаков в распределении. На оси x показан десятичный логарифм λ. Крест отмечает первый вес. К половине MSE добавляем λR. Для чистого L2 учтена нормировка Ridge по числу объектов.',
       rf'R={alpha}\|w\|_1+{(1-alpha)/2:.3f}\|w\|^2',{'λ':lambdas[t],'Ненулевых':sum(abs(a[t,1:-1])>1e-6),'MSE контроля':a[t,-1]},
       ['λ','w₁','w₂','w₃','w₄','w₅','MSE'],rows,active=t,cursor=np.log10(lambdas[t]),focus=[np.log10(lambdas[t]),a[t,1]],lines=[curve(f'w{j}',np.log10(lambdas),a[:,j]) for j in range(1,6)])
+
+
+LOSSES=[('Пороговая [M<0]',lambda m:(m<0).astype(float),lambda m:0*m,'—'),
+        ('V: (1−M)₊ — SVM',lambda m:np.maximum(0,1-m),lambda m:-(m<1).astype(float),'метод опорных векторов, лекция 04'),
+        ('H: (−M)₊ — Хебб',lambda m:np.maximum(0,-m),lambda m:-(m<0).astype(float),'перцептрон, 03.07'),
+        ('L: log₂(1+e⁻ᴹ)',lambda m:np.logaddexp(0,-m)/np.log(2),lambda m:-expit(-m)/np.log(2),'логистическая регрессия, 03.08'),
+        ('Q: (1−M)² — Фишер',lambda m:(1-m)**2,lambda m:-2*(1-m),'линейный дискриминант Фишера, лекция 06'),
+        ('S: 2(1+eᴹ)⁻¹',lambda m:2*expit(-m),lambda m:-2*expit(-m)*expit(m),'нейронные сети, лекция 11'),
+        ('E: e⁻ᴹ',lambda m:np.exp(-m),lambda m:-np.exp(-m),'AdaBoost, лекция 08')]
+
+
+@register('03.06',6,m=('Отступ M',-.5,-3,3,.05))
+def losses(rng,t,e,m):
+    """Slide 20: approximations of the threshold loss and the methods they lead to."""
+    k=min(t,len(LOSSES)-1)
+    grid=np.linspace(-3,3,241)
+    name,f,df,method=LOSSES[k]
+    rows=[(n,float(g(np.array(m))),float(d(np.array(m))),me) for n,g,d,me in LOSSES]
+    return scene('Аппроксимации пороговой потери','Все кривые — функции отступа M. Каждая гладкая потеря не меньше пороговой и убывает с ростом M. Шаг добавляет следующую аппроксимацию. Минимизируя её среднее, получаем метод из последнего столбца таблицы.',
+        rf'\mathscr L(M)\ge[M<0],\qquad M={m:g}',
+        {'Текущая потеря':name,'Значение':rows[k][1],'Производная':rows[k][2],'Метод':method},
+        ['Потеря','L(M)','L′(M)','Метод'],rows,activeRow=k,axes=['Отступ M','Потеря'],
+        lines=[dict(curve(n,grid,np.minimum(g(grid),6)),color=i) for i,(n,g,d,me) in enumerate(LOSSES[:k+1])]+[curve('Отступ',[m,m],[0,6])],
+        focus=[m,min(6,rows[k][1])],
+        caption=['Добавляем потерю',f'{name}: L({m:g}) = {rows[k][1]:.3f}, L′ = {rows[k][2]:.3f}. Ведёт к методу: {method}.'])
+
+
+@register('03.15',4,tau=('Регуляризация τ',.01,0,1,.01))
+def combos(rng,t,e,tau):
+    """Slide 48: a method is a set of choices. Four losses on the same data."""
+    from sklearn.datasets import make_blobs
+    from sklearn.linear_model import SGDClassifier
+    import warnings
+    X,y=make_blobs(n_samples=80,centers=2,cluster_std=1.2,random_state=0)
+    X=(X-X.mean(0))/X.std(0)*1.4
+    yy=2*y-1
+    names=[('Перцептрон','perceptron'),('SVM (hinge)','hinge'),('Логистическая','log_loss'),('Квадратичная','squared_error')]
+    fits=[]
+    for title,loss in names:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m=SGDClassifier(loss=loss,alpha=max(tau,1e-6),penalty='l2',max_iter=2000,tol=None,random_state=0,learning_rate='constant' if loss=='squared_error' else 'optimal',eta0=.01).fit(X,y)
+        w,b=m.coef_[0],m.intercept_[0]
+        M=yy*(X@w+b)
+        fits.append((title,w,b,np.mean(M<=0)))
+    k=min(t,3)
+    title,w,b,err=fits[k]
+    u=np.linspace(-4,4,2)
+    lines=[curve(f[0],u,-(f[1][0]*u+f[2])/f[1][1]) for f in fits[:k+1] if abs(f[1][1])>1e-9]
+    return scene('Метод = набор выборов','Одни и те же 80 точек, линейная модель и L2-регуляризатор. Меняется только функция потерь отступа. Все методы обучены стохастическим градиентом.',
+        r'Q(w)=\frac1n\sum_{i=1}^n\mathscr L(M_i(w))+\tau\|w\|^2\to\min_w',
+        {'Метод':title,'Доля ошибок':err,'‖w‖':np.linalg.norm(w)},
+        ['Метод','w₁','w₂','b','Ошибки'],[(f[0],*f[1],f[2],f[3]) for f in fits],activeRow=k,
+        points=np.c_[X,y],classNames=['−1','+1'],axes=['Признак 1','Признак 2'],lines=lines,
+        heat=field(lambda a:(a@w+b>0).astype(int)),
+        caption=['Меняем потерю',f'{title}: доля ошибок {err:.3f}.'])

@@ -58,7 +58,7 @@ def test_neighbors():
 
 
 def test_logistic():
-    s=run('03.07',1)
+    s=run('03.08',1)
     np.testing.assert_allclose(s['rows'][1][1:6],[.35378828,.07310586,-.07310586,-.56136485,1.01271431],atol=1e-7)
 
 
@@ -108,7 +108,7 @@ def test_sign_and_direction():
         assert result['metrics']['Остаток']==pytest.approx(y-p,abs=1e-7)
     a,b=run('03.01',1,eta=.2)['rows'][:2]
     np.testing.assert_allclose(b[1:3],np.array(a[1:3])-.2*np.array(a[3:5]))
-    s=run('03.07',1,w1=0,w2=0,y=1,eta=.2)
+    s=run('03.08',1,w1=0,w2=0,y=1,eta=.2)
     np.testing.assert_allclose(s['rows'][1][1:5],[.2,-.1,.1,.6])
 
 
@@ -143,7 +143,7 @@ def test_density_and_linkage():
 
 
 def test_projection_and_memory():
-    assert run('09.03',rho=1)['rows'][-1][1]<1e-6
+    assert run('03.13',view=1,rho=1)['rows'][-1][1]<1e-6
     assert run('09.05',rank=3)['metrics']['Ошибка восстановления']<1e-20
     for stride in [1,2]:
         for i in [0,4,8]:

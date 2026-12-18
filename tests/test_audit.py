@@ -45,10 +45,10 @@ def test_sgd_replay_and_normalization():
 def test_logistic_and_perceptron():
     for y in (0,1):
         for w in (-2,.3,2):
-            r=view('03.07',y=y,w1=w)['rows'][0]
+            r=view('03.08',y=y,w1=w)['rows'][0]
             loss=lambda a:math.log1p(math.exp(-(2*y-1)*2*a))
             assert r[6]==pytest.approx((loss(w+1e-5)-loss(w-1e-5))/2e-5,abs=1e-7)
-    s=view('03.06',m=-.1)
+    s=view('03.07',m=-.1)
     assert s['metrics']['Логистическая']<1<s['metrics']['Логистическая']/math.log(2)
     assert s['comparison']['focus']==[-.1,1.1]
 

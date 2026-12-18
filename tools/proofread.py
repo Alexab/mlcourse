@@ -102,7 +102,7 @@ def variations():
                 selector=f'[data-figure="{name}"]'
                 page.eval_on_selector(selector+' input',"""(s,t)=>{s.value=t;s.dispatchEvent(new Event('input',{bubbles:true}))}""",settings[name])
                 data[name]=capture(page,dest,name,selector)
-            if key in ('X.09','03.08'):
+            if key in ('X.09','03.09'):
                 name,values=('alpha',[.015,.15]) if key=='X.09' else ('mode',[2,1])
                 for i,v in enumerate(values):
                     page.evaluate("window.oldFrame=document.querySelector('#graphic').firstElementChild")

@@ -16,7 +16,7 @@ from mlcourse.server import Service
 def test_catalog(tmp_path,monkeypatch):
     assert not validate() and len(GLOSSARY)>=180
     assert {k for k,u in UNITS.items() if u['route']=='core'}==set(problems.BANK)
-    assert sum(u['route']=='core' for u in UNITS.values())==77
+    assert sum(u['route']=='core' for u in UNITS.values())==81
     assert all(u['minutes']>0 for u in UNITS.values())
     assert all(k in UNITS for v in ROUTES.values() for k in v.split())
     def visit(k,path):

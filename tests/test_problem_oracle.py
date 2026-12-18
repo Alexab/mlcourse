@@ -83,6 +83,16 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='02.07':
         y=[a]+[b]*d
         return sum(y),np.mean(y),np.mean(y+[c,c])-np.mean(y)
+    if key=='03.06':
+        return np.maximum(0,1-z),np.exp(-z),np.logaddexp(0,-z)/np.log(2)
+    if key=='03.13':
+        lam=np.square([a,b])
+        return c/a,lam[1]/(lam[1]+d),np.sum(lam/(lam+d))
+    if key=='03.14':
+        return p-p*p,z+1/p,-np.divide(a,b)
+    if key=='03.15':
+        import itertools
+        return expit(-z),1-h*p,len(list(itertools.product(range(a),range(c),range(d))))
     if key=='03.01':
         step=lambda w:w-h*(w-a)
         return derivative(lambda t:(t-a)**2/2,b),step(b),(step(step(b))-a)**2/2
@@ -92,15 +102,15 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='03.05':
         s=np.dot([a,b,z],[1,-1,1])
         return s,u*s,u*s/np.linalg.norm([a,b])
-    if key=='03.06':
-        return max(0,1-(-h)),math.exp(-(-h)),p*np.dot([u],[a])
     if key=='03.07':
+        return max(0,1-(-h)),math.exp(-(-h)),p*np.dot([u],[a])
+    if key=='03.08':
         loss=lambda t:-math.log(expit(t))
         return loss(-d),derivative(loss,-d),-h*derivative(lambda t:loss(-d+u*t*a),0)
-    if key=='03.08':
+    if key=='03.09':
         v=np.log([a,b,c])
         return np.exp(v).sum(),softmax(v)[1],softmax(v+[math.log(2),0,0])[1]
-    if key=='03.10':
+    if key=='03.11':
         penalty=lambda v:h*np.dot([a,v],[a,v])/2
         return h*np.linalg.norm([a,-b],1),penalty(-b),derivative(penalty,-b)
     if key=='04.01':
@@ -224,8 +234,8 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='02.05':return sum([h]*a),sum([h]*a)-b,sum([h]*(a+d))-sum([h]*a)
     if key=='03.02':return np.mean([a,b]),np.var([a,b])/d,len([0]*(d+d)*c)
     if key=='03.04':return derivative(lambda x:a*x*x/2,b),(b-h*a*b)/b,(b+b)/(a*b)
-    if key=='03.09':return np.mean(np.arange(n)<a),np.mean(np.arange(b)>0),np.mean(np.arange(n)<a-1)
-    if key=='03.11':return np.var([-a,a]),np.linalg.norm([b/a])**2/2,np.linalg.norm([b],1)/d
+    if key=='03.10':return np.mean(np.arange(n)<a),np.mean(np.arange(b)>0),np.mean(np.arange(n)<a-1)
+    if key=='03.12':return np.var([-a,a]),np.linalg.norm([b/a])**2/2,np.linalg.norm([b],1)/d
     if key=='04.06':return np.linalg.norm([a,b],1),np.dot([a,b],[a,b]),np.sum((np.array([a,b])-np.mean([a,b]))**2)
     if key=='05.03':return -np.log2(2.**(-a)),np.dot([p,1-p],[0,1]),1-np.dot([p,1-p],[1,0])
     if key=='06.05':return np.mean([a,b]),np.var([a,b]),np.cov([a,b],[0,c],bias=True)[0,1]

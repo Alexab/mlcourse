@@ -60,14 +60,14 @@ def check():
             p.fill('#findLesson','07/')
             assert p.locator('#found a').count()==77
             p.fill('#findLesson','Новикова')
-            p.click('#found a[href="#lesson/03.06"]')
-            lesson('03.06')
+            p.click('#found a[href="#lesson/03.07"]')
+            lesson('03.07')
             p.locator('.derivation summary').first.click()
             p.locator('.mathExplore input').press('End')
             assert 'Противоречие' in p.inner_text('.mathExplore')
-            jump('lessonNext','03.07')
+            jump('lessonNext','03.08')
             p.go_back()
-            lesson('03.06')
+            lesson('03.07')
             assert p.is_visible('.mathExplore') and p.input_value('.mathExplore input')=='24'
             go('02.07')
             jump('lessonNext','03.01')
@@ -148,7 +148,7 @@ def check():
             p.wait_for_selector('#computation h3')
             p.select_option('[data-key=kind]','2')
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Следующий интервал')")
-            go('03.06')
+            go('03.07')
             assert p.locator('#graphic .plot').count()==2
             p.goto(origin+'#demo/07.04')
             lesson('07.04')

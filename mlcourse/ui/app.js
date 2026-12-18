@@ -6,10 +6,10 @@ const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
 let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
 const deepening={
- '01.08':'00.01','01.02':'00.02 00.03 P.01','01.04':'09.01 09.02','01.05':'00.04 X.17','01.07':'P.01',
+ '01.08':'00.01','01.02':'00.02 00.03 P.01','01.04':'09.01','01.05':'00.04 X.17','01.07':'P.01',
  '02.01':'X.01','02.02':'P.02','02.03':'P.02','02.04':'X.02','02.05':'X.03','02.07':'X.02','02.08':'X.02',
- '03.01':'09.06','03.02':'X.03 P.03','03.05':'X.03','03.06':'P.03','03.07':'X.04 X.20 P.03','03.09':'X.06','03.10':'09.03 09.04 X.19',
- '04.01':'X.05','04.02':'X.05','04.03':'X.05','04.04':'P.04','04.05':'X.06 P.04','04.07':'09.08 P.08',
+ '03.01':'X.03','03.02':'X.03 P.03','03.05':'X.03','03.07':'P.03','03.08':'X.04 P.03','03.10':'X.06','03.11':'X.19','03.13':'X.19 P.08',
+ '04.01':'X.05','04.02':'X.05','04.03':'X.05','04.04':'P.04','04.05':'X.06 P.04','04.07':'09.08',
  '05.01':'X.07','05.02':'X.07','05.04':'X.08 X.10','05.05':'X.09 P.05','05.06':'X.17 P.05',
  '06.01':'X.11','06.02':'X.11','06.03':'X.12 P.06','06.04':'X.02','06.05':'X.12 09.01','06.08':'09.05 X.19',
  '07.01':'X.13','07.02':'X.14 X.15 P.07','07.03':'X.13','07.04':'X.13','07.05':'X.13 P.09','07.06':'P.09','07.07':'X.04 P.09',
@@ -270,7 +270,7 @@ function showResult(c,s){
  for(const el of all('[data-key]')){
    const p=s.state.params,engine=c.unit.engine
    const locked={
-     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.02':['mode'],'03.09':['mode'],'06.06':['mode','out','trim'],'06.07':['out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'07.07':['mode','target','subgroup'],'X.16':['kind'],'08.03':['kind'],'11.04':['drop','train','bn'],'11.08':['mode','f','output'],'11.09':['mode'],'11.10':[]
+     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.02':['mode'],'03.10':['mode'],'06.06':['mode','out','trim'],'06.07':['out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'07.07':['mode','target','subgroup'],'X.16':['kind'],'08.03':['kind'],'11.04':['drop','train','bn'],'11.08':['mode','f','output'],'11.09':['mode'],'11.10':[]
    }
    const hidden=locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
        (c.unit.id==='03.01'&&p.mode===0&&el.dataset.key==='mode')||
@@ -290,7 +290,7 @@ function showResult(c,s){
  const noStump=c.unit.engine==='adaboost'&&!s.metrics['Пней']
  // Preserve the saved metric keys while distinguishing full results from the current step.
  const labels=c.unit.engine==='knn'?{'Решение':'Итог по всем k','Перевес A':'Итоговый перевес A'}:
-   c.unit.id==='03.11'?{'Без штрафа':'Лучший w без штрафа','Минимум по w':'Лучший w со штрафом','Сумма':'Q при выбранном w'}:{}
+   c.unit.id==='03.12'?{'Без штрафа':'Лучший w без штрафа','Минимум по w':'Лучший w со штрафом','Сумма':'Q при выбранном w'}:{}
  $('#metrics').innerHTML=Object.entries(s.metrics).filter(([,v])=>!noStump||v!=null).map(([k,v])=>`<div><small>${esc(labels[k]??k)}</small><strong>${num(v)}</strong></div>`).join('')
  $('#formula').innerHTML=box(s.formula)
  $('#explain').textContent=s.summary
@@ -391,7 +391,7 @@ function showResult(c,s){
 function controls(c){
  const u=c.unit
  $('#knobs').innerHTML=Object.entries(u.controls).map(([k,a])=>`<label>${esc(a[0])} ${a.length===3?`<select data-key="${k}">${a[2].map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>`:`<output id="val-${k}"></output><input data-key="${k}" type="range" min="${a[2]}" max="${a[3]}" step="${a[4]}">`}</label>`).join('')
- if(u.id==='03.08')$('[data-key=mode] option[value="0"]').remove()
+ if(u.id==='03.09')$('[data-key=mode] option[value="0"]').remove()
  if(u.id==='03.03')$('[data-key=mode] option[value="4"]').remove()
  for(let el of all('[data-key]'))el.oninput=()=>{
     stop()

@@ -94,11 +94,11 @@ def check():
                 if k in ['01.05','01.07','03.01','03.02','02.06','07.02','08.02','09.08','11.04']:
                     p.click('#toPlot')
                     p.screenshot(path=out/('end-'+k+'.png'))
-                if k=='03.08':
+                if k=='03.09':
                     p.select_option('[data-key=mode]','2')
                     p.wait_for_selector('.player',state='hidden')
                     assert not p.locator('[data-key=mode] option[value="0"]').count()
-                if k=='03.09':
+                if k=='03.10':
                     assert not p.is_visible('[data-key=mode]')
                     p.wait_for_selector('.player')
             for key,step in [('01.04',1),('01.05',11),('01.07',11),('03.01',6),('03.02',8),('11.03',3)]:

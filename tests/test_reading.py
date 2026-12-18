@@ -8,7 +8,7 @@ from mlcourse import problems
 
 def test_reading_order_and_links():
     assert set(READING)==set(UNITS)
-    assert sum(u['route']=='core' for u in UNITS.values())==77
+    assert sum(u['route']=='core' for u in UNITS.values())==81
     for key,u in UNITS.items():
         page=lesson(key,314)
         r=page['reading']
@@ -63,7 +63,7 @@ def test_prior_entropy_covariance():
             for scale in (.2,1,3):
                 w=np.linspace(-4,4,80001)
                 loss=(w-obs)**2/2+(np.abs(w)/scale if kind else w**2/(2*scale**2))
-                m=model('03.11').evaluate({'params':dict(obs=obs,scale=scale,kind=kind)})
+                m=model('03.12').evaluate({'params':dict(obs=obs,scale=scale,kind=kind)})
                 assert m['metrics']['Минимум по w']==pytest.approx(w[np.argmin(loss)],abs=.00006)
     for count in range(5):
         a=model('05.03').evaluate({'t':count})
@@ -99,3 +99,15 @@ def test_forward_before_gradients():
             assert a['metrics']['p']==model('11.03').evaluate(state)['metrics']['p']
     assert model('11.02').steps==1
     assert model('11.02').evaluate({})['network']['layers'][-1]==[None]
+
+
+def test_deepening_targets_exist():
+    import re
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1]/'mlcourse'/'ui'/'app.js').read_text(encoding='utf8')
+    start = source.index('const deepening={')
+    block = source[start:source.index('}', start)]
+    for key, value in re.findall(r"'([^']+)':'([^']*)'", block):
+        assert key in UNITS, key
+        for target in value.split():
+            assert target in UNITS, (key, target)

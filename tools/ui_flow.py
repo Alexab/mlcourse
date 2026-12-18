@@ -162,7 +162,7 @@ def check():
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("ZeroDivisionError")')
             # A traceback may be streamed before the child process exits.
             page.wait_for_selector('#run:enabled')
-            page.goto(url+'demo/03.07')
+            page.goto(url+'demo/03.08')
             page.wait_for_selector('#fullscreen')
             page.click('#fullscreen')
             page.wait_for_function('()=>!!document.fullscreenElement')
@@ -170,7 +170,7 @@ def check():
             page.wait_for_function('()=>!document.fullscreenElement')
             for w,h in [(1920,1080),(1366,768),(960,740),(390,844)]:
                 page.set_viewport_size(dict(width=w,height=h))
-                for k,sel in [('home','.hero'),('lesson/03.07','#another'),('lesson/11.06','.matrix'),('demo/11.03','#reveal')]:
+                for k,sel in [('home','.hero'),('lesson/03.08','#another'),('lesson/11.06','.matrix'),('demo/11.03','#reveal')]:
                     page.goto(url+k);page.wait_for_selector(sel)
                     width=page.evaluate('document.documentElement.scrollWidth')
                     if width>w+1:errors.append(('overflow',k,w,width))

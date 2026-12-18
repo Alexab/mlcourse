@@ -107,7 +107,7 @@ class Experiment:
         s = self.restore(state)
         rng = np.random.default_rng(s['seed'])
         model = self.calc(rng,s['t'],s['edits'],**s['params'])
-        if self.unit=='09.04':
+        if self.unit=='03.13' and s['params'].get('view')==2:
             model['axes']=('Номер строки','Ответ y')
         elif 'axes' in model:
             pass
@@ -139,7 +139,7 @@ class Experiment:
 PRESETS = {
     '03.02':dict(mode=1,eta=.17,batch=4), '04.02':dict(outlier=-1), '04.05':dict(kind=2),
     '02.05':dict(mode=1),'03.03':dict(mode=2,noise=0,eta=.12),'03.04':dict(mode=4,eta=.3),
-    '03.08':dict(mode=1),'06.06':dict(mode=0),
+    '03.09':dict(mode=1),'06.06':dict(mode=0),
     '07.08':dict(mode=1),'08.04':dict(kind=1),'11.04':dict(drop=0,train=0),'11.05':dict(drop=.5,train=1),
     '11.08':dict(mode=0),'11.10':dict(mode=2),
     '05.01':dict(kind=0), '06.02':dict(cost=5), '06.08':dict(rho=.95),
