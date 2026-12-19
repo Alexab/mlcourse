@@ -255,3 +255,6 @@ figure.sketch{margin:14px 0 18px;text-align:center}figure.sketch img{max-width:1
 /* Conceptual questions: one option per row, the radio button before its text. */
 .task.choice label{display:flex;gap:.6em;align-items:baseline;margin:.35em 0;cursor:pointer}
 .task.choice input[type=radio]{width:auto;flex:none;margin:0}
+
+/* KaTeX keeps an absolutely positioned MathML copy; anchor it inside scrolling table wrappers. */
+.tablewrap,.scroll,.mathbox,.derivation p:has(.katex){position:relative}

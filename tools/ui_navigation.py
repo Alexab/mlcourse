@@ -48,7 +48,7 @@ def check():
 
         try:
             go('01.08')
-            for pos,dest in [('7/024','07.05'),('05/51','X.08'),('09/47','02.09'),('09/54','04.08')]:
+            for pos,dest in [('7/024','07.05'),('05/51','05.07'),('09/47','02.09'),('09/54','04.08')]:
                 p.click('#contents')
                 p.fill('#findLesson',pos)
                 assert p.locator('#found a').count()==1,pos
@@ -69,9 +69,9 @@ def check():
             p.go_back()
             lesson('03.07')
             assert p.is_visible('.mathExplore') and p.input_value('.mathExplore input')=='24'
-            go('02.07')
+            go('02.10')
             jump('lessonNext','03.01')
-            jump('lessonPrev','02.07')
+            jump('lessonPrev','02.10')
             p.click('#rail a[href="#lesson/02.02"]')
             lesson('02.02')
             p.screenshot(path=out/'navigation.png')
@@ -111,7 +111,7 @@ def check():
             assert '@@' not in p.locator('#explanation').inner_text()
             go('00.04')
             assert p.get_attribute('#lessonNext','href')=='#home'
-            go('04.09')
+            go('11.12')
             assert p.get_attribute('#lessonNext','href')=='#home'
             go('07.08')
             assert p.locator('#graphic .plot').count()==2
@@ -120,7 +120,7 @@ def check():
             lesson('X.13')
             jump('lessonReturn','07.08')
             assert p.locator('.branch').evaluate('e=>e.open')
-            go('07.05')
+            go('X.13')
             p.click('#next')
             p.wait_for_selector('#computation tr.active')
             assert p.locator('.matrix').count()==2
@@ -162,8 +162,8 @@ def check():
             p.fill('#findLesson','08/32')
             p.click('#found a[href="#demo/08.07"]')
             lesson('08.07')
-            jump('lessonNext','11.01')
-            assert '#demo/11.01' in p.url and not p.is_visible('#rail')
+            jump('lessonNext','08.08')
+            assert '#demo/08.08' in p.url and not p.is_visible('#rail')
             assert not errors,errors[:5]
             print('OK: 9 viewports, lesson boundaries, route, branch, draft, scroll, dictionary, slide search, demo, tree, missing values, LOO and figures')
         finally:

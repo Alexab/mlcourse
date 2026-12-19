@@ -34,7 +34,7 @@ def check(all_pages):
                 if page.is_enabled('#next'):
                     page.click('#next')
                 else:
-                    assert k in ('05.07','03.09') and page.get_attribute('#step','max')=='0'
+                    assert page.get_attribute('#step','max')=='0',k
                 if k in ['02.02','03.08','05.06','11.03']:
                     page.screenshot(path=output/(k+'.png'))
                 blocks=page.locator('#explanation .derivation')

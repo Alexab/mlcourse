@@ -270,7 +270,7 @@ def conj_search(rng,t,e):
     lines=[curve('Граница правила',[lo[0],hi[0],hi[0],lo[0],lo[0]],[lo[1],lo[1],hi[1],hi[1],lo[1]])]
     last=hist[-1]
     return scene('Жадный синтез конъюнкции','160 объектов, класс B (основной) сосредоточен в прямоугольнике. Каждый шаг выбирает одну модификацию — добавить или сдвинуть границу по одному признаку — с наибольшей информативностью −ln h. Поиск останавливается, когда улучшений нет.',
-        rf'R(x)=[{last[1]}]',{'Шаг':last[0],'p':last[2],'n':last[3],'−ln h':last[4],'Последняя модификация':last[5]},
+        r'R(x)=[\text{пустая конъюнкция}]' if last[1]=='пустая конъюнкция' else rf'R(x)=[{last[1]}]',{'Шаг':last[0],'p':last[2],'n':last[3],'−ln h':last[4],'Последняя модификация':last[5]},
         ['Шаг','Правило','p','n','−ln h','Модификация'],hist,activeRow=len(hist)-1,
         **cloud(x,y,list(range(len(y))),emphasis=mask.astype(float),lines=lines),stepLimit=len(hist)-1,
         caption=['Модифицируем правило',_ru(f'Шаг {last[0]}: {last[5]}. Правило выделяет p = {last[2]} своих и n = {last[3]} чужих, −ln h = {last[4]:.1f}.')])
@@ -317,7 +317,7 @@ def iris_tree(rng,t,e,criterion):
         walk(d.children_left[k],lb);walk(d.children_right[k],rb)
     walk(0,[0.5,7.5,-.2,2.8])
     return scene('Дерево, области и правила','Ирисы Фишера: длина PL и ширина PW лепестка, три вида. Каждый лист дерева — область на плоскости и конъюнкция условий на пути к нему.',
-        r'a(x)=\sum_{v\in V_{\rm лист}}y_v\prod_{b\in C_v}b(x)',
+        r'a(x)=\sum_{v\in V_{\text{лист}}}y_v\prod_{b\in C_v}b(x)',
         {'Глубина':t+1,'Листьев':tree.get_n_leaves(),'Ошибок на обучении':int((tree.predict(x)!=y).sum())},
         ['Правило (конъюнкция)','Класс','Объектов','setosa','versicolor','virginica'],rules,
         points=np.c_[x,y],heat=field(tree.predict,(0.5,7.5,-.2,2.8),n=90),classNames=IRIS,lines=lines,axes=['PL, см','PW, см'],

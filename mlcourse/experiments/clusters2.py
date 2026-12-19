@@ -32,7 +32,7 @@ def metric_scale(rng,t,e,scale,k):
     if t==1:kk=4
     lab=KMeans(kk,n_init=10,random_state=0).fit_predict(z)
     return scene('Сколько здесь кластеров?','Рост и вес 72 человек, признаки центрированы. Ползунок сжимает или растягивает ось веса. Первые шаги показывают два и четыре кластера, последний — заданное число.',
-        r'\rho(x,x\')=\sqrt{(h-h\')^2+s^2(m-m\')^2}',
+        r"\rho(x,x')=\sqrt{(h-h')^2+s^2(m-m')^2}",
         {'Кластеров':kk,'Масштаб веса':scale,'Совпадение с четырьмя группами (ARI)':adjusted_rand_score(y,lab)},
         ['Кластер','Объектов','Средний рост','Средний вес'],[[j+1,int((lab==j).sum()),*x[lab==j].mean(0)] for j in range(kk)],
         points=np.c_[z,lab],bounds=[-3,3,-3.2*max(scale,.6),3.2*max(scale,.6)],axes=['Рост','Вес × масштаб'],clusterMode=True,originalLabels=y//2,

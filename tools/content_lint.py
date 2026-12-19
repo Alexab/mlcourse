@@ -92,7 +92,12 @@ def check(key):
     for ref in re.findall(r'(?<![\d.,])((?:\d\d|X|P)\.\d\d)(?![\d.]*\d)', prose(text)):
         if ref not in UNITS:
             out.append(('ссылка', f'занятия {ref} нет в каталоге'))
-    # 8. Notation: sample size is n.
+    # 8. KaTeX accepts Cyrillic only inside \\text{…}.
+    for m in re.finditer(r'\$\$?([^$]+)\$\$?', text):
+        bare = re.sub(r'\\text\w*\{[^{}]*\}', '', m.group(1))
+        if re.search('[А-Яа-яЁё]', bare):
+            out.append(('кириллица в формуле', m.group(1)[:60]))
+    # 9. Notation: sample size is n.
     if key not in s['ell_allowed']:
         for p in s['ell_patterns']:
             m = re.search(p, text)

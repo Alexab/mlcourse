@@ -234,14 +234,16 @@ def gamma_moons(rng,t,e,kind,C):
     kernel=['linear','poly','rbf'][kind]
     def make(g):return SVC(kernel=kernel,C=C,gamma=g,degree=3,coef0=1)
     rows=[]
-    for g in G_GRID:
+    # A cubic polynomial with large γ explodes and the solver stalls: shift its grid down tenfold.
+    grid=G_GRID/10 if kind==1 else G_GRID
+    for g in grid:
         m=make(g).fit(x,y)
         rows.append((g,len(m.support_),1-m.score(x,y),_cv_error(lambda:make(g),x,y)))
-    g=G_GRID[t];m=make(g).fit(x,y)
-    lg=np.log10(G_GRID);r=np.array(rows)
+    g=grid[t];m=make(g).fit(x,y)
+    lg=np.log10(grid);r=np.array(rows)
     return scene('Ширина ядра как параметр сложности','150 точек «двух лун» из демо лекции. Шаг увеличивает γ в 10^0,5 раз. Большое γ делает ядро узким: каждая опора влияет только на свою окрестность.',
-        rf'K(x,x\')=\exp(-{g:.3g}\|x-x\'\|^2)' if kind==2 else (r'K(x,x\')=\langle x,x\'\rangle' if kind==0 else rf'K(x,x\')=({g:.3g}\langle x,x\'\rangle+1)^3'),
-        {'γ':g,'Опорных':len(m.support_),'Ошибка обучения':rows[t][2],'Ошибка CV':rows[t][3],'Лучшее γ по CV':G_GRID[int(np.argmin(r[:,3]))]},
+        rf"K(x,x')=\exp(-{g:.3g}\|x-x'\|^2)" if kind==2 else (r"K(x,x')=\langle x,x'\rangle" if kind==0 else rf"K(x,x')=({g:.3g}\langle x,x'\rangle+1)^3"),
+        {'γ':g,'Опорных':len(m.support_),'Ошибка обучения':rows[t][2],'Ошибка CV':rows[t][3],'Лучшее γ по CV':grid[int(np.argmin(r[:,3]))]},
         ['γ','Опорных','Ошибка обучения','Ошибка CV'],rows,activeRow=t,
         **cloud(x,y,list(range(len(y))),heat=field(m.predict),emphasis=np.isin(np.arange(len(y)),m.support_).astype(float)),
         comparison=dict(title='Ошибки при разных γ',axes=['lg γ','Доля ошибок'],cursor=lg[t],lines=[curve('Обучение',lg,r[:,2]),curve('Скользящий контроль',lg,r[:,3])]),
