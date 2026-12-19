@@ -63,11 +63,11 @@ def test_svm_kernel_reconstruction(kind):
 
 
 def test_tree_and_validation():
-    r=view('05.05',kind=1)['rows'][2]
+    r=view('X.10',kind=1)['rows'][2]
     entropy=-.2*math.log2(.2)-.8*math.log2(.8)
     assert r[-1]==pytest.approx(1-5/8*entropy)
-    assert view('05.06')['metrics']['Тест леса']=='скрыт'
-    assert 0<=view('05.06',final=1)['metrics']['Тест леса']<=1
+    assert view('05.08')['metrics']['Тест леса']=='скрыт'
+    assert 0<=view('05.08',final=1)['metrics']['Тест леса']<=1
 
 
 @pytest.mark.parametrize('mode',[0,1,2])
@@ -214,7 +214,7 @@ def test_outlier_screen_and_penalties():
 
 
 def test_step_limits():
-    for key,kw,n in [('02.02',dict(k=10),3),('05.06',dict(n=1),0),
+    for key,kw,n in [('02.02',dict(k=10),3),('05.08',dict(n=1),0),
                       ('11.06',dict(stride=2),8),('06.03',dict(dup=3),3)]:
         s=view(key,100,**kw)
         assert s['state']['t']==s['stepLimit']==n

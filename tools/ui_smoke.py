@@ -25,7 +25,7 @@ def check(all_pages):
             page.wait_for_selector('.hero')
             page.screenshot(path=output/'home.png')
             illustrations=[]
-            for k in UNITS if all_pages else ['01.08','02.02','03.08','05.05','06.01','07.02','11.03','X.14','P.01']:
+            for k in UNITS if all_pages else ['01.08','02.02','03.08','05.06','06.01','07.02','11.03','X.14','P.01']:
                 if k.endswith('.01'):print(k,flush=True)
                 page.goto(url+'lesson/'+k)
                 page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
@@ -34,8 +34,8 @@ def check(all_pages):
                 if page.is_enabled('#next'):
                     page.click('#next')
                 else:
-                    assert k in ('X.09','03.09') and page.get_attribute('#step','max')=='0'
-                if k in ['02.02','03.08','05.05','11.03']:
+                    assert k in ('05.07','03.09') and page.get_attribute('#step','max')=='0'
+                if k in ['02.02','03.08','05.06','11.03']:
                     page.screenshot(path=output/(k+'.png'))
                 blocks=page.locator('#explanation .derivation')
                 assert blocks.count()==len(DETAILS.get(k,[])),k

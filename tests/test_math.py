@@ -73,9 +73,11 @@ def test_svm():
 
 
 def test_tree():
-    rows=run('05.05')['rows']
-    assert rows[2][-1]==.3
-    assert rows[3][-1]==.125
+    rows=run('X.10')['rows']
+    assert rows[2][-1]==pytest.approx(.6)
+    assert rows[3][-1]==pytest.approx(.25)
+    s=run('05.06',12)['metrics']
+    assert s['Порог']==s['Лучший порог (энтропия)']==s['Лучший порог (Джини)']==13.5
 
 
 def test_clusters():

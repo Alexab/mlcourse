@@ -8,7 +8,7 @@ from mlcourse import problems
 
 def test_reading_order_and_links():
     assert set(READING)==set(UNITS)
-    assert sum(u['route']=='core' for u in UNITS.values())==84
+    assert sum(u['route']=='core' for u in UNITS.values())==87
     for key,u in UNITS.items():
         page=lesson(key,314)
         r=page['reading']

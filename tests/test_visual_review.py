@@ -15,10 +15,10 @@ def run(key, step=0, seed=4, **config):
 
 def test_ledger():
     assert verify() == dict(slides=706, visible=458, hidden=248, topic=639,
-                            context=67, **{'cross-reference':41})
+                            context=67, **{'cross-reference':40})
     assert len(SLIDE_INDEX) == 706
     assert SLIDE_INDEX['07/24'][:3] == ('07.04', 'Центры и Уорд', True)
-    assert SLIDE_INDEX['05/51'][0] == 'X.08'
+    assert SLIDE_INDEX['05/60'][0] == 'X.08'
     assert not SLIDE_INDEX['05/51'][2]
     assert SLIDE_INDEX['09/54'][0] == '04.08'
 
@@ -38,7 +38,7 @@ def test_supplements():
                     assert line.count('$') % 2 == 0, (k,line)
                     if line.startswith('$$'):
                         assert line.endswith('$$') and line.count('$') == 4, k
-    assert len(titles) == 115
+    assert len(titles) == 117
 
 
 @pytest.mark.parametrize('k', ['00.01','00.02','00.03','00.04'])
@@ -49,7 +49,7 @@ def test_supplemental_python(k, capsys):
 
 
 def test_exact_table_is_one_term_of_fisher_tail():
-    result = run('05.02')
+    result = run('05.01', kind=1)
     labels = [int(p[2]) for p in result['points']]
     P, N = labels.count(1), labels.count(0)
     strict = False
@@ -63,7 +63,7 @@ def test_exact_table_is_one_term_of_fisher_tail():
     assert strict
 
 
-@pytest.mark.parametrize('kind,gain', [(0,.5),(1,1.)])
+@pytest.mark.parametrize('kind,gain', [(0,1.),(1,1.)])
 def test_second_level_xor(kind,gain):
     data = run('X.10', xor=1, kind=kind)['historyTable']
     for threshold, *counts, first, second, total in data['rows']:

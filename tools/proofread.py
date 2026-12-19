@@ -91,7 +91,7 @@ def variations():
     with visit() as (page,go):
         for key in UNITS:
             figures=READING[key].get('figures',[])
-            if not figures and key!='X.09':
+            if not figures and key!='05.07':
                 continue
             go(key)
             dest=out/key
@@ -102,8 +102,8 @@ def variations():
                 selector=f'[data-figure="{name}"]'
                 page.eval_on_selector(selector+' input',"""(s,t)=>{s.value=t;s.dispatchEvent(new Event('input',{bubbles:true}))}""",settings[name])
                 data[name]=capture(page,dest,name,selector)
-            if key in ('X.09','03.09'):
-                name,values=('alpha',[.015,.15]) if key=='X.09' else ('mode',[2,1])
+            if key in ('05.07','03.09'):
+                name,values=('alpha',[.015,.15]) if key=='05.07' else ('mode',[2,1])
                 for i,v in enumerate(values):
                     page.evaluate("window.oldFrame=document.querySelector('#graphic').firstElementChild")
                     selector=f'[data-key="{name}"]'

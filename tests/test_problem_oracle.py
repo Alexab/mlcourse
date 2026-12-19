@@ -146,16 +146,22 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
         gain=lambda cost:np.dot([a+d,b+1],[1,-cost])-np.dot([a,b],[1,-cost])
         return np.dot([a,b],[1,-2]),gain(0)/(gain(0)-gain(1)),gain(c)
     if key=='05.04':
+        return len(range(1,n)),np.mean([a,b]),len([q for q in range(1,3) for _ in range(math.comb(c,q))])
+    if key=='05.07':
+        return h+n*p,(a-1)*p,len(np.zeros([2]*d).ravel())
+    if key=='05.09':
+        return 1/n+p*(n-1)/n,p,math.isqrt(a*a)
+    if key=='05.05':
         internal=n-1
         leaves=n-a+1
         return internal,leaves,leaves+internal-(a-1)
-    if key=='05.05':
+    if key=='05.06':
         def gini(x,y):
             freq=np.array([x,y])/(x+y)
-            return 1-freq@freq
+            return 2*(1-freq@freq)
         before,after=gini(a,b),gini(a-1,b)
         return before,after,before-(n-1)/n*after
-    if key=='05.06':
+    if key=='05.08':
         missed=np.prod([(n-1)/n]*n)
         return (n-1)/n,missed,sum(1-missed for _ in range(n))
     if key=='06.01':

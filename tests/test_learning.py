@@ -16,7 +16,7 @@ from mlcourse.server import Service
 def test_catalog(tmp_path,monkeypatch):
     assert not validate() and len(GLOSSARY)>=180
     assert {k for k,u in UNITS.items() if u['route']=='core'}==set(problems.BANK)
-    assert sum(u['route']=='core' for u in UNITS.values())==84
+    assert sum(u['route']=='core' for u in UNITS.values())==87
     assert all(u['minutes']>0 for u in UNITS.values())
     assert all(k in UNITS for v in ROUTES.values() for k in v.split())
     def visit(k,path):
@@ -200,7 +200,7 @@ def test_transfer():
     from mlcourse.transfer import KEYS,check,task
     from mlcourse.courseware import model
     settings={'02.02':(0,dict(mode=2)),'02.04':(0,dict(kind=1,u=3,v=3,h=.1)),
-              '04.01':(0,dict(line=1,angle=0,bias=0)),'05.05':(0,dict(xor=1,left=1,right=1)),
+              '04.01':(0,dict(line=1,angle=0,bias=0)),'05.06':(12,{}),
               '06.02':(8,dict(cost=8)),'11.01':(0,dict(cross=-2))}
     for k in KEYS:
         for i in range(20):
