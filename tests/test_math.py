@@ -82,8 +82,8 @@ def test_tree():
 
 def test_clusters():
     assert max(np.diff(np.array(run('07.02',12)['rows'])[:,1]))<1e-6
-    assert run('07.04',9)['metrics']['Высота']>0
-    assert run('07.06',8,thr=1)['metrics']['Меченых']==6
+    assert run('07.05',9)['metrics']['Высота']>0
+    assert run('07.09',8,thr=1)['metrics']['Меченых']==6
     assert min(np.diff(np.array(run('X.14',10)['rows'])[:,-1]))>=-1e-6
 
 
@@ -135,10 +135,10 @@ def test_posterior():
 
 def test_density_and_linkage():
     for eps in [.1,.6,1.3]:
-        s=run('07.03',eps=eps,m=5)
+        s=run('07.04',eps=eps,m=5)
         assert s['metrics']['Ядер']==sum(r[1]>=5 for r in s['rows'])
         assert s['metrics']['Шум']==sum(r[-1]==-1 for r in s['rows'])
-    z=run('07.04',9,kind=0)
+    z=run('07.05',9,kind=0)
     d=np.array(z['matrix'])
     assert z['rows'][0][3]==pytest.approx(np.min(d[np.triu_indices(10,k=1)]))
     assert np.min(np.diff(np.array(z['rows'])[:,3]))>=0
@@ -146,7 +146,7 @@ def test_density_and_linkage():
 
 def test_projection_and_memory():
     assert run('03.13',view=1,rho=1)['rows'][-1][1]<1e-6
-    assert run('09.05',rank=3)['metrics']['Ошибка восстановления']<1e-20
+    assert run('X.24',rank=3)['metrics']['Ошибка восстановления']<1e-20
     for stride in [1,2]:
         for i in [0,4,8]:
             s=run('11.06',i,stride=stride)

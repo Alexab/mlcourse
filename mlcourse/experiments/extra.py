@@ -87,7 +87,7 @@ _rho=('Сходство',.97,0,1,.01)
 _rank=('Число компонент',1,1,3,1)
 _lam=('Штраф λ',.1,0,1,.01)
 
-@register('09.05 X.24',35,rho=_rho,rank=_rank)
+@register('X.24',35,rho=_rho,rank=_rank)
 @register('X.19',35,rho=_rho,lam=_lam,rank=_rank)
 def svd(rng,t,e,rho,lam=None,rank=None,inverse=False):
     from sklearn.linear_model import Lasso

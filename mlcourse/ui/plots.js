@@ -153,7 +153,7 @@ export function cartesian(s,edit=false,isometric=false){
     if(s.emphasis?.[i]>0)body+=tag('circle',{cx:x,cy:y,r:r+3+Math.min(9,Math.sqrt(s.emphasis?.[i]||0)*2),fill:'none',stroke:color(g),'stroke-width':2})
     if(s.corpus&&g===1)r+=3
     let attr={'data-point':i,class:'dot',fill:color(g),stroke:'white','stroke-width':1.2}
-    let tip=tag('title',{},`${s.labels?.[i]??(s.ids?.[i]??i)+1}${s.clusterMode?' · эталон '+'AB'[s.originalLabels[i]]+' · группа '+(g+1):''}${s.metrics?.['Первый вопрос']?' · отборов '+s.emphasis[i]:''} · (${num(a)}, ${num(b)})`)
+    let tip=tag('title',{},`${s.labels?.[i]??(s.ids?.[i]??i)+1}${s.clusterMode?' · эталон '+'ABCDEFGH'[s.originalLabels?.[i]]+' · группа '+(g+1):''}${s.metrics?.['Первый вопрос']?' · отборов '+s.emphasis[i]:''} · (${num(a)}, ${num(b)})`)
     body+=g===1?tag('rect',{...attr,x:x-r,y:y-r,width:r*2,height:r*2,rx:1},tip):tag('circle',{...attr,cx:x,cy:y,r},tip)
     if(s.labels||pts.length<=12)body+=pointLabel(x,y,i)
  })

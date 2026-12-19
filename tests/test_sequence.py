@@ -90,7 +90,7 @@ def test_trajectory_and_fair_computational_budget():
 
 
 def test_inactive_modes_and_real_termination():
-    for key,params in [('03.10',dict(mode=2)),('03.10',dict(mode=1)),('07.06',dict(thr=1)),('05.07',{})]:
+    for key,params in [('03.10',dict(mode=2)),('03.10',dict(mode=1)),('07.09',dict(thr=1)),('05.07',{})]:
         s=model(key).evaluate(dict(t=9,params=params))
         assert s['stepLimit']==s['state']['t']==0
     for key in ['01.08','02.06','07.02','08.02','08.05','03.14','04.09']:

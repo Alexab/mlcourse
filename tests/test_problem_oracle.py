@@ -195,18 +195,31 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
         pts=np.array([b]*a+[c])
         return sum(pts[:-1]),pts.mean(),sum((pts-pts.mean())**2)
     if key=='07.03':
+        v=np.array([p*a,(1-p)*b])
+        return v[0],v[0]/v.sum(),np.mean([h]*n)
+    if key=='07.06':
+        au,av=a/(a+b),b/(a+b)
+        return au,-au*av,au+av-au*av
+    if key=='07.07':
+        return np.interp(h,[0,1],[a,b]),float(a),np.interp(h*p,[0,1],[a,b])
+    if key=='07.12':
+        lam=np.array([n,d,1.])
+        return lam[1:].sum(),lam[1:].sum()/lam.sum(),lam[2:].sum()/lam.sum()
+    if key=='07.13':
+        return b/a,math.comb(n,2),math.comb(n,2)-a
+    if key=='07.04':
         pts=[0]+list(range(1,a+1))
         return len(pts),n-len(pts),len(pts[:-2])
-    if key=='07.04':
+    if key=='07.05':
         vals=[a]+[b]*d
         return np.min(vals),np.max(vals),np.mean(vals)
-    if key=='07.05':
+    if key=='07.08':
         known=np.arange(n)<a
         return known.mean(),np.count_nonzero(~known),np.where(known,d,c).mean()
-    if key=='07.06':
+    if key=='07.09':
         advantage=lambda x,y:abs(x/(x+y)-y/(x+y))
         return sum([a,b]),advantage(a,b),advantage(a+d,b+d)
-    if key=='07.07':
+    if key=='07.10':
         best=min(max(0,1-label*(-h)) for label in [-1,1])
         return best,d*best,min(max(0,1-y*(-2*h)) for y in [-1,1])
     if key=='08.01':
@@ -261,7 +274,7 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='05.03':return -np.log2(2.**(-a)),np.dot([p,1-p],[0,1]),1-np.dot([p,1-p],[1,0])
     if key=='06.06':return np.mean([a,b]),np.var([a,b]),np.cov([a,b],[0,c],bias=True)[0,1]
     if key=='06.07':return np.square(b/a),1/(1/a),np.log(np.exp(-.5*(b/a)**2)/a/np.exp(-.5*b*b))
-    if key=='07.08':return 1-p,-np.dot([h,1-h],np.log([p,1-p])),np.log(2)+np.dot([h,1-h],np.log([h,1-h]))
+    if key=='07.11':return 1-p,-np.dot([h,1-h],np.log([p,1-p])),np.log(2)+np.dot([h,1-h],np.log([h,1-h]))
     if key=='08.04':return 1-p,h*(1-p),0-p
     if key=='11.04':return sum([h]*a),np.mean([0,a*h]),1/(n/2)
     if key=='11.08':return a*p,np.prod([p]*d),derivative(lambda t:a*np.prod([t]*d),p)

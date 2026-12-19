@@ -48,7 +48,7 @@ def check():
 
         try:
             go('01.08')
-            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','02.09'),('09/54','04.08')]:
+            for pos,dest in [('7/024','07.05'),('05/51','X.08'),('09/47','02.09'),('09/54','04.08')]:
                 p.click('#contents')
                 p.fill('#findLesson',pos)
                 assert p.locator('#found a').count()==1,pos
@@ -113,14 +113,14 @@ def check():
             assert p.get_attribute('#lessonNext','href')=='#home'
             go('04.09')
             assert p.get_attribute('#lessonNext','href')=='#home'
-            go('07.05')
+            go('07.08')
             assert p.locator('#graphic .plot').count()==2
             p.click('.branch summary')
             p.click('.branch a[href="#lesson/X.13"]')
             lesson('X.13')
-            jump('lessonReturn','07.05')
+            jump('lessonReturn','07.08')
             assert p.locator('.branch').evaluate('e=>e.open')
-            go('07.04')
+            go('07.05')
             p.click('#next')
             p.wait_for_selector('#computation tr.active')
             assert p.locator('.matrix').count()==2
@@ -150,8 +150,8 @@ def check():
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Следующий интервал')")
             go('03.07')
             assert p.locator('#graphic .plot').count()==2
-            p.goto(origin+'#demo/07.04')
-            lesson('07.04')
+            p.goto(origin+'#demo/07.05')
+            lesson('07.05')
             assert not p.is_visible('#explanation')
             p.click('#reveal')
             p.locator('.derivation summary').first.click()

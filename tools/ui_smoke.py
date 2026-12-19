@@ -47,7 +47,7 @@ def check(all_pages):
                     assert chart.is_visible(),k
                     assert chart.locator('svg text').evaluate_all(
                         'labels=>labels.every(l=>l.getBBox().x>=0 && l.getBBox().x+l.getBBox().width<=392)'),k
-                    if k in ('07.04','06.09'):
+                    if k in ('07.05','06.09'):
                         chart.screenshot(path=output/('curve-'+k+'.png'))
                     for edge in ('min','max'):
                         old=chart.locator('output,.observation').all_text_contents()

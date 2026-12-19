@@ -15,7 +15,7 @@ def dataset(rng,shape):
     x,y,_=points(rng,{},n=26)
     return x,y
 
-@register('07.01 07.02 07.05',12,True,k=('Число групп',2,2,5,1),shape=('Геометрия',1,['Облака','Луны']),labels=('Известных меток',0,0,16,1),start=('Старт',0,['Разнесённый','Близкие центры','Случайный']),compare=('Вторая схема',0,['Скрыта','Single с запретами']))
+@register('07.02 07.08',12,True,k=('Число групп',2,2,5,1),shape=('Геометрия',1,['Облака','Луны']),labels=('Известных меток',0,0,16,1),start=('Старт',0,['Разнесённый','Близкие центры','Случайный']),compare=('Вторая схема',0,['Скрыта','Single с запретами']))
 def lloyd(rng,t,e,k,shape,labels,start,compare):
     x,y=dataset(rng,shape)
     x,y,ids=points(rng,{j:v for j,v in e.items() if int(j)>=0},np.c_[x,y])
@@ -74,7 +74,7 @@ def lloyd(rng,t,e,k,shape,labels,start,compare):
         stepLimit=len(log)-1 if stable and not compare else 12,comparison=secondary,**cloud(x,z,ids,heat=field(lambda u:cdist(u,mu).argmin(1)),centers=mu,originalLabels=y,clusterMode=True,activeRow=len(log)-1,emphasis=np.isin(np.arange(len(y)),marked).astype(int),links=list(zip(x,mu[z]))))
 
 
-@register('07.03',51,eps=('Радиус ε',.65,.1,2,.05),m=('Минимум точек',4,2,12,1),shape=('Данные',1,['Облака','Луны']))
+@register('07.04',51,eps=('Радиус ε',.65,.1,2,.05),m=('Минимум точек',4,2,12,1),shape=('Данные',1,['Облака','Луны']))
 def db(rng,t,e,eps,m,shape):
     x,y=dataset(rng,shape)
     d=cdist(x,x)
@@ -93,7 +93,7 @@ def db(rng,t,e,eps,m,shape):
         lines=[curve('ε',x[t,0]+eps*np.cos(theta),x[t,1]+eps*np.sin(theta))])
 
 
-@register('07.04 X.13',9,kind=('Связь',2,['single','complete','average','centroid','ward']))
+@register('07.05 X.13',9,kind=('Связь',2,['single','complete','average','centroid','ward']))
 def hierarchy(rng,t,e,kind):
     x,y,_=points(rng,{},n=5)
     method=['single','complete','average','centroid','ward'][kind]
@@ -135,7 +135,7 @@ def hierarchy(rng,t,e,kind):
         dendro={'path':list(zip(d['icoord'],d['dcoord'])),'labels':d['leaves'],'groups':groups,'h':cut})
 
 
-@register('07.06',10,mode=('Передача меток',0,['Self-training','Co-training','Co-learning']),thr=('Минимальный перевес',.3,0,1,.05),n=('Известно в начале',6,2,14,2),flip=('Ошибка разметки',0,['Нет','Одна']))
+@register('07.09',10,mode=('Передача меток',0,['Self-training','Co-training','Co-learning']),thr=('Минимальный перевес',.3,0,1,.05),n=('Известно в начале',6,2,14,2),flip=('Ошибка разметки',0,['Нет','Одна']))
 def pseudo(rng,t,e,mode,thr,n,flip):
     x,y=dataset(rng,1)
     seen=np.full(len(y),-1)
@@ -167,7 +167,7 @@ def pseudo(rng,t,e,mode,thr,n,flip):
         axes=['Признак 1','Признак 2'],stepLimit=i if not len(candidates) else 10,classNames=['A','B'],points=np.c_[x,seen][order],ids=order,emphasis=original[order].astype(int),activeRow=i)
 
 
-@register('07.07 07.08',20,subgroup=('Группа XR',0,['Все','Только x ≥ 0','Только x < 0']),mode=('Цель',0,['TSVM','XR']),strength=('Сила ограничения',1,0,5,.1),target=('Ожидаемая доля B',.3,.05,.95,.05))
+@register('07.10 07.11',20,subgroup=('Группа XR',0,['Все','Только x ≥ 0','Только x < 0']),mode=('Цель',0,['TSVM','XR']),strength=('Сила ограничения',1,0,5,.1),target=('Ожидаемая доля B',.3,.05,.95,.05))
 def semi(rng,t,e,mode,strength,target,subgroup):
     x=np.r_[rng.normal(-1.3,.43,12),rng.normal(1.2,.43,8)]
     mask=[np.ones(len(x),bool),x>=0,x<0][subgroup if mode else 0]

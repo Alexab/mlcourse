@@ -15,7 +15,7 @@ def test_routes_and_defaults():
     for path in ROUTES.values():
         ids=path.split()
         assert len(ids)==len(set(ids)) and set(ids)<=set(UNITS)
-    assert view('07.05')['state']['params']['labels']>0
+    assert view('07.08')['state']['params']['labels']>0
     assert view('08.05')['state']['params']['kind']==1
     assert view('03.02')['state']['params']['mode']==1
 
@@ -97,7 +97,7 @@ def test_lda_qda_manual_inversion(mode):
 @pytest.mark.parametrize('kind',range(5))
 def test_dynamic_linkage(kind):
     for t in range(10):
-        s=view('07.04',t,kind=kind)
+        s=view('07.05',t,kind=kind)
         assert s['labels']==list(range(10))
         matrix=np.array(s['distances']['values'])
         assert matrix.shape==(10-t,10-t)
@@ -163,7 +163,7 @@ def test_pca_and_embedding_objective():
 
 def test_forbidden_merges():
     for t in (0,1,6,12):
-        s=view('07.05',t)
+        s=view('07.08',t)
         labels=np.array(s['originalLabels'])
         known=np.array(s['emphasis'])>0
         groups=np.array(s['comparison']['assignment'])
@@ -185,7 +185,7 @@ def test_committee_search():
 
 
 def test_xr_and_pruning():
-    s=view('07.08',9,mode=1,subgroup=1)
+    s=view('07.11',9,mode=1,subgroup=1)
     x=np.array(s['points'])[:,0]
     p=np.mean(1/(1+np.exp(s['metrics']['Порог']-x[x>=0])))
     assert p==pytest.approx(s['metrics']['Средняя P(B)'])

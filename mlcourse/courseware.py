@@ -21,7 +21,7 @@ MODELS = load()
 SOURCES = tomllib.loads((ROOT/'sources.toml').read_text(encoding='utf8'))
 UNITS = {u['id']:u for u in tomllib.loads((ROOT/'catalog.toml').read_text(encoding='utf8'))['unit']}
 ROUTES = {
-    'Геометрия':'02.01 02.02 03.05 04.01 04.04 07.01 07.02 07.03 07.04',
+    'Геометрия':'02.01 02.02 03.05 04.01 04.04 07.01 07.02 07.04 07.05',
     'Оптимизация':'01.04 03.01 03.02 03.03 03.04 03.08 03.11 04.02 04.03 08.03 11.03',
     'Вероятности':'06.01 X.11 06.02 06.03 06.04 03.08 X.04 06.06 06.08 06.07 06.09',
     'Обобщение':'01.05 01.06 02.03 03.11 05.06 05.07 05.08 08.06 X.17 11.04',
@@ -49,7 +49,7 @@ LEADS = dict(line.split(' ',1) for line in (ROOT/'orientation.txt').read_text(en
 
 # Only labs with the same calculation as the lesson share an engine.
 LAB_MAP={'P.02':'02.02','P.03':'03.08','P.04':'04.05','P.05':'05.06',
-         'P.07':'07.02','P.09':'07.06','P.10':'08.02'}
+         'P.07':'07.02','P.09':'07.09','P.10':'08.02'}
 
 
 def model(key):
