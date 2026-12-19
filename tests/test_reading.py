@@ -8,7 +8,7 @@ from mlcourse import problems
 
 def test_reading_order_and_links():
     assert set(READING)==set(UNITS)
-    assert sum(u['route']=='core' for u in UNITS.values())==87
+    assert sum(u['route']=='core' for u in UNITS.values())==90
     for key,u in UNITS.items():
         page=lesson(key,314)
         r=page['reading']
@@ -73,7 +73,7 @@ def test_prior_entropy_covariance():
         assert a['ribbon'][:4].count('B')==count
     for rho in (-1,0,.75,1):
         for t in (0,5,19):
-            a=model('06.05').evaluate({'t':t,'params':dict(rho=rho)})
+            a=model('06.06').evaluate({'t':t,'params':dict(rho=rho)})
             cov=np.cov(np.asarray(a['points'])[:,:2].T,bias=True)
             np.testing.assert_allclose(a['matrix'],cov,atol=1e-8)
 

@@ -72,7 +72,7 @@ def test_tree_and_validation():
 
 @pytest.mark.parametrize('mode',[0,1,2])
 def test_lda_qda_manual_inversion(mode):
-    s=view('06.08',29,mode=mode,lam=.05,out=6)
+    s=view('06.09',29,mode=mode,lam=.05,out=6)
     points=np.array(s['points'])
     expected=[]
     for j in (0,1):
@@ -203,7 +203,7 @@ def test_python_lessons():
 
 
 def test_outlier_screen_and_penalties():
-    s=view('06.08',out=6,trim=1)
+    s=view('06.09',out=6,trim=1)
     assert s['metrics']['Исключено']==2 and s['emphasis'][0]==1
     x=np.array(s['points'])[:22,:2]
     np.testing.assert_allclose(s['rows'][0][1:3],x[1:].mean(0),atol=2e-8)

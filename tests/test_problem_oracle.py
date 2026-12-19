@@ -175,10 +175,17 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
         return np.mean(samples),freq,freq**2
     if key=='06.04':
         return sum([.5]*a),sum([.5/h]*a)/n,sum([.5/(2*h)]*(a+1))/n
-    if key=='06.06':
+    if key=='06.05':
+        return np.prod([p]),d*h,len(range(a+b))
+    if key=='06.10':
+        return np.mean([0]*(n-b)+[c]*b),np.ptp([p,h]),np.subtract(n,a)
+    if key=='06.11':
+        post=np.array([p*a,(1-p)*b])
+        return post[0],post[0]/post.sum(),d*post[0]
+    if key=='06.08':
         score=lambda mu:-math.log(2*math.pi*d)/2-(c-mu)**2/(2*d)
         return np.mean([a,b]),((c-a)/math.sqrt(d))**2,score(a)-score(b)
-    if key=='06.08':
+    if key=='06.09':
         A=np.diag([n,h])
         B=A+d*np.eye(2)
         return np.linalg.cond(A),np.linalg.eigvalsh(B).min(),np.linalg.cond(B)
@@ -252,7 +259,7 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='03.12':return np.var([-a,a]),np.linalg.norm([b/a])**2/2,np.linalg.norm([b],1)/d
     if key=='04.07':return np.linalg.norm([a,b],1),np.dot([a,b],[a,b]),np.sum((np.array([a,b])-np.mean([a,b]))**2)
     if key=='05.03':return -np.log2(2.**(-a)),np.dot([p,1-p],[0,1]),1-np.dot([p,1-p],[1,0])
-    if key=='06.05':return np.mean([a,b]),np.var([a,b]),np.cov([a,b],[0,c],bias=True)[0,1]
+    if key=='06.06':return np.mean([a,b]),np.var([a,b]),np.cov([a,b],[0,c],bias=True)[0,1]
     if key=='06.07':return np.square(b/a),1/(1/a),np.log(np.exp(-.5*(b/a)**2)/a/np.exp(-.5*b*b))
     if key=='07.08':return 1-p,-np.dot([h,1-h],np.log([p,1-p])),np.log(2)+np.dot([h,1-h],np.log([h,1-h]))
     if key=='08.04':return 1-p,h*(1-p),0-p

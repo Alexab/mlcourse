@@ -54,7 +54,7 @@ def main():
             # Include an early step before fast convergence and the class transition in LDA/QDA.
             lim=int(page.get_attribute('#step','max'))
             extra = {1} if lim>2 else set()
-            if key in ('06.06','06.07','06.08'): extra.add(22)
+            if key in ('06.08','06.07','06.09'): extra.add(22)
             if key=='03.02': extra.add(8)
             if key in ('P.06','P.08','P.02','P.01'): extra.add(2)
             if key in ('P.11','11.03','X.21'): extra.update([2,3,4])

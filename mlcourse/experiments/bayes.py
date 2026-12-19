@@ -53,10 +53,10 @@ def density(rng,t,e,h,kind,adapt):
     return scene('Из точек возникает плотность','Кривая вклада одного наблюдения имеет площадь 1/n. В адаптивном режиме у каждого образца своя ширина по третьему другому соседу. Интеграл на конечном интервале приблизителен.',
         r'\hat p(x)=\sum_iK((x-x_i)/h_i)/(nh_i)',
         {'Площадь на экране':trapezoid(f.sum(0),u),'Ширина выбранного':widths[t]},['x','h','Вклад при x = 0'],zip(x,widths,f[:,240]),active=t,
-        lines=[curve('Плотность',u,f.sum(0)),curve('Вклад',u,f[t])],points=np.c_[x,np.zeros((len(x),2))])
+        lines=[curve('Оценка',u,f.sum(0)),curve('Вклад',u,f[t]),curve('Эталонная плотность',u,7/12*norm.pdf(u,-1,.35)+5/12*norm.pdf(u,1.5,.6))],points=np.c_[x,np.zeros((len(x),2))])
 
 
-@register('06.06 06.07 06.08',43,mode=('Ковариации',1,['Общая LDA','Свои QDA','Диагональные']),rho=('Корреляция',.7,-1,1,.05),lam=('Добавка τ',.05,0,1,.01),out=('Выброс',0,0,6,.25),trim=('Исключить из каждого класса',0,0,3,1))
+@register('06.08 06.09',43,mode=('Ковариации',1,['Общая LDA','Свои QDA','Диагональные']),rho=('Корреляция',.7,-1,1,.05),lam=('Добавка τ',.05,0,1,.01),out=('Выброс',0,0,6,.25),trim=('Исключить из каждого класса',0,0,3,1))
 def lda(rng,t,e,mode,rho,lam,out,trim):
     # The paired LDA/QDA lessons must show exactly the same observations.
     rng=np.random.default_rng(42)
@@ -108,7 +108,27 @@ def lda(rng,t,e,mode,rho,lam,out,trim):
         {'g(A)':None if bad else pair[0],'g(B)':None if bad else pair[1],'Прогноз':None if bad else 'AB'[pair.argmax()],'Минимальное λᵢ':vals.min(),'κ(A)':np.linalg.cond(cov[0]) if not bad else None,'κ(B)':np.linalg.cond(cov[1]) if not bad else None,
          'Обучение':accuracy(sets),'Валидация':accuracy(check),'Класс точки':'AB'[selected],'Исключено':int(removed.sum())},
         ['Класс','μ₁','μ₂','Σ₁₁','Σ₁₂','Σ₂₂'],[['AB'[i],*m,s[0,0],s[0,1],s[1,1]] for i,(m,s) in enumerate(zip(mu,cov))],
-        points=np.c_[x,np.repeat([0,1],22)],lines=lines,centers=mu,heat=None if bad else field(lambda z:score(z).argmax(0),(-span,span,-span,span)),matrix=cov[selected],emphasis=removed.ravel().astype(int),activeRow=selected,active=t)
+        points=np.c_[x,np.repeat([0,1],22)],lines=lines,centers=mu,heat=None if bad else field(lambda z:score(z).argmax(0),(-span,span,-span,span)),matrix=cov[selected],emphasis=removed.ravel().astype(int),activeRow=selected,active=t,
+        comparison=_tau_curve(kept,sets,check,mode,lam))
+
+
+TAUS=np.r_[0,10**np.linspace(-3,0,10)]
+
+
+def _tau_curve(kept,sets,check,mode,lam):
+    mu=np.array([v.mean(0) for v in kept])
+    base=np.array([np.cov(v.T,bias=True) for v in kept])
+    if mode==0:base[:]=base.mean(0)
+    if mode==2:base*=np.eye(2)
+    def acc(cov,samples):
+        if np.linalg.eigvalsh(cov).min()<1e-10:return np.nan
+        z=np.vstack(samples)
+        g=np.array([-.5*(np.linalg.slogdet(s)[1]+np.sum(((z-m)@np.linalg.inv(s))*(z-m),axis=1)) for m,s in zip(mu,cov)])
+        return np.mean(g.argmax(0)==np.repeat([0,1],len(samples[0])))
+    tr=[acc(base+tau*np.eye(2),sets) for tau in TAUS];va=[acc(base+tau*np.eye(2),check) for tau in TAUS]
+    lg=np.log10(np.maximum(TAUS,1e-4))
+    return dict(title='Доля верных ответов от добавки τ (τ = 0 слева)',axes=['lg τ','Доля верных'],cursor=float(np.log10(max(lam,1e-4))),
+                lines=[curve('Обучение',lg,np.nan_to_num(tr)),curve('Валидация',lg,np.nan_to_num(va))])
 
 
 @register('P.06',3,u=('Первый признак',.5,-2,2,.25),v=('Второй признак',.75,-2,2,.25))
@@ -135,3 +155,138 @@ def gaussian_lab(rng,t,e,u,v):
             'Пока данные запроса не учитывались.', 'Сравните плотности при средних −1 и 1.',
             'Теперь средние 1 и −1. Здесь остановится solve для двух признаков.',
             'Повторное слагаемое может даже изменить выбранный класс.'][t]])
+
+
+def _ru(text):
+    import re
+    return re.sub(r'(?<=\d)\.(?=\d)',',',text)
+
+
+def _parzen_data():
+    r=np.random.default_rng(3)
+    a=np.r_[r.normal([-1,0],.8,(30,2)),r.normal([1.6,1.8],.45,(12,2))]
+    b=r.normal([1.2,-.6],.9,(40,2))
+    return np.vstack([a,b]),np.repeat([0,1],[len(a),len(b)])
+
+
+H_GRID=np.round(10**np.linspace(-1.3,.6,12),3)
+
+
+def _parzen_gamma(x,y,u,h,kind,k,exclude=False):
+    d=np.sqrt(((u[:,None,:]-x[None,:,:])**2).sum(-1))
+    if exclude:np.fill_diagonal(d,np.inf)
+    if k:
+        width=np.sort(d,1)[:,k][:,None]   # h_k(u): distance to the (k+1)-th neighbour over the whole sample
+    else:
+        width=h
+    w=kernel(d/np.maximum(width,1e-9),kind)
+    if kind==4:w=np.exp(-.5*(d/np.maximum(width,1e-9))**2)/np.sqrt(2*np.pi)
+    n=np.bincount(y)
+    return np.c_[w[:,y==0].sum(1)/n[0],w[:,y==1].sum(1)/n[1]]*(n/len(y))
+
+
+@register('06.05',11,kind=('Ядро',4,KERNELS),window=('Окно',0,['Фиксированное h','По соседям h_k(x)']),k=('Соседей k',8,1,40,1))
+def parzen_bayes(rng,t,e,kind,window,k):
+    x,y=_parzen_data()
+    h=H_GRID[t]
+    kk=k if window else 0
+    loo=[]
+    for hh in H_GRID:
+        g=_parzen_gamma(x,y,x,hh,kind,kk,True)
+        loo.append(np.mean(g.argmax(1)!=y))
+    g=_parzen_gamma(x,y,x,h,kind,kk,True)
+    err=np.mean(g.argmax(1)!=y)
+    def margin(z):
+        G=_parzen_gamma(x,y,z,h,kind,kk)
+        return (G[:,1]-G[:,0])/np.maximum(G.sum(1),1e-12)
+    best=H_GRID[int(np.argmin(loo))]
+    return scene('Парзеновский классификатор','82 объекта двух классов, у класса A два сгущения. Фон — нормированная разность Γ_B − Γ_A: насколько точка погружена в свой класс. Шаг увеличивает ширину окна h.',
+        r'a(x)=\arg\max_y\lambda_y\frac{P(y)}{\ell_y}\sum_{i:y_i=y}K\Big(\frac{\rho(x,x_i)}{h}\Big)',
+        {'h':None if window else h,'k':kk or None,'LOO':err,'Лучшая h по LOO':None if window else best},
+        ['h','LOO'],list(zip(H_GRID,loo)),activeRow=t,
+        points=np.c_[x,y],heat=field(lambda z:(margin(z)>0).astype(int),(-4,4,-4,4)),
+        comparison=dict(title='Ошибка скользящего контроля LOO(h)',axes=['lg h','LOO'],cursor=float(np.log10(h)),lines=[curve('LOO',np.log10(H_GRID),loo)]),
+        caption=['Меняем ширину окна',_ru(f'Окно по {kk} соседям: ширина своя в каждой точке, LOO = {err:.3f}.' if window else f'h = {h:g}: LOO = {err:.3f}. '+('Узкое окно: решение определяет ближайший объект.' if t<3 else 'Широкое окно: побеждает более многочисленный класс.' if t>8 else 'Минимум LOO при h = '+f'{best:g}.'))])
+
+
+QDA_CASES=[
+ ('Сферы с равными дисперсиями',[[-1.5,0],[1.5,0]],[np.eye(2),np.eye(2)],[.5,.5]),
+ ('Эллипсы одной формы',[[-1.2,-.8],[1.2,.8]],[[[1.5,.9],[.9,1]]]*2,[.5,.5]),
+ ('Разные априорные вероятности',[[-1.5,0],[1.5,0]],[np.eye(2),np.eye(2)],[.85,.15]),
+ ('Разные ковариации: кривая',[[-1.5,0],[1.5,0]],[np.eye(2)*.5,[[2,0],[0,.6]]],[.5,.5]),
+ ('Разные ковариации: гипербола',[[0,-1.2],[0,1.2]],[[[2.5,0],[0,.4]],[[.4,0],[0,2.5]]],[.5,.5]),
+ ('Вложенные классы: эллипс',[[0,0],[0,0]],[np.eye(2)*.4,np.eye(2)*3],[.5,.5])]
+
+
+@register('06.07',5)
+def qda_cases(rng,t,e):
+    name,mu,cov,prior=QDA_CASES[t]
+    mu=np.array(mu,float);cov=np.array(cov,float)
+    def g(z):
+        return np.array([np.log(prior[i])-.5*np.linalg.slogdet(cov[i])[1]-.5*np.sum(((z-mu[i])@np.linalg.inv(cov[i]))*(z-mu[i]),1) for i in range(2)])
+    theta=np.linspace(0,2*np.pi,101)
+    lines=[]
+    for i in range(2):
+        vals,vec=np.linalg.eigh(cov[i])
+        for r in (1,2):
+            lines.append(dict(curve(f'{"AB"[i]}: уровень {r}σ',*(mu[i][:,None]+r*(vec*np.sqrt(vals))@np.array([np.cos(theta),np.sin(theta)]))),color=2+i))
+    A=.5*(np.linalg.inv(cov[1])-np.linalg.inv(cov[0]))
+    kind='прямая' if np.allclose(A,0) else ('эллипс' if np.all(np.linalg.eigvalsh(A)>0) or np.all(np.linalg.eigvalsh(A)<0) else 'гипербола или пара прямых' if np.linalg.det(A)<0 else 'парабола')
+    rows=[(i+1,c[0],'да' if i==t else '') for i,c in enumerate(QDA_CASES)]
+    return scene('Шесть случаев двух нормальных классов','Классы с известными нормальными плотностями. Фон — оптимальное байесовское решение, линии — уровни плотностей в 1σ и 2σ.',
+        r'\ln\lambda_AP_A p(x|A)=\ln\lambda_BP_B p(x|B)',
+        {'Случай':name,'P(A)':prior[0],'P(B)':prior[1],'Граница':kind},
+        ['№','Конфигурация','Сейчас'],rows,activeRow=t,
+        points=np.c_[mu,[0,1]],lines=lines,heat=field(lambda z:g(z).argmax(0),(-5,5,-5,5),n=90),bounds=[-5,5,-5,5],
+        caption=['Меняем конфигурацию',name+': граница — '+kind+'.'])
+
+
+@register('06.10',2,frac=('Доля загрязнения',.1,0,.4,.02),seed=('Выборка',0,0,9,1))
+def contamination(rng,t,e,frac,seed):
+    r=np.random.default_rng(int(seed))
+    n=50;m=int(round(frac*n))
+    x=np.r_[r.normal(0,1,n-m),r.uniform(-20,20,m)]
+    mu,sd=x.mean(),x.std()
+    med=np.median(x);mad=np.median(abs(x-med))
+    pi=norm.pdf(x,mu,sd)
+    order=np.argsort(-pi);ps=pi[order]
+    jumps=ps[:-1]-ps[1:]
+    tail=max(1,n-int(np.argmax(jumps[n//2:])+n//2)-1)   # cut at the largest drop in the lower half
+    keep=np.ones(n,bool);keep[order[n-tail:]]=False
+    mu2,sd2=x[keep].mean(),x[keep].std()
+    u=np.linspace(-20,20,401)
+    lines=[curve('Нормальная оценка по всей выборке',u,norm.pdf(u,mu,sd)),curve('Истинная N(0, 1)',u,norm.pdf(u))]
+    if t>=2:lines.append(curve('Оценка после отсева',u,norm.pdf(u,mu2,sd2)))
+    rows=[('Среднее',mu,mu2),('Стандартное отклонение',sd,sd2),('Медиана',med,np.median(x[keep])),('Медиана абсолютных отклонений',mad,np.median(abs(x[keep]-np.median(x[keep]))))]
+    return scene('Выбросы и цензурирование выборки',f'50 значений из N(0, 1), из них {m} заменены равномерными на [−20, 20]. Шаги: оценка по всей выборке, ранжирование правдоподобий, повторная оценка.',
+        r'\pi_i=\varphi(x_i;\hat\theta),\quad \pi_{(1)}\ge\pi_{(2)}\ge\dots,\quad t^*=\arg\max_t(\pi_{(t)}-\pi_{(t+1)})',
+        {'Загрязнённых':m,'Удалено':int((~keep).sum()) if t else None,'Среднее':mu,'Медиана':med,'Среднее после отсева':mu2 if t>=2 else None},
+        ['Оценка','По всей выборке','После отсева'],rows,
+        points=np.c_[x,np.zeros(n),(~keep).astype(int) if t else np.zeros(n)],lines=lines,bounds=[-20,20,0,.45],axes=['x','плотность'],
+        comparison=dict(title='Правдоподобия по убыванию',axes=['Номер','π'],cursor=n-tail+.5,lines=[curve('π(t)',np.arange(1,n+1),ps)]) if t>=1 else None,
+        caption=['Цензурируем выборку',_ru(['Среднее {:.3f} и разброс {:.2f} по всей выборке: выбросы раздувают оценку.'.format(mu,sd),'Отсортировали правдоподобия. Наибольший скачок отделяет {} объектов.'.format(tail),'После отсева среднее {:.3f}, разброс {:.2f} — близко к N(0, 1).'.format(mu2,sd2)][t])])
+
+
+@register('06.11',3)
+def bayes_summary(rng,t,e):
+    from sklearn.naive_bayes import GaussianNB
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis as LDA,QuadraticDiscriminantAnalysis as QDA
+    from sklearn.model_selection import cross_val_score
+    x,y=_parzen_data()
+    class Parzen:
+        def fit(self,a,b):self.a,self.b=a,b;return self
+        def predict(self,z):return _parzen_gamma(self.a,self.b,z,.6,4,0).argmax(1)
+        def score(self,z,w):return np.mean(self.predict(z)==w)
+        def get_params(self,deep=True):return {}
+        def set_params(self,**k):return self
+    def cv(m):
+        from sklearn.model_selection import StratifiedKFold
+        return np.mean([m.fit(x[a],y[a]).score(x[b],y[b]) for a,b in StratifiedKFold(5,shuffle=True,random_state=0).split(x,y)])
+    models=[('Наивный байесовский (нормальный)',GaussianNB),('Парзеновское окно, h = 0,6',Parzen),('QDA',QDA),('LDA',LDA)]
+    rows=[(name,'Произведение одномерных плотностей' if i==0 else 'Непараметрическая' if i==1 else 'Нормальная, свои Σ' if i==2 else 'Нормальная, общая Σ',cv(M())) for i,(name,M) in enumerate(models)]
+    m=models[t][1]().fit(x,y)
+    return scene('Четыре способа оценить плотность','Те же данные, что в 06.05. Каждый способ оценить p(x|y) даёт свой классификатор. Доля верных ответов — на пятикратном скользящем контроле.',
+        r'a(x)=\arg\max_y\lambda_yP(y)\hat p(x\mid y)',{'Метод':rows[t][0],'Доля верных (CV)':rows[t][2]},
+        ['Метод','Оценка плотности','Доля верных (CV)'],rows,activeRow=t,
+        points=np.c_[x,y],heat=field(m.predict,(-4,4,-4,4)),
+        caption=['Меняем оценку плотности',_ru(f'{rows[t][0]}: доля верных {rows[t][2]:.3f}.')])

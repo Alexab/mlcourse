@@ -85,7 +85,7 @@ def information(rng,t,e,count):
         bars=[('До',1),('После',h),('Выигрыш',1-h)],caption=['Меняем состав ветвей',f'Доля B слева {p:g}, справа {1-p:g}. Выигрыш {1-h:.3f} бита.'])
 
 
-@register('06.05',19,rho=('Корреляция',.75,-1,1,.05))
+@register('06.06',19,rho=('Корреляция',.75,-1,1,.05))
 def covariance(rng,t,e,rho):
     u,v=rng.normal(size=(2,22))
     data=np.c_[u-1,rho*u+np.sqrt(max(0,1-rho*rho))*v]

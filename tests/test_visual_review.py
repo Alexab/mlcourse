@@ -38,7 +38,7 @@ def test_supplements():
                     assert line.count('$') % 2 == 0, (k,line)
                     if line.startswith('$$'):
                         assert line.endswith('$$') and line.count('$') == 4, k
-    assert len(titles) == 117
+    assert len(titles) == 120
 
 
 @pytest.mark.parametrize('k', ['00.01','00.02','00.03','00.04'])

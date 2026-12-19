@@ -129,8 +129,8 @@ def test_posterior():
     assert z['metrics']['Порог']==.1
     assert run('06.03',1,obs=1,dup=1,alpha=0)['metrics']['Итог P(B)']==1
     assert run('06.04',kind=4)['metrics']['Площадь на экране']==pytest.approx(1,abs=.01)
-    assert run('06.08',rho=1,lam=0)['metrics']['Минимальное λᵢ']<=1e-7
-    assert run('06.08',rho=1,lam=.2)['metrics']['Минимальное λᵢ']>=.199
+    assert run('06.09',rho=1,lam=0)['metrics']['Минимальное λᵢ']<=1e-7
+    assert run('06.09',rho=1,lam=.2)['metrics']['Минимальное λᵢ']>=.199
 
 
 def test_density_and_linkage():
