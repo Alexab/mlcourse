@@ -1,0 +1,59 @@
+# Settings of tools/content_lint.py: the lesson standard checked on every core lesson.
+
+# Words per minute of lesson time (text only; formulas excluded).
+words_per_minute = [5, 22]
+
+# Words that must not appear anywhere in lesson text.
+forbidden = ['\bопыт\w*']
+
+# Interface vocabulary belongs to experiment descriptions: «!» lines, lines that say «на панели»,
+# and sections whose heading names the experiment.
+interface = ['ползун\w*', 'кнопк\w*', 'нажм\w*', 'нажат\w*']
+experiment_headings = ['Эксперимент', 'панел', 'сцен', 'Одна сцена']
+
+# A forward mention is a preview when its sentence also points ahead.
+preview = ['\b\d\d\.\d\d\b', 'лекци\w* \d\d', 'подробн', 'позже', 'далее', 'вернёмся', 'будет', 'следующ', 'X\.\d\d']
+# Lessons that survey the course and may name later topics freely.
+overview = ['01.01', '01.09']
+
+# Backward phrasing must point back: these words before a lesson id require an earlier lesson.
+backward = ['как в', 'из занятия', 'вспомните', 'напомним', 'см\. выше', 'уже видели в']
+
+# Sample size is n (docs/NOTATION.ru.md). These patterns use ℓ as the sample size.
+ell_patterns = ['X\^\\ell', '\^\\ell\b', '\\frac\{?1\}?\{?\\ell\b', '\\ell_y', '\\ell\\times', 'O\(\\ell']
+# Lessons that keep ℓ on purpose, with the reason.
+[ell_allowed]
+"05.01" = "в лекции 05 n и p — числа покрытых негативных и позитивных объектов"
+"05.02" = "в лекции 05 n и p — числа покрытых негативных и позитивных объектов"
+"05.03" = "в лекции 05 n и p — числа покрытых негативных и позитивных объектов"
+"11.06" = "ℓ — номер слоя сети, как на слайдах лекции 11"
+
+# Concept → lesson that defines it. Earlier lessons may only preview it.
+[concepts]
+'переобучени' = "01.05"
+'скользящ\w* контрол' = "01.06"
+'матриц\w* ошибок' = "01.07"
+'ближайш\w* сосед' = "01.03"
+'окн\w* Парзен|Парзен\w*' = "02.04"
+'градиентн\w* спуск' = "03.01"
+'стохастическ\w* градиент' = "03.02"
+'перцептрон' = "03.07"
+'логистическ\w* регресси' = "03.08"
+'\bAUC\b' = "03.10"
+'регуляризаци' = "03.11"
+'LASSO' = "03.12"
+'опорн\w* вектор' = "04.01"
+'информативност' = "05.01"
+'энтропи' = "05.03"
+'решающ\w* дерев' = "05.05"
+'байесовск\w* классификатор' = "06.02"
+'EM-алгоритм' = "07.03"
+'дендрограмм' = "07.05"
+'главн\w* компонент' = "07.12"
+'бустинг' = "08.02"
+'AdaBoost' = "08.03"
+'бэггинг' = "08.07"
+'обратн\w* распространени' = "11.03"
+'\bdropout\b' = "11.06"
+'свёрточн\w* сет' = "11.07"
+'\bLSTM\b' = "11.10"
