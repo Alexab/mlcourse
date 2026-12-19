@@ -225,17 +225,32 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='08.01':
         return np.dot([1,-1,1],[a,b,c]),np.average([1,-1,1],weights=[a,b,c]),np.average([1,0],weights=[a,c])
     if key=='08.02':
+        m=-a
+        return max(0,1-m),(1-m)**2,np.log(np.exp(-m))
+    if key=='08.04':
+        q=c/b
+        return q,float(q<=h),np.log((1+1/n)/(1/n))/2
+    if key=='08.08':
+        return np.square(a-b),np.sum([p,(a-b)**2,h]),h/n
+    if key=='08.09':
+        mix=np.dot([p,1-p],[a,b])
+        return mix,(mix-c)**2,np.dot([p,1-p],np.square([a-c,b-c]))
+    if key=='08.10':
+        cov=np.full((n,n),p*h);np.fill_diagonal(cov,h)
+        var=cov.sum()/n**2
+        return var,p*h,h/var
+    if key=='08.03':
         eps=1/(d+1)
         alpha=(math.log1p(-eps)-math.log(eps))/2
         return (1-eps)/eps,alpha,eps*h*math.exp(alpha)
-    if key=='08.03':
+    if key=='08.05':
         loss=lambda f:(a-f)**2/2
         residual=-derivative(loss,b)
         return residual,b+h*residual,loss(b+h*residual)
-    if key=='08.05':
+    if key=='08.06':
         vals=np.arange(-a,b+1)
         return len(vals),sum((-a<vals)&(vals<=0)),sum((-1<vals)&(vals<=b))
-    if key=='08.06':
+    if key=='08.07':
         return len(np.eye(c)),1-np.prod([(c-1)/c]*d),math.comb(n-1,a-1)/math.comb(n,a)/c
     if key=='11.01':
         score=lambda second,bias:np.dot([1,second,1],[a,b,bias])
@@ -275,7 +290,6 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='06.06':return np.mean([a,b]),np.var([a,b]),np.cov([a,b],[0,c],bias=True)[0,1]
     if key=='06.07':return np.square(b/a),1/(1/a),np.log(np.exp(-.5*(b/a)**2)/a/np.exp(-.5*b*b))
     if key=='07.11':return 1-p,-np.dot([h,1-h],np.log([p,1-p])),np.log(2)+np.dot([h,1-h],np.log([h,1-h]))
-    if key=='08.04':return 1-p,h*(1-p),0-p
     if key=='11.04':return sum([h]*a),np.mean([0,a*h]),1/(n/2)
     if key=='11.08':return a*p,np.prod([p]*d),derivative(lambda t:a*np.prod([t]*d),p)
     if key=='11.10':return np.dot([p],[h]),np.average([h,-.5],weights=[p,1-p]),derivative(lambda x:p*x-.5*(1-p),h)

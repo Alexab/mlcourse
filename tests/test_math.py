@@ -88,8 +88,8 @@ def test_clusters():
 
 
 def test_boost():
-    assert sum(r[-1] for r in run('08.02',3)['rows'])==pytest.approx(1,abs=1e-6)
-    assert run('08.03',4)['metrics']['Потеря']<run('08.03')['metrics']['Потеря']
+    assert sum(r[-1] for r in run('08.03',3)['rows'])==pytest.approx(1,abs=1e-6)
+    assert run('08.05',4)['metrics']['Потеря']<run('08.05')['metrics']['Потеря']
 
 
 def test_bp():

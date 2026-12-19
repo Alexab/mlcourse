@@ -16,7 +16,7 @@ def test_routes_and_defaults():
         ids=path.split()
         assert len(ids)==len(set(ids)) and set(ids)<=set(UNITS)
     assert view('07.08')['state']['params']['labels']>0
-    assert view('08.05')['state']['params']['kind']==1
+    assert view('08.06')['state']['params']['kind']==1
     assert view('03.02')['state']['params']['mode']==1
 
 
@@ -113,7 +113,7 @@ def test_dynamic_linkage(kind):
 
 def test_ada_product_and_weights():
     for seed in range(8):
-        s=view('08.02',8,seed=seed,noise=1)
+        s=view('08.03',8,seed=seed,noise=1)
         z=1.
         for _,_,error,alpha,normalizer,loss,risk in s['historyTable']['rows']:
             z*=normalizer
@@ -124,7 +124,7 @@ def test_ada_product_and_weights():
         weights=np.exp(-np.array(s['rows'])[:,3])
         np.testing.assert_allclose(weights/weights.sum(),np.array(s['rows'])[:,-1],atol=1e-7)
     for seed in range(120):
-        task,answer,*_=problem('08.02',seed,2)
+        task,answer,*_=problem('08.03',seed,2)
         d=task['variables']['d']
         assert 0<answer/math.sqrt(d)<=1/(1+d)
 
@@ -175,8 +175,8 @@ def test_forbidden_merges():
 
 def test_committee_search():
     for t in (1,2,4,6):
-        prev=view('08.05',t-1,kind=2,noise=1)
-        s=view('08.05',t,kind=2,noise=1)
+        prev=view('08.06',t-1,kind=2,noise=1)
+        s=view('08.06',t,kind=2,noise=1)
         old=np.array(prev['rows'])[:,2]
         new=np.array(s['rows'])[:,2]
         assert set(abs(old-new))=={1}

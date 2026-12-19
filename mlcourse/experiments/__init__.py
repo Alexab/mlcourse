@@ -140,13 +140,13 @@ PRESETS = {
     '03.02':dict(mode=1,eta=.17,batch=4), '04.05':dict(kind=2),
     '02.05':dict(mode=1),'03.03':dict(mode=2,noise=0,eta=.12),'03.04':dict(mode=4,eta=.3),
     '03.09':dict(mode=1),'06.08':dict(mode=0),
-    '07.11':dict(mode=1),'08.04':dict(kind=1),'11.04':dict(drop=0,train=0),'11.05':dict(drop=.5,train=1),
+    '07.11':dict(mode=1),'11.04':dict(drop=0,train=0),'11.05':dict(drop=.5,train=1),
     '11.08':dict(mode=0),'11.10':dict(mode=2),
     '05.01':dict(kind=0), '06.02':dict(cost=5), '06.09':dict(rho=.95),
-    '07.02':dict(shape=0,start=1), '07.08':dict(labels=8,compare=1), '08.05':dict(kind=1),
-    '08.06':dict(m=2), '05.07':dict(n=1,m=2,boot=0,depth=10),
+    '07.02':dict(shape=0,start=1), '07.08':dict(labels=8,compare=1), '08.06':dict(kind=1),
+    '05.07':dict(n=1,m=2,boot=0,depth=10),
     'X.02':dict(kind=0), 'X.07':dict(kind=0), 'X.10':dict(right=1), 'X.12':dict(obs=1), 'X.13':dict(kind=0),
-    'X.18':dict(mix=1), 'X.22':dict(bn=1,drop=0),
+    'X.22':dict(bn=1,drop=0),
 }
 
 

@@ -142,7 +142,7 @@ def check():
             assert 'Следующий вес' in p.inner_text('#computation')
             p.click('#next')
             p.wait_for_function("()=>document.querySelector('#step').value==='1'")
-            go('08.05')
+            go('08.06')
             assert p.input_value('[data-key=kind]')=='1'
             p.click('#next')
             p.wait_for_selector('#computation h3')
@@ -160,8 +160,8 @@ def check():
             assert not p.is_visible('.reason')
             p.click('#contents')
             p.fill('#findLesson','08/32')
-            p.click('#found a[href="#demo/08.06"]')
-            lesson('08.06')
+            p.click('#found a[href="#demo/08.07"]')
+            lesson('08.07')
             jump('lessonNext','11.01')
             assert '#demo/11.01' in p.url and not p.is_visible('#rail')
             assert not errors,errors[:5]

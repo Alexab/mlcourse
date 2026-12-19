@@ -91,7 +91,7 @@ def check():
                 report[k]=result
                 if result['same'] or result['invalid'] or result['noGraphChange']:
                     print(k,result,flush=True)
-                if k in ['01.05','01.07','03.01','03.02','02.06','07.02','08.02','04.09','11.04']:
+                if k in ['01.05','01.07','03.01','03.02','02.06','07.02','08.03','04.09','11.04']:
                     p.click('#toPlot')
                     p.screenshot(path=out/('end-'+k+'.png'))
                 if k=='03.09':
