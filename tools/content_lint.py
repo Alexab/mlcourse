@@ -88,7 +88,11 @@ def check(key):
         ref = m.group(2)
         if ref in pos and pos[ref] > pos[key]:
             out.append(('ссылка вперёд', f'«{m.group(0)}», но {ref} идёт позже'))
-    # 7. Notation: sample size is n.
+    # 7. Every referenced lesson exists.
+    for ref in re.findall(r'(?<![\d.,])((?:\d\d|X|P)\.\d\d)(?![\d.]*\d)', prose(text)):
+        if ref not in UNITS:
+            out.append(('ссылка', f'занятия {ref} нет в каталоге'))
+    # 8. Notation: sample size is n.
     if key not in s['ell_allowed']:
         for p in s['ell_patterns']:
             m = re.search(p, text)

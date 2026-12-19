@@ -14,3 +14,8 @@ def test_lint_catches_violations(monkeypatch):
     monkeypatch.setitem(content_lint.LESSONS, key, bad)
     kinds = {c for c, _ in content_lint.check(key)}
     assert {'структура', 'запрещённое слово', 'слово интерфейса в теории', 'понятие до определения', 'обозначения'} <= kinds
+
+
+def test_lesson_matrix_document_is_current():
+    from tools import methods_doc
+    assert methods_doc.DOC.read_text(encoding='utf8') == methods_doc.build(), 'python -m tools.methods_doc'
