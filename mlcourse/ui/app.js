@@ -6,12 +6,12 @@ const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
 let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
 const deepening={
- '01.08':'00.01','01.02':'00.02 00.03 P.01','01.04':'09.01','01.05':'00.04 08.08','01.07':'P.01',
+ '01.08':'00.01','01.02':'00.02 00.03 P.01','01.04':'X.25','01.05':'00.04 08.08','01.07':'P.01',
  '02.01':'X.01','02.02':'P.02','02.03':'P.02','02.04':'X.02','02.05':'X.03','02.07':'X.02','02.08':'X.02',
  '03.01':'X.03','03.02':'X.03 P.03','03.05':'X.03','03.07':'P.03','03.08':'X.04 P.03','03.10':'X.06','03.11':'X.19','03.13':'X.19 P.08',
  '04.01':'X.05','04.02':'X.05','04.03':'X.05','04.04':'P.04','04.05':'X.06 P.04','04.08':'04.09',
  '05.01':'X.07','05.02':'X.07','05.05':'X.08 X.10','05.06':'05.07 P.05','05.08':'08.08 P.05',
- '06.01':'X.11','06.02':'X.11','06.03':'X.12 P.06','06.04':'X.02','06.06':'X.12 09.01','06.09':'07.12 X.19',
+ '06.01':'X.11','06.02':'X.11','06.03':'X.12 P.06','06.04':'X.02','06.06':'X.12 X.25','06.09':'07.12 X.19',
  '07.01':'X.13','07.02':'P.07','07.03':'X.14','07.04':'X.13','07.05':'X.13','07.06':'X.13','07.07':'X.15','07.08':'X.13 P.09','07.09':'P.09','07.10':'X.04 P.09',
  '08.03':'X.16 P.10','08.04':'X.16','08.05':'P.10','08.06':'P.10',
  '11.01':'X.23','11.02':'P.11','11.03':'P.11','11.07':'P.12 X.24','11.08':'P.12','11.09':'X.23','11.11':'X.24','11.12':'X.24',
@@ -146,7 +146,7 @@ function home(){
  <div class="grid">${modules.map((m,i)=>{
  let items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
  return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${items.reduce((x,v)=>x+v.minutes,0)} мин</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
- <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','09','X'].map(m=>`<a class="card" href="#chapter/${m}"><h3>${m==='X'?'Математика и углубление':m+' · '+group(m)[0].module}</h3><small>${group(m).length} зан. · по выбору →</small></a>`).join('')}</div></div>`
+ <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','X'].map(m=>`<a class="card" href="#chapter/${m}"><h3>${m==='X'?'Математика и углубление':m+' · '+group(m)[0].module}</h3><small>${group(m).length} зан. · по выбору →</small></a>`).join('')}</div></div>`
  if(lastRead) $('.hero>div').insertAdjacentHTML('beforeend',`<a class="resume" href="${esc(lastRead)}">К открытому занятию ${unit(lastRead.split('/')[1]).id} ↩</a>`)
  $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
 }

@@ -94,7 +94,7 @@ def check():
             page.wait_for_selector('#another')
             tab('notes')
             assert 'Сохранение' in page.input_value('#note')
-            page.goto(url+'lesson/09.01')
+            page.goto(url+'lesson/X.25')
             page.wait_for_selector('#reflect',state='attached')
             tab('notes')
             page.fill('#note','Ошибка после переноса прямой заметно увеличилась')

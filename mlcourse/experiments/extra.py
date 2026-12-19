@@ -60,7 +60,7 @@ def first_fit(rng,t,e,n,shift):
 
 _line=dict(b=('Свободный член',1,-2,3,.01),a=('Наклон',1,-1,3,.01))
 
-@register('09.01',7,**_line,sigma=('σ шума',.5,.1,2,.1))
+@register('X.25',7,**_line,sigma=('σ шума',.5,.1,2,.1))
 def least(rng,t,e,a,b,sigma=None):
     x=np.linspace(-2,2,8)
     X=np.c_[x,np.ones(8)]
