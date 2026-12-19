@@ -101,7 +101,7 @@ def test_bp():
         num=[(backward(w+h,x,1)[0]-backward(w-h,x,1)[0])/(2*eps) for h in np.eye(9)*eps]
         np.testing.assert_allclose(grad,num,atol=1e-8)
     assert run('11.01',cross=-2)['metrics']['Ошибок']==0
-    assert run('11.06',stride=2)['metrics']['Ширина']==3
+    assert run('11.07',stride=2)['metrics']['Ширина']==3
 
 def test_sign_and_direction():
     for t in range(6):
@@ -149,8 +149,8 @@ def test_projection_and_memory():
     assert run('X.24',rank=3)['metrics']['Ошибка восстановления']<1e-20
     for stride in [1,2]:
         for i in [0,4,8]:
-            s=run('11.06',i,stride=stride)
+            s=run('11.07',i,stride=stride)
             assert sum(r[0]*r[1] for r in s['rows'])==pytest.approx(s['metrics']['Ответ'])
     for f in [.2,.7,.95]:
-        z=run('11.09',7,mode=1,f=f,w=0)['rows']
+        z=run('11.10',7,mode=1,f=f,w=0)['rows']
         assert z[7][2]==pytest.approx(z[0][2]*f**7,abs=1e-7)

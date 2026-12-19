@@ -74,8 +74,8 @@ def test_weights_before_and_after_boosting():
 
 def test_pruning_does_not_train_other_weights():
     for idx in range(9):
-        old = view('X.21', 4, edge=idx)
-        new = view('X.21', 5, edge=idx)
+        old = view('11.05', 4, edge=idx)
+        new = view('11.05', 5, edge=idx)
         expected = old['network']['weights'].copy()
         expected[idx] = 0
         assert new['network']['weights'] == expected

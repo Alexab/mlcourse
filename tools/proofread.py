@@ -57,8 +57,8 @@ def main():
             if key in ('06.08','06.07','06.09'): extra.add(22)
             if key=='03.02': extra.add(8)
             if key in ('P.06','P.08','P.02','P.01'): extra.add(2)
-            if key in ('P.11','11.03','X.21'): extra.update([2,3,4])
-            if key in ('X.21','X.23'): extra.add(4)
+            if key in ('P.11','11.03','11.05'): extra.update([2,3,4])
+            if key in ('11.05','X.23'): extra.add(4)
             if key=='X.08':
                 # Missingness is seed-dependent. Choose a row that actually uses a surrogate.
                 missing=page.evaluate("""()=>[...document.querySelectorAll('#computation tr')].filter(r=>r.querySelector('td')).findIndex(r=>r.cells[2]?.innerText.trim()==='1')""")
@@ -130,7 +130,7 @@ def calculations():
             step = max(1,limit//2)
             if key in ('07.01','07.02','P.07'):
                 step = 1
-            if key in ('11.03','X.21','P.11'):
+            if key in ('11.03','11.05','P.11'):
                 step = min(4,limit)
             dest = out/key
             dest.mkdir(exist_ok=True,parents=True)

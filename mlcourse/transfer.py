@@ -2,7 +2,7 @@
 from random import Random
 from .problems import matches
 
-KEYS='01.05 01.07 02.02 02.04 03.08 04.01 04.04 05.06 06.02 07.02 08.05 11.01 11.06'.split()
+KEYS='01.05 01.07 02.02 02.04 03.08 04.01 04.04 05.06 06.02 07.02 08.05 11.01 11.07'.split()
 
 
 def task(key,seed):

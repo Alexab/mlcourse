@@ -14,7 +14,7 @@ const deepening={
  '06.01':'X.11','06.02':'X.11','06.03':'X.12 P.06','06.04':'X.02','06.06':'X.12 09.01','06.09':'07.12 X.19',
  '07.01':'X.13','07.02':'P.07','07.03':'X.14','07.04':'X.13','07.05':'X.13','07.06':'X.13','07.07':'X.15','07.08':'X.13 P.09','07.09':'P.09','07.10':'X.04 P.09',
  '08.03':'X.16 P.10','08.04':'X.16','08.05':'P.10','08.06':'P.10',
- '11.01':'X.23','11.02':'P.11','11.03':'X.21 P.11','11.04':'X.22','11.06':'P.12','11.07':'X.24 P.12','11.08':'X.23','11.11':'X.24',
+ '11.01':'X.23','11.02':'P.11','11.03':'P.11','11.07':'P.12 X.24','11.08':'P.12','11.09':'X.23','11.11':'X.24','11.12':'X.24',
 }
 const views=new Map(),backlinks=new Map()
 let lastRead,restoreReading=false,navEpoch=0
@@ -270,7 +270,7 @@ function showResult(c,s){
  for(const el of all('[data-key]')){
    const p=s.state.params,engine=c.unit.engine
    const locked={
-     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.02':['mode'],'03.10':['mode'],'06.08':['mode','out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'07.10':['mode','target','subgroup'],'X.16':['kind'],'08.05':['kind'],'11.04':['drop','train','bn'],'11.08':['mode','f','output'],'11.09':['mode'],'11.10':[]
+     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.02':['mode'],'03.10':['mode'],'06.08':['mode','out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'07.10':['mode','target','subgroup'],'X.16':['kind'],'08.05':['kind'],'11.04':['drop','train','bn'],'11.09':['mode','f','output']
    }
    const hidden=locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
        (c.unit.id==='03.01'&&p.mode===0&&el.dataset.key==='mode')||
@@ -283,6 +283,7 @@ function showResult(c,s){
        (engine==='robust'&&p.mode!==2&&el.dataset.key==='q')||
        (engine==='svm'&&p.line===0&&['angle','bias'].includes(el.dataset.key))||
        (engine==='quadratic'&&((p.kind!==3&&el.dataset.key==='degree')||(p.kind<2&&el.dataset.key==='gamma')))||
+       (engine==='embedding'&&(p.part?['window','target','eta']:['neg','rate']).includes(el.dataset.key))||
        (engine==='semi'&&!p.mode&&['target','subgroup'].includes(el.dataset.key))
    el.closest('label').hidden=hidden
  }

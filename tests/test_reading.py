@@ -80,7 +80,7 @@ def test_prior_entropy_covariance():
 
 def test_sampling_and_empty_file():
     for n in (1,3,8):
-        a=model('11.12').evaluate({'t':1,'params':dict(neg=n)})
+        a=model('11.11').evaluate({'t':1,'params':dict(part=1,neg=n)})
         np.testing.assert_allclose(a['rows'][1][1:3],[.15,-.15])
         assert a['metrics']['Потеря']==pytest.approx((1+n)*math.log1p(math.exp(-.15)))
     assert model('P.01').evaluate({'t':3})['metrics']['Строк']==8
@@ -94,11 +94,18 @@ def test_forward_before_gradients():
             z1=.8*x1-.4*x2+.1
             z2=-.6*x1+x2-.2
             s=.7/(1+math.exp(-z1))-.5/(1+math.exp(-z2))+.15
-            a=model('11.02').evaluate(state)
+            a=model('11.03').evaluate(state)
             assert a['metrics']['p']==pytest.approx(1/(1+math.exp(-s)))
-            assert a['metrics']['p']==model('11.03').evaluate(state)['metrics']['p']
-    assert model('11.02').steps==1
-    assert model('11.02').evaluate({})['network']['layers'][-1]==[None]
+
+
+def test_width_and_depth():
+    run=lambda **p:model('11.02').evaluate({'t':6,'params':p})['metrics']
+    assert run(kind=0,width=2,depth=1)['Параметров']==9
+    assert run(kind=0,width=8,depth=2)['Параметров']==105
+    # Two hidden units cannot enclose the inner ring, three can (slide 6).
+    assert run(kind=0,width=2,depth=1)['Ошибка на обучении']>.1
+    assert run(kind=0,width=3,depth=1)['Ошибка на обучении']<.05
+    assert run(kind=2,width=8,depth=2)['Ошибка на контроле']<run(kind=2,width=8,depth=1)['Ошибка на контроле']
 
 
 def test_deepening_targets_exist():

@@ -190,8 +190,8 @@ def test_xr_and_pruning():
     p=np.mean(1/(1+np.exp(s['metrics']['Порог']-x[x>=0])))
     assert p==pytest.approx(s['metrics']['Средняя P(B)'])
     for a in (-1.5,.4,2):
-        initial=view('X.21',4,w1=a)['metrics']
-        removed=view('X.21',4,w1=0)['metrics']
+        initial=view('11.05',4,w1=a)['metrics']
+        removed=view('11.05',4,w1=0)['metrics']
         assert initial['ΔL при удалении']==pytest.approx(removed['L']-initial['L'],abs=2e-8)
 
 
@@ -215,7 +215,7 @@ def test_outlier_screen_and_penalties():
 
 def test_step_limits():
     for key,kw,n in [('02.02',dict(k=10),3),('05.08',dict(n=1),0),
-                      ('11.06',dict(stride=2),8),('06.03',dict(dup=3),3)]:
+                      ('11.07',dict(stride=2),8),('06.03',dict(dup=3),3)]:
         s=view(key,100,**kw)
         assert s['state']['t']==s['stepLimit']==n
         assert s==view(key,n,**kw)

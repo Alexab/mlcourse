@@ -34,8 +34,8 @@ def check():
                 for _ in range(2): p.locator('.mini input').press('ArrowRight')
                 assert p.locator('.gauge b').first.evaluate('el=>el.style.width')=='25%'
             if k=='11.10':
-                for _ in range(5): p.locator('.mini input').press('ArrowRight')
-                bars=p.locator('.gauge .signed b').evaluate_all(
+                for _ in range(5): p.locator('[data-figure=gru] input').press('ArrowRight')
+                bars=p.locator('[data-figure=gru] .gauge .signed b').evaluate_all(
                     'els=>els.map(el=>[parseFloat(el.style.marginLeft),parseFloat(el.style.width)])')
                 assert bars[0][0]==50 and bars[1][0]<50 and bars[2][1]==0,bars
             if k=='05.03':
@@ -54,7 +54,7 @@ def check():
                 p.click('dialog [data-quick=theory]')
                 assert abs(p.evaluate('scrollY')-y)<4
                 p.click('#references')
-                assert p.locator('dialog a[href*="gru.html"]').count()==1
+                assert p.locator('dialog a[href*="lstm.html"]').count()==1
         assert not errors,errors[:5]
     print(count,'in-text illustrations, endpoints, zoom and table of contents OK')
 

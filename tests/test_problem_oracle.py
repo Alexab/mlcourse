@@ -262,18 +262,18 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
         loss=lambda t:(t-1)**2/2
         s=math.log(p/(1-p))
         return derivative(loss,p),derivative(lambda v:loss(expit(v)),s),derivative(lambda v:loss(expit(s+a*v)),0)
-    if key=='11.05':
+    if key=='11.06':
         keep=1-p
         active=a/keep
         var=np.average([(0-a)**2,(active-a)**2],weights=[p,keep])
         return keep,active,var
-    if key=='11.06':
+    if key=='11.07':
         windows=np.lib.stride_tricks.sliding_window_view(np.zeros((n,n)),(3,3))
         return len(windows),windows[:,:,0,0].size,len(windows[::2])
-    if key=='11.07':
+    if key=='11.08':
         neighbors=[b]*a
         return sum(neighbors),np.mean(neighbors+[c]),np.mean(neighbors+[c,c])
-    if key=='11.09':
+    if key=='11.10':
         states=lambda f:np.cumprod([a]+[f]*d)
         return states(p)[1],states(p)[-1],derivative(lambda f:states(f)[-1],p)
     if key=='11.11':
@@ -290,10 +290,14 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='06.06':return np.mean([a,b]),np.var([a,b]),np.cov([a,b],[0,c],bias=True)[0,1]
     if key=='06.07':return np.square(b/a),1/(1/a),np.log(np.exp(-.5*(b/a)**2)/a/np.exp(-.5*b*b))
     if key=='07.11':return 1-p,-np.dot([h,1-h],np.log([p,1-p])),np.log(2)+np.dot([h,1-h],np.log([h,1-h]))
+    if key=='11.05':
+        S=np.array([b,h])*np.square([a/10,c/10])/2
+        return S[0],S[1],S.sum()
+    if key=='11.12':
+        sizes=[d,a,a,1]
+        return (d+1)*a,np.prod([a+1,a]),sum((i+1)*o for i,o in zip(sizes,sizes[1:]))
     if key=='11.04':return sum([h]*a),np.mean([0,a*h]),1/(n/2)
-    if key=='11.08':return a*p,np.prod([p]*d),derivative(lambda t:a*np.prod([t]*d),p)
-    if key=='11.10':return np.dot([p],[h]),np.average([h,-.5],weights=[p,1-p]),derivative(lambda x:p*x-.5*(1-p),h)
-    if key=='11.12':return len([1]+[0]*a),-sum(np.log([.5]*(a+1))),derivative(lambda s:np.logaddexp(0,s),np.log(p/(1-p)))
+    if key=='11.09':return a*p,np.prod([p]*d),derivative(lambda t:a*np.prod([t]*d),p)
     raise AssertionError(key)
 
 
