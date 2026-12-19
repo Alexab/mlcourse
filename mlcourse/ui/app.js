@@ -696,7 +696,9 @@ function tasks(c){
  <h3>${['1 · Расчёт','2 · Объяснение результата','3 · Перенос'][i]}</h3>
  <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong>${i===1?' После расчёта объясните своими словами, почему получился такой результат. Объяснение можно записать в «Выводах».':''}</p><div class="row">
  ${q.codeRequired?'<button data-goto="code">Решить в Python</button><small id="codeStatus">Запустите программу для этого варианта.</small>':`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
- <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+'<button class="primary" id="submit">Проверить ответы</button>'
+ <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+
+ (u.choices||[]).map((q,i)=>`<div class="task choice"><h3>${4+i} · Понимание</h3><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}> ${inline(o)}</label>`).join('')}</div><div id="why${i}" role="status"></div></div>`).join('')+
+ '<button class="primary" id="submit">Проверить ответы</button>'
  if(u.bonus)bonus(c,u.bonus)
  all('[data-hint]').forEach(x=>x.onclick=async()=>{
    let i=x.dataset.hint,h=await call('hint',{stage:i})
@@ -704,14 +706,16 @@ function tasks(c){
  })
  $('#submit').onclick=async()=>{
    let answers=Object.fromEntries(u.tasks.map((q,i)=>[i,$('#answer'+i)?.value||'']))
-   let r=await call('check',{answers,job:c.dirty?null:c.job})
+   let picked=Object.fromEntries((u.choices||[]).map((q,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
+   let r=await call('check',{answers,choices:picked,job:c.dirty?null:c.job})
+   ;(r.choices||[]).forEach((v,i)=>{const el=$('#why'+i);el.className='feedback'+(v?'':' bad');el.textContent=(v?'✓ ':'')+r.why[i]})
    r.verdict.forEach((v,i)=>{
       const el=$('#result'+i)
       el.className='feedback'+(v?'':' bad')
       el.textContent=v?'✓ Верно':u.tasks[i].codeRequired?'Запустите исправленный код и проверьте снова.':answers[i]?'Проверьте вычисление. Можно открыть подсказку.':'Введите ответ.'
    })
    progress(c,r.progress)
-   if(r.verdict.every(Boolean))toast('Все три ответа верны. Занятие освоено.')
+   if(r.verdict.every(Boolean)&&(r.choices||[]).every(Boolean))toast('Все ответы верны. Занятие освоено.')
  }
 }
 function reportBody(data){

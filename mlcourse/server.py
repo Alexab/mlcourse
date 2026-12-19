@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__,problems,labs,transfer
+from . import __version__,problems,labs,transfer,choices
 from .courseware import SLIDE_INDEX,DETAILS,UNITS,SOURCES,GLOSSARY,BASE,ROUTES,lesson,model,code
 from .storage import Store
 from .runs import Jobs
@@ -147,11 +147,16 @@ class Service:
                             problems.matches((run['output'].strip().splitlines() or [''])[-1],expected))
                     verdict.append(bool(ok))
                     if ok and i==phase:phase+=1
+                # Conceptual questions are part of the lesson: all must be right to finish it.
+                picked=b.get('choices',{})
+                concept,why=choices.check(key,a['seed'],picked)
+                if not all(concept):phase=min(phase,2)
+                answers={**answers,**{'c'+k:v for k,v in picked.items()}}
                 db.log(key,'pass' if phase==3 else 'check')
                 fields=dict(answers=answers,phase=max(a['phase'],phase))
                 if phase==3 and key in problems.CODE:fields['job']=b['job']
                 if a['phase']<3 or phase==3:db.update(a,**fields)
-                return dict(verdict=verdict,progress=db.progress(),phase=fields['phase'])
+                return dict(verdict=verdict,choices=concept,why=why,progress=db.progress(),phase=fields['phase'])
         raise ValueError('Неизвестное действие')
 
 

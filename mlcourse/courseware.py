@@ -11,7 +11,7 @@ except ModuleNotFoundError:  # Python 3.10
 from pathlib import Path
 from functools import lru_cache
 
-from . import problems,transfer
+from . import problems,transfer,choices
 from .experiments import load
 from .labs import LABS
 
@@ -57,7 +57,7 @@ def model(key):
 
 
 def revision(key):
-    if key in problems.BANK:return problems.version(key)
+    if key in problems.BANK:return problems.version(key)+('-'+choices.version(key) if key in choices.BANK else '')
     if key in LABS:return hashlib.sha256(repr(LABS[key]).encode()).hexdigest()[:12]
     return 'reflection-1'
 
@@ -114,7 +114,7 @@ def lesson(key,seed):
         ex=problems.problem(key,seed,0,example=True)[0]
     return dict(**unit,lead=LEADS[key],body=text,reading=READING[key],blocks=blocks(key,text),recap=[dict(id=k,body=READING[k]['result'].split('. ')[0].rstrip('.')+'.') for k in unit['requires']],details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
                 engine=m.calc.__name__,steps=m.steps,sweep=m.sweep,descending=m.descending,controls=m.controls,editable=m.editable,example=ex,
-                tasks=questions(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
+                tasks=questions(key,seed),choices=choices.public(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
 
 
 def validate():

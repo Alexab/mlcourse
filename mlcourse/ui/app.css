@@ -251,3 +251,7 @@ main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
 ul.points{margin:6px 0 14px;padding-left:22px}ul.points li{margin:4px 0}
 .tablewrap{overflow-x:auto;margin:8px 0 16px}table.plain{border-collapse:collapse;font-size:15px;min-width:60%}table.plain th,table.plain td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}table.plain th{color:var(--muted);font-weight:600}
 figure.sketch{margin:14px 0 18px;text-align:center}figure.sketch img{max-width:100%;height:auto}figure.sketch figcaption{color:var(--muted);font-size:14px;margin-top:6px}
+
+/* Conceptual questions: one option per row, the radio button before its text. */
+.task.choice label{display:flex;gap:.6em;align-items:baseline;margin:.35em 0;cursor:pointer}
+.task.choice input[type=radio]{width:auto;flex:none;margin:0}

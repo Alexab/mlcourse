@@ -8,7 +8,7 @@ import sqlite3
 
 import pytest
 
-from mlcourse import labs,problems
+from mlcourse import labs,problems,choices
 from mlcourse.courseware import UNITS, lesson, code, validate, GLOSSARY, ROUTES
 from mlcourse.server import Service
 
@@ -52,7 +52,7 @@ def test_variants(k):
 
 def complete(s,a,k,job=None):
     answers={str(i):str(problems.problem(k,a['seed'],i)[1]) for i in range(3)}
-    return s.api('check',dict(unit=k,aid=a['id'],answers=answers,job=job))
+    return s.api('check',dict(unit=k,aid=a['id'],answers=answers,choices=choices.correct(k,a['seed']),job=job))
 
 
 def run(s,b,src,stop=False):
@@ -220,3 +220,32 @@ def test_applied():
     assert compare('meter','qda')['lowRank']
     assert compare('robot2','tree','group',3)['metrics']['Уникальных строк X']==5177
     assert compare('robot2','tree','time',3)['metrics']['Контроль']<1
+
+
+def test_choice_bank():
+    from mlcourse.choices import BANK, public, check, correct
+    for key, items in BANK.items():
+        assert key in UNITS and UNITS[key]['route'] == 'core', key
+        for question, options in items:
+            assert question.strip() and len(options) >= 3, key
+            assert sum(o[1] for o in options) == 1, (key, question)
+            assert len({o[0] for o in options}) == len(options), (key, question)
+            assert all(o[2].strip() for o in options), (key, question)
+        # The public view hides the answer; the checker accepts the shuffled correct position.
+        view = public(key, 7)
+        assert all('correct' not in str(q) for q in view)
+        verdict, why = check(key, 7, correct(key, 7))
+        assert all(verdict) and all(why)
+        wrong = {k: (v+1) % len(view[int(k)]['options']) for k, v in correct(key, 7).items()}
+        assert not any(check(key, 7, wrong)[0])
+
+
+def test_lesson_needs_conceptual_answers(tmp_path):
+    from mlcourse.server import Service
+    s=Service(tmp_path)
+    k='01.07'
+    a=s.api('open',dict(unit=k))['attempt']
+    answers={str(i):str(problems.problem(k,a['seed'],i)[1]) for i in range(3)}
+    r=s.api('check',dict(unit=k,aid=a['id'],answers=answers,choices={},job=None))
+    assert r['phase']==2 and not any(r['choices'])
+    assert complete(s,a,k)['phase']==3
