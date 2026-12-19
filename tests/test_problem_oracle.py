@@ -128,7 +128,15 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='04.05':
         v=-h*np.linalg.norm([math.sqrt(d)])**2
         return v,np.exp(v),-v/(2*math.sqrt(d))**2
-    if key=='04.07':
+    if key=='04.06':
+        from scipy.optimize import minimize_scalar
+        best=minimize_scalar(lambda v:np.log(v)+h*h/v,bounds=(1e-9,1e3),method='bounded',options={'xatol':1e-12}).x
+        return .5*(np.log(p)+h*h/p),best,np.divide(a,b)
+    if key=='04.09':
+        return b/(b+a),np.maximum(a*z,-b*z),d*-np.expm1(-z*z/d)
+    if key=='04.10':
+        return np.maximum(0,1-z),np.logaddexp(0,-z)/np.log(2),2/np.hypot(a,0)
+    if key=='04.08':
         band=lambda eps:max(0,a-b-eps,b-a-eps)
         return band(0),band(h),d*band(p)
     if key=='05.01':
@@ -236,7 +244,7 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1):
     if key=='03.04':return derivative(lambda x:a*x*x/2,b),(b-h*a*b)/b,(b+b)/(a*b)
     if key=='03.10':return np.mean(np.arange(n)<a),np.mean(np.arange(b)>0),np.mean(np.arange(n)<a-1)
     if key=='03.12':return np.var([-a,a]),np.linalg.norm([b/a])**2/2,np.linalg.norm([b],1)/d
-    if key=='04.06':return np.linalg.norm([a,b],1),np.dot([a,b],[a,b]),np.sum((np.array([a,b])-np.mean([a,b]))**2)
+    if key=='04.07':return np.linalg.norm([a,b],1),np.dot([a,b],[a,b]),np.sum((np.array([a,b])-np.mean([a,b]))**2)
     if key=='05.03':return -np.log2(2.**(-a)),np.dot([p,1-p],[0,1]),1-np.dot([p,1-p],[1,0])
     if key=='06.05':return np.mean([a,b]),np.var([a,b]),np.cov([a,b],[0,c],bias=True)[0,1]
     if key=='06.07':return np.square(b/a),1/(1/a),np.log(np.exp(-.5*(b/a)**2)/a/np.exp(-.5*b*b))

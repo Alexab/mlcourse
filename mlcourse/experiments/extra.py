@@ -148,7 +148,7 @@ def newton(rng,t,e,method,initial):
         r'w^+=w-\frac{J^\top r}{H}',{'w':w,'RSS':r@r,'Q':.5*r@r},['Шаг','w','Q','g','H'],rows,activeRow=i,stepLimit=i if done else 10,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('exp(wx)',x,a)])
 
 
-@register('02.09 09.08',8,mode=('Метод',0,['LOWESS','Backfitting','Квантиль','Медиана','Окно с исключением (LOO)']),h=('Окно',.85,.2,2,.05),q=('Квантиль',.8,.1,.9,.05),out=('Добавить выброс',3,0,6,.1))
+@register('02.09',8,mode=('Метод',0,['LOWESS','Backfitting','Квантиль','Медиана','Окно с исключением (LOO)']),h=('Окно',.85,.2,2,.05),q=('Квантиль',.8,.1,.9,.05),out=('Добавить выброс',3,0,6,.1))
 def robust(rng,t,e,mode,h,q,out):
     x=np.linspace(-3,3,40)
     v=rng.uniform(-1,1,len(x))

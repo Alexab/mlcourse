@@ -17,7 +17,6 @@ def test_routes_and_defaults():
         assert len(ids)==len(set(ids)) and set(ids)<=set(UNITS)
     assert view('07.05')['state']['params']['labels']>0
     assert view('08.05')['state']['params']['kind']==1
-    assert view('09.08')['state']['params']['mode']==2
     assert view('03.02')['state']['params']['mode']==1
 
 
@@ -132,7 +131,7 @@ def test_ada_product_and_weights():
 
 @pytest.mark.parametrize('p',[.1,.35,.5,.8,.9])
 def test_quantile_really_minimizes_pinball(p):
-    rows=np.array(view('09.08',q=p,h=.85)['rows'])
+    rows=np.array(view('02.09',mode=2,q=p,h=.85)['rows'])
     for x,_,_,f,*_ in rows:
         local=rows[abs(rows[:,0]-x)<=.85,2]
         loss=lambda v:np.maximum(p*(local-v),(p-1)*(local-v)).sum()
@@ -208,9 +207,9 @@ def test_outlier_screen_and_penalties():
     assert s['metrics']['Исключено']==2 and s['emphasis'][0]==1
     x=np.array(s['points'])[:22,:2]
     np.testing.assert_allclose(s['rows'][0][1:3],x[1:].mean(0),atol=2e-8)
-    cmp=view('04.06',mu=1)['comparison']['lines']
+    cmp=view('04.07',mu=1)['comparison']['lines']
     curves=[dict(c['xy']) for c in cmp]
-    assert curves[2][1]==1 and curves[2][2]==2.5
+    assert curves[2][1]==2 and curves[2][2]==5
     assert curves[3][2]==pytest.approx(math.log(5))
 
 
@@ -220,3 +219,18 @@ def test_step_limits():
         s=view(key,100,**kw)
         assert s['state']['t']==s['stepLimit']==n
         assert s==view(key,n,**kw)
+
+
+@pytest.mark.parametrize('cp,cm',[(1,4),(1,1),(3,1)])
+def test_regression_losses_quantile_line(cp,cm):
+    s=view('04.09',3,cplus=cp,cminus=cm)
+    x,y=np.array(s['points'])[:,:2].T
+    slope,shift=s['rows'][2][1:3]
+    r=slope*x+shift-y
+    q=cm/(cm+cp)
+    pin=lambda r:np.where(r>0,cp*r,-cm*r).sum()
+    best=pin(r)
+    for d in (-.05,.05):
+        assert pin(r+d)>=best-1e-9
+        assert pin(r+d*x)>=best-1e-9
+    assert np.mean(r>-1e-6)>=q-1e-9

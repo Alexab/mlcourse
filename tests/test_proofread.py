@@ -35,10 +35,10 @@ def test_examples_are_counted_only_at_completed_updates():
 
 
 def test_two_equal_columns_and_distinct_penalties():
-    for t, (u, v, l1, square) in enumerate(view('04.06')['rows']):
+    for t, (u, v, l1, square) in enumerate(view('04.07')['rows']):
         assert u + v == l1 == 2
         assert square == 2 + 2*(u-1)**2
-        assert view('04.06', t)['metrics']['L2²'] == square
+        assert view('04.07', t)['metrics']['L2²'] == square
 
 
 def test_kmeans_movement_is_simultaneous():

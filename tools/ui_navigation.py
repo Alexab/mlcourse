@@ -48,7 +48,7 @@ def check():
 
         try:
             go('01.08')
-            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','02.09'),('09/54','04.07')]:
+            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','02.09'),('09/54','04.08')]:
                 p.click('#contents')
                 p.fill('#findLesson',pos)
                 assert p.locator('#found a').count()==1,pos
@@ -111,7 +111,7 @@ def check():
             assert '@@' not in p.locator('#explanation').inner_text()
             go('00.04')
             assert p.get_attribute('#lessonNext','href')=='#home'
-            go('09.08')
+            go('04.09')
             assert p.get_attribute('#lessonNext','href')=='#home'
             go('07.05')
             assert p.locator('#graphic .plot').count()==2

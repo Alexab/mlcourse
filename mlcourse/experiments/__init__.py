@@ -120,9 +120,9 @@ class Experiment:
         if self.unit=='11.03':
             for key in ('½Hⱼⱼwⱼ²','С линейным членом','ΔL при удалении'):
                 model['metrics'].pop(key,None)
-        if self.unit in ('04.01','04.02'):
+        if self.unit=='04.01':
             # Defer the dual coefficients and KKT constraints until 04.03.
-            model['title']='Ширина разделяющей полосы' if self.unit=='04.01' else 'Нарушение и цена ошибки'
+            model['title']='Ширина разделяющей полосы'
             model['summary']='Синее кольцо отмечает выбранную точку. Отступ M меньше единицы означает нарушение ξ = 1 − M. В режиме «Своя» длина нормали равна единице.'
             model['metrics']={k:x for k,x in model['metrics'].items() if k in ('Ширина','Функционал','M','ξ')}
             model['columns']=model['columns'][:4]
@@ -137,14 +137,14 @@ class Experiment:
 
 # Shared calculation engines should still open on the topic of the lesson.
 PRESETS = {
-    '03.02':dict(mode=1,eta=.17,batch=4), '04.02':dict(outlier=-1), '04.05':dict(kind=2),
+    '03.02':dict(mode=1,eta=.17,batch=4), '04.05':dict(kind=2),
     '02.05':dict(mode=1),'03.03':dict(mode=2,noise=0,eta=.12),'03.04':dict(mode=4,eta=.3),
     '03.09':dict(mode=1),'06.06':dict(mode=0),
     '07.08':dict(mode=1),'08.04':dict(kind=1),'11.04':dict(drop=0,train=0),'11.05':dict(drop=.5,train=1),
     '11.08':dict(mode=0),'11.10':dict(mode=2),
     '05.01':dict(kind=0), '06.02':dict(cost=5), '06.08':dict(rho=.95),
     '07.02':dict(shape=0,start=1), '07.05':dict(labels=8,compare=1), '08.05':dict(kind=1),
-    '08.06':dict(m=2), '09.08':dict(mode=2), 'X.09':dict(n=1,m=2,boot=0,depth=10),
+    '08.06':dict(m=2), 'X.09':dict(n=1,m=2,boot=0,depth=10),
     'X.02':dict(kind=0), 'X.07':dict(kind=0), 'X.10':dict(right=1), 'X.12':dict(obs=1), 'X.13':dict(kind=0),
     'X.18':dict(mix=1), 'X.22':dict(bn=1,drop=0),
 }
