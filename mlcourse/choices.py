@@ -1,7 +1,7 @@
 """Conceptual multiple-choice questions with an explanation for every option.
 
-The bank lives in course/choices.toml. Options are shuffled per attempt; the
-correct option and the explanations stay on the server until an answer arrives.
+The bank lives in course/choices/NN.toml, one file per lecture. Options are
+shuffled per attempt; the correct option and the explanations stay on the server until an answer arrives.
 """
 import hashlib
 import random
@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parent/'course'
 
 def _load():
     bank = {}
-    for item in tomllib.loads((ROOT/'choices.toml').read_text(encoding='utf8'))['q']:
+    items = [q for path in sorted((ROOT/'choices').glob('*.toml'))
+             for q in tomllib.loads(path.read_text(encoding='utf8'))['q']]
+    for item in items:
         options = [(o['text'], bool(o.get('correct', False)), o['why']) for o in item['options']]
         bank.setdefault(item['lesson'], []).append((item['question'], options))
     return bank

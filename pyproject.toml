@@ -20,6 +20,6 @@ namespaces = true
 [tool.setuptools.dynamic]
 version = {attr = "mlcourse.__version__"}
 [tool.setuptools.package-data]
-mlcourse = ["windows/*.cs","windows/*.manifest","windows/*.ico","ui/*","ui/fig/*","ui/katex/*","ui/katex/fonts/*","course/*.txt","course/*.toml","course/*.md","course/*.json","course/*.tsv","data/*","experiments/*.json","*.md"]
+mlcourse = ["windows/*.cs","windows/*.manifest","windows/*.ico","ui/*","ui/fig/*","ui/katex/*","ui/katex/fonts/*","course/*.txt","course/*.toml","course/choices/*.toml","course/*.md","course/*.json","course/*.tsv","data/*","experiments/*.json","*.md"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]

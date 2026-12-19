@@ -249,3 +249,9 @@ def test_lesson_needs_conceptual_answers(tmp_path):
     r=s.api('check',dict(unit=k,aid=a['id'],answers=answers,choices={},job=None))
     assert r['phase']==2 and not any(r['choices'])
     assert complete(s,a,k)['phase']==3
+
+
+def test_every_core_lesson_has_two_conceptual_questions():
+    from mlcourse.choices import BANK
+    core={k for k,u in UNITS.items() if u['route']=='core'}
+    assert {k for k in core if len(BANK.get(k,[]))!=2}==set()
