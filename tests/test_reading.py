@@ -118,3 +118,10 @@ def test_deepening_targets_exist():
         assert key in UNITS, key
         for target in value.split():
             assert target in UNITS, (key, target)
+
+
+def test_dropout_curve_cache_is_current():
+    from mlcourse.experiments import neural2
+    saved=np.array(neural2._dropout_curve())
+    np.testing.assert_allclose(saved,neural2.compute_dropout_curve(),atol=1e-6)
+    assert saved[:,0][-1]>saved[:,0][0]

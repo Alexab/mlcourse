@@ -29,7 +29,7 @@ def test_singular_shrinkage_matches_table(rho, lam):
 
 def test_examples_are_counted_only_at_completed_updates():
     for step in (0, 1, 7, 8, 9, 16):
-        m = view('03.02', step, batch=4)['metrics']
+        m = view('03.03', step, mode=1, eta=.17, batch=4, noise=.3)['metrics']
         assert m['Примеров'] == 4*step
         assert m['Полных шагов'] == step//8
 

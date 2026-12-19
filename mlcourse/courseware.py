@@ -48,7 +48,7 @@ for path in sorted(ROOT.glob('*.md')):
 LEADS = dict(line.split(' ',1) for line in (ROOT/'orientation.txt').read_text(encoding='utf8').splitlines() if line.strip())
 
 # Only labs with the same calculation as the lesson share an engine.
-LAB_MAP={'P.02':'02.02','P.03':'03.08','P.04':'04.05','P.05':'05.06',
+LAB_MAP={'P.02':'02.02','P.03':'X.04','P.04':'04.05','P.05':'05.06',
          'P.07':'07.02','P.09':'07.09','P.10':'08.03'}
 
 

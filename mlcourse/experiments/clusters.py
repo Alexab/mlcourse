@@ -93,7 +93,7 @@ def db(rng,t,e,eps,m,shape):
         lines=[curve('ε',x[t,0]+eps*np.cos(theta),x[t,1]+eps*np.sin(theta))])
 
 
-@register('07.05 X.13',9,kind=('Связь',2,['single','complete','average','centroid','ward']))
+@register('X.13',9,kind=('Связь',2,['single','complete','average','centroid','ward']))
 def hierarchy(rng,t,e,kind):
     x,y,_=points(rng,{},n=5)
     method=['single','complete','average','centroid','ward'][kind]
@@ -167,7 +167,6 @@ def pseudo(rng,t,e,mode,thr,n,flip):
         axes=['Признак 1','Признак 2'],stepLimit=i if not len(candidates) else 10,classNames=['A','B'],points=np.c_[x,seen][order],ids=order,emphasis=original[order].astype(int),activeRow=i)
 
 
-@register('07.10 07.11',20,subgroup=('Группа XR',0,['Все','Только x ≥ 0','Только x < 0']),mode=('Цель',0,['TSVM','XR']),strength=('Сила ограничения',1,0,5,.1),target=('Ожидаемая доля B',.3,.05,.95,.05))
 def semi(rng,t,e,mode,strength,target,subgroup):
     x=np.r_[rng.normal(-1.3,.43,12),rng.normal(1.2,.43,8)]
     mask=[np.ones(len(x),bool),x>=0,x<0][subgroup if mode else 0]

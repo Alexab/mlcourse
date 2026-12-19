@@ -2,8 +2,8 @@ import numpy as np
 from scipy.special import expit, softmax
 from . import register,scene,curve,field,cloud,points,require_binary
 
-@register('03.01 03.02 03.03 03.04',32,eta=('Шаг η',.22,.01,.5,.01),mode=('Метод',0,['Полный градиент','SGD · случайный пакет','Инерция (Momentum)','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Разброс градиента',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
-def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v):
+@register('03.03 03.04',32,eta=('Шаг η',.22,.01,.5,.01),mode=('Метод',0,['Полный градиент','SGD · случайный пакет','Инерция (Momentum)','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Разброс градиента',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1),schedule=('Расписание шага',0,['Постоянный η','Убывающий η·10/(10+t)']))
+def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v,schedule=0):
     a=1 if shape==0 else 8
     def loss(w):
         x,y=w.T
@@ -32,7 +32,7 @@ def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v):
         if i==t or done:break
         speed=(.8*speed if mode in [2,3] else 0)+sample
         if mode==4:speed/=np.array([max(.5,3*w[0]**2-2) if shape==2 else 1,a])+.5
-        w=w-eta*speed
+        w=w-(eta*10/(10+i) if schedule else eta)*speed
         path.append(w.copy())
     metrics={'Итерация':i,'Q':loss(w),'Норма градиента':np.linalg.norm(g)}
     compare=None
@@ -122,7 +122,7 @@ def perceptron(rng,t,e,mode,xor,eta,m):
         points=np.c_[x,(y+1)//2],classNames=['−1','+1'],focus=x[j],heat=field(lambda a:np.where(a@w[:2]+w[2]==0,-1,(a@w[:2]+w[2]>0).astype(int)),(-2,2,-2,2)))
 
 
-@register('03.08 X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
+@register('X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
 def logistic(rng,t,e,eta,y,w1,w2):
     y=2*y-1
     x=np.array([2,-1,1.])

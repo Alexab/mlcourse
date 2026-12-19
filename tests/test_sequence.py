@@ -71,22 +71,22 @@ def test_cost_matrix_and_cursor_always_agree():
 
 
 def test_trajectory_and_fair_computational_budget():
-    r=model('03.01').evaluate(dict(t=8))
+    r=model('03.03').evaluate(dict(t=8,params=dict(mode=0,eta=.22,noise=.3)))
     pts=np.array(r['surface'])
     assert (pts[1:,1]*pts[:-1,1]<0).all()
     assert min(abs(pts[:7,1]))>.3
     np.testing.assert_allclose(pts[:,2],(pts[:,0]**2+8*pts[:,1]**2)/2,atol=2e-7)
     assert (np.diff(pts[:,2])<0).all()
     for seed in (0,1,2,9):
-        r=model('03.02').evaluate(dict(t=8,seed=seed))
+        r=model('03.03').evaluate(dict(t=8,seed=seed,params=dict(mode=1,eta=.17,batch=4,noise=.3)))
         m=r['metrics']
         assert m['Примеров']==32 and m['Полных шагов']==1
         assert m['Q полного метода']==pytest.approx(3.4514)
         assert m['Q']<m['Q полного метода']
         assert r['comparison']['lines'][1]['xy'][-1]==[32,m['Q полного метода']]
-    r=model('03.02').evaluate(dict(t=8,params=dict(batch=32,noise=0)))
+    r=model('03.03').evaluate(dict(t=8,params=dict(mode=1,eta=.17,batch=32,noise=0)))
     assert r['metrics']['Q']==r['metrics']['Q полного метода']
-    assert model('03.01').evaluate(dict(t=32,params=dict(eta=.5)))['stepLimit']<32
+    assert model('03.03').evaluate(dict(t=32,params=dict(mode=0,eta=.5,noise=.3)))['stepLimit']<32
 
 
 def test_inactive_modes_and_real_termination():
@@ -101,3 +101,32 @@ def test_inactive_modes_and_real_termination():
             assert end<=m.steps and end>0
             assert last==m.evaluate(dict(t=end,seed=seed))
             assert last!=m.evaluate(dict(t=end-1,seed=seed))
+
+
+def test_two_views_and_stochastic_budget():
+    from mlcourse.experiments.linear2 import line_data
+    x,y=line_data()
+    r=model('03.01').evaluate(dict(t=40,params=dict(eta=.06)))
+    rows=np.array(r['rows'])
+    # Each row is one full gradient step of the mean squared residual.
+    w,b=rows[0,1:3]
+    res=w*x+b-y
+    assert rows[0,3:5]==pytest.approx([2*np.mean(res*x),2*np.mean(res)])
+    assert (np.diff(rows[:,5])<0).all()
+    assert model('03.01').evaluate(dict(t=40,params=dict(eta=.095)))['metrics']['Q']>rows[0,5]
+    s=model('03.02').evaluate(dict(t=24,params=dict(batch=1)))
+    m=s['metrics']
+    assert m['Обработано объектов']==24 and m['Полных шагов']==2
+    # With a batch of all objects every SG step is a full step.
+    full=model('03.02').evaluate(dict(t=1,params=dict(batch=12,lam=1)))
+    w0=np.array([-.5,4.])
+    g=np.array([2*np.mean((w0[0]*x+w0[1]-y)*x),2*np.mean(w0[0]*x+w0[1]-y)])
+    assert full['rows'][1][5:7]==pytest.approx(list(w0-.03*g))
+
+
+def test_logistic_on_plane():
+    s=model('03.08').evaluate(dict(t=40))
+    assert s['metrics']['Доля ошибок']<=.15
+    assert s['metrics']['Q']<model('03.08').evaluate(dict(t=0))['metrics']['Q']
+    w=[r[3] for r in s['rows']]
+    assert w==sorted(w,reverse=True)

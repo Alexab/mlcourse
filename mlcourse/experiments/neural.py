@@ -93,12 +93,17 @@ def deep(rng,t,e,scale,kind,slope,drop,train,bn):
         lines=[curve('σ активаций',range(11),np.array(rows)[:,2]),curve('σ градиента',range(11),np.array(rows)[:,4])])
 
 
-@register('11.07',24,True,kind=('Фильтр',0,['Вертикаль','Горизонталь','Среднее','Контраст']),pixel=('Центральный пиксель',1,0,1,.1),stride=('Шаг',1,1,2,1),pool=('Объединение',0,['Максимум','Среднее']))
-def conv(rng,t,e,kind,pixel,stride,pool):
-    img=np.zeros((7,7));img[1:6,3:6]=1;img[3,3]=pixel
+@register('11.07',35,True,source=('Изображение',0,['Учебное 7 × 7','Цифра из digits']),digit=('Цифра',3,0,9,1),kind=('Фильтр',0,['Вертикаль','Горизонталь','Среднее','Контраст']),pixel=('Центральный пиксель',1,0,1,.1),stride=('Шаг',1,1,2,1),pool=('Объединение',0,['Максимум','Среднее']))
+def conv(rng,t,e,kind,pixel,stride,pool,source=0,digit=3):
+    if source:
+        from mlcourse.datasets import xy
+        x,y=xy('digits')
+        img=x.values[list(y.values).index(digit)].reshape(8,8)/16
+    else:
+        img=np.zeros((7,7));img[1:6,3:6]=1;img[3,3]=pixel
     k=np.array([[[-1,0,1]]*3,[[-1,-1,-1],[0,0,0],[1,1,1]],np.ones((3,3))/9,[[0,-1,0],[-1,5,-1],[0,-1,0]]])[kind]
     k=k.astype(float)
-    for index,change in e.items():
+    for index,change in (e.items() if not source else []):
         i=int(index)
         if change is not None and 0<=i<58:
             if i<49:img.flat[i]=np.clip(change[0],0,1)
@@ -107,24 +112,32 @@ def conv(rng,t,e,kind,pixel,stride,pool):
     r,c=np.unravel_index(t%z.size,z.shape)
     patch=img[r*stride:r*stride+3,c*stride:c*stride+3]
     block=z[:2,:2]
-    return scene('Свёрточный слой','Рамка показывает выбранное окно без дополнения границ. Операция использует прямой порядок весов, как кросс-корреляция. Объединение применяется к левому верхнему блоку 2 × 2.',
+    return scene('Свёрточный слой',('Цифра из набора digits, 8 × 8 пикселей, яркость от 0 до 1. Вертикальный фильтр выделяет левые и правые края штрихов, горизонтальный — верхние и нижние. ' if source else '')+'Рамка показывает выбранное окно без дополнения границ. Операция использует прямой порядок весов, как кросс-корреляция. Объединение применяется к левому верхнему блоку 2 × 2.',
         rf'Y_{{{r},{c}}}=\sum_{{u,v}} K_{{uv}} X_{{{r*stride}+u,{c*stride}+v}}\approx {z[r,c]:.4f}',{'Ширина':len(z),'Ответ':z[r,c],'Pooling':block.max() if not pool else block.mean()},
         ['Вход','Вес','Произведение'],zip(patch.ravel(),k.ravel(),(patch*k).ravel()),
-        matrixTitle='Входное изображение',pixelEditor=True,stepLimit=z.size-1,outputBox=[r,c,1],matrix=img,matrixBox=[r*stride,c*stride,3],matrices=[['Ядро',k],['Отклик',z]])
+        matrixTitle=f'Цифра {digit}' if source else 'Входное изображение',pixelEditor=not source,stepLimit=z.size-1,outputBox=[r,c,1],matrix=img,matrixBox=[r*stride,c*stride,3],matrices=[['Ядро',k],['Отклик',z]])
 
 
-@register('11.08',7,mode=('Структура',0,['Сигнал','Кольцо','Граф со связями']),hops=('Слоёв',1,1,4,1))
+@register('11.08',7,mode=('Структура',0,['Сигнал','Кольцо','Решётка 2 × 4','Граф со связями']),hops=('Слоёв',1,1,4,1))
 def graph(rng,t,e,mode,hops):
     n=8
-    a=np.eye(n)+np.eye(n,k=1)+np.eye(n,k=-1)
-    if mode:a[0,-1]=a[-1,0]=1
-    if mode==2:a[1,6]=a[6,1]=a[2,5]=a[5,2]=1
+    if mode==2:
+        # Pixels of a 2 × 4 image: horizontal and vertical neighbours.
+        a=np.eye(n)
+        for i in range(n):
+            for j in range(n):
+                r1,c1=divmod(i,4);r2,c2=divmod(j,4)
+                if abs(r1-r2)+abs(c1-c2)==1:a[i,j]=1
+    else:
+        a=np.eye(n)+np.eye(n,k=1)+np.eye(n,k=-1)
+        if mode:a[0,-1]=a[-1,0]=1
+        if mode==3:a[1,6]=a[6,1]=a[2,5]=a[5,2]=1
     transition=a/a.sum(1,keepdims=True)
     signal=np.eye(n)[t]
     propagation=np.linalg.matrix_power(transition,hops)
     response=propagation@signal
     angle=np.arange(n)*np.pi/4
-    x=np.c_[np.cos(angle),np.sin(angle)] if mode else np.c_[range(n),np.zeros(n)]
+    x=np.c_[np.arange(n)%4,-(np.arange(n)//4)] if mode==2 else np.c_[np.cos(angle),np.sin(angle)] if mode else np.c_[range(n),np.zeros(n)]
     return scene('Распространение локального сигнала','Импульс в выбранной вершине распространяется через усреднение по соседям с учётом самой вершины. Один слой передаёт информацию через одно ребро.',
         r'h^{(l+1)}=D^{-1}(A+I)h^{(l)}',{'Вершина':t,'Узлов с откликом':sum(response>0)},['Узел','Вход','Выход'],zip(range(n),signal,response),active=t,
         points=np.c_[x,signal],labels=list(range(n)),links=[[x[i],x[j]] for i,j in zip(*np.where(np.triu(a,1)))],emphasis=6*response,diagram=True,matrix=propagation,matrixAxes=list(range(n)),matrixBox=[0,t,n,1],

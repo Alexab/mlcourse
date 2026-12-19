@@ -4,6 +4,8 @@ The same trainer serves the width/depth playground (11.02), the pruning curve
 (11.05), the dropout complexity curve (11.06) and the summary (11.12).
 """
 from functools import lru_cache
+from pathlib import Path
+import json
 import numpy as np
 from scipy.special import expit
 from . import register,scene,curve,field
@@ -153,19 +155,33 @@ def pruning(rng,t,e,**kw):
 DROPS=[0,.2,.4,.5,.6,.7]
 
 
-@lru_cache(maxsize=1)
-def _dropout_curve():
-    x,y=data(0,n=500,seed=5)
-    flip=np.random.default_rng(5).random(len(y))<.15
+DROPOUT_SETUP=dict(n=500,seed=5,flip=.15,train=100,sizes=[2,32,32,1],iters=1000,lr=.02,seeds=3)
+DROPOUT_FILE=Path(__file__).with_name('dropout_curve.json')
+
+
+def compute_dropout_curve():
+    """Train the 2–32–32–1 network for every dropout rate (about 6 s)."""
+    c=DROPOUT_SETUP
+    x,y=data(0,n=c['n'],seed=c['seed'])
+    flip=np.random.default_rng(c['seed']).random(len(y))<c['flip']
     yt=np.where(flip,1-y,y)
-    out=[]
+    k=c['train'];out=[]
     for p in DROPS:
         errs=[]
-        for seed in range(3):
-            P,_=train(x[:100],yt[:100],[2,32,32,1],1000,seed=seed,drop=p,lr=.02)
-            errs.append((error(P,x[:100],yt[:100]),error(P,x[100:],y[100:])))
+        for seed in range(c['seeds']):
+            P,_=train(x[:k],yt[:k],c['sizes'],c['iters'],seed=seed,drop=p,lr=c['lr'])
+            errs.append((error(P,x[:k],yt[:k]),error(P,x[k:],y[k:])))
         out.append(np.mean(errs,0))
     return np.array(out)
+
+
+@lru_cache(maxsize=1)
+def _dropout_curve():
+    # The curve is precomputed by `python -m mlcourse.experiments.neural2`; tests check it against a fresh run.
+    if DROPOUT_FILE.exists():
+        saved=json.loads(DROPOUT_FILE.read_text(encoding='utf8'))
+        if saved['setup']==DROPOUT_SETUP and saved['drops']==DROPS:return np.array(saved['errors'])
+    return compute_dropout_curve()
 
 
 @register('11.06',10,**DEEP)
@@ -223,3 +239,7 @@ def network_summary(rng,t,e):
 pruning.__name__='backprop'
 dropout.__name__='deep'
 embeddings.__name__='embedding'
+
+
+if __name__=='__main__':
+    DROPOUT_FILE.write_text(json.dumps(dict(setup=DROPOUT_SETUP,drops=DROPS,errors=compute_dropout_curve().round(6).tolist()),indent=1)+'\n',encoding='utf8')

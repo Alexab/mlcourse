@@ -47,7 +47,7 @@ function dendro(d){
  let hi=Math.max(...d.path.flatMap(p=>p[1]),.01,d.h||0)
  const y=v=>265-232*v/hi
  return svg([0,.25,.5,.75,1].map(u=>text(35,y(hi*u)+4,(hi*u).toFixed(2),{'font-size':12,'text-anchor':'end'})).join('')+d.path.map(([xx,yy])=>path(xx.map((x,j)=>`${j?'L':'M'}${x*5.6+20} ${y(yy[j])}`).join(''),color(0),2)).join('')+
- d.labels.map((v,i)=>text(48+56*i,289,v,{fill:color(d.groups[v]),'font-weight':700,'font-size':16})).join('')+(d.h==null?'':path(`M40 ${y(d.h)}H590`,color(1),2,{'stroke-dasharray':'5 3'})),302)
+ d.labels.map((v,i)=>text(48+56*i,289,d.names?.[i]??v,{fill:color(d.groups[v]),'font-weight':700,'font-size':16})).join('')+(d.h==null?'':path(`M40 ${y(d.h)}H590`,color(1),2,{'stroke-dasharray':'5 3'})),302)
 }
 function bars(values,active,scale,selection){
  let max=scale??Math.max(...values.map(a=>Math.abs(a[1])),1e-10)

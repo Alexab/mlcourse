@@ -58,7 +58,7 @@ def test_neighbors():
 
 
 def test_logistic():
-    s=run('03.08',1)
+    s=run('X.04',1)
     np.testing.assert_allclose(s['rows'][1][1:6],[.35378828,.07310586,-.07310586,-.56136485,1.01271431],atol=1e-7)
 
 
@@ -82,7 +82,7 @@ def test_tree():
 
 def test_clusters():
     assert max(np.diff(np.array(run('07.02',12)['rows'])[:,1]))<1e-6
-    assert run('07.05',9)['metrics']['Высота']>0
+    assert run('X.13',9)['metrics']['Высота']>0
     assert run('07.09',8,thr=1)['metrics']['Меченых']==6
     assert min(np.diff(np.array(run('X.14',10)['rows'])[:,-1]))>=-1e-6
 
@@ -108,9 +108,9 @@ def test_sign_and_direction():
         result=run('01.04',t)
         x,y,p,_,_=result['rows'][t]
         assert result['metrics']['Остаток']==pytest.approx(y-p,abs=1e-7)
-    a,b=run('03.01',1,eta=.2)['rows'][:2]
+    a,b=run('03.03',1,mode=0,eta=.2)['rows'][:2]
     np.testing.assert_allclose(b[1:3],np.array(a[1:3])-.2*np.array(a[3:5]))
-    s=run('03.08',1,w1=0,w2=0,y=1,eta=.2)
+    s=run('X.04',1,w1=0,w2=0,y=1,eta=.2)
     np.testing.assert_allclose(s['rows'][1][1:5],[.2,-.1,.1,.6])
 
 
@@ -138,7 +138,7 @@ def test_density_and_linkage():
         s=run('07.04',eps=eps,m=5)
         assert s['metrics']['Ядер']==sum(r[1]>=5 for r in s['rows'])
         assert s['metrics']['Шум']==sum(r[-1]==-1 for r in s['rows'])
-    z=run('07.05',9,kind=0)
+    z=run('X.13',9,kind=0)
     d=np.array(z['matrix'])
     assert z['rows'][0][3]==pytest.approx(np.min(d[np.triu_indices(10,k=1)]))
     assert np.min(np.diff(np.array(z['rows'])[:,3]))>=0

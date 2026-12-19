@@ -137,10 +137,10 @@ class Experiment:
 
 # Shared calculation engines should still open on the topic of the lesson.
 PRESETS = {
-    '03.02':dict(mode=1,eta=.17,batch=4), '04.05':dict(kind=2),
+    '04.05':dict(kind=2),
     '02.05':dict(mode=1),'03.03':dict(mode=2,noise=0,eta=.12),'03.04':dict(mode=4,eta=.3),
     '03.09':dict(mode=1),'06.08':dict(mode=0),
-    '07.11':dict(mode=1),'11.04':dict(drop=0,train=0),'11.06':dict(drop=.5,train=1),
+    '11.04':dict(drop=0,train=0),'11.06':dict(drop=.5,train=1),
     '11.09':dict(mode=0),
     '05.01':dict(kind=0), '06.02':dict(cost=5), '06.09':dict(rho=.95),
     '07.02':dict(shape=0,start=1), '07.08':dict(labels=8,compare=1), '08.06':dict(kind=1),

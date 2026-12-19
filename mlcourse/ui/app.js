@@ -270,10 +270,9 @@ function showResult(c,s){
  for(const el of all('[data-key]')){
    const p=s.state.params,engine=c.unit.engine
    const locked={
-     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.02':['mode'],'03.10':['mode'],'06.08':['mode','out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'07.10':['mode','target','subgroup'],'X.16':['kind'],'08.05':['kind'],'11.04':['drop','train','bn'],'11.09':['mode','f','output']
+     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.03':['schedule'],'03.10':['mode'],'06.08':['mode','out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'X.16':['kind'],'08.05':['kind'],'11.04':['drop','train','bn'],'11.09':['mode','f','output']
    }
    const hidden=locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
-       (c.unit.id==='03.01'&&p.mode===0&&el.dataset.key==='mode')||
        (['noise','batch'].includes(el.dataset.key)&&![1,2,3].includes(p.mode))))||
        (engine==='memory'&&((!p.mode&&el.dataset.key==='f')||(p.mode!==2&&el.dataset.key==='reset')||(p.mode!==1&&el.dataset.key==='output')))||
        (engine==='deep'&&((p.kind!==3&&el.dataset.key==='slope')||(!p.train&&el.dataset.key==='drop')))||
@@ -283,6 +282,8 @@ function showResult(c,s){
        (engine==='robust'&&p.mode!==2&&el.dataset.key==='q')||
        (engine==='svm'&&p.line===0&&['angle','bias'].includes(el.dataset.key))||
        (engine==='quadratic'&&((p.kind!==3&&el.dataset.key==='degree')||(p.kind<2&&el.dataset.key==='gamma')))||
+       (engine==='conv'&&(p.source?el.dataset.key==='pixel':el.dataset.key==='digit'))||
+       (engine==='logistic_plane'&&!p.mode&&el.dataset.key==='y')||
        (engine==='embedding'&&(p.part?['window','target','eta']:['neg','rate']).includes(el.dataset.key))||
        (engine==='semi'&&!p.mode&&['target','subgroup'].includes(el.dataset.key))
    el.closest('label').hidden=hidden
@@ -295,7 +296,7 @@ function showResult(c,s){
  $('#metrics').innerHTML=Object.entries(s.metrics).filter(([,v])=>!noStump||v!=null).map(([k,v])=>`<div><small>${esc(labels[k]??k)}</small><strong>${num(v)}</strong></div>`).join('')
  $('#formula').innerHTML=box(s.formula)
  $('#explain').textContent=s.summary
- const count=c.unit.id==='03.01'&&!s.state.params.mode?6:c.unit.engine==='backprop'?Math.max(2,s.state.t):s.columns.length
+ const count=c.unit.engine==='backprop'?Math.max(2,s.state.t):s.columns.length
  const visible=row=>noStump?[...row.slice(0,4),row===s.columns?'Начальный вес':row.at(-1)]:c.unit.engine==='robust'&&![1,4].includes(s.state.params.mode)?[row[0],row[2],row[3],row[5]]:c.unit.engine==='memory'&&s.state.params.mode!==1?row.filter((_,i)=>i!==2):row.slice(0,count)
  $('#computation').innerHTML=(s.rows.length?table(visible(s.columns),s.rows.map(visible),s.activeRow??s.active):'')+(s.corpus?'<p>'+s.corpus.map(esc).join(' · ')+'</p>':'')
  if(s.historyTable?.rows.length){
