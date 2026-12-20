@@ -44,12 +44,14 @@ function paper(s){
  flush()
  return body.join('')
 }
+function selfCheck(title,question,answer){
+ return `<div class="selfcheck"><strong>${esc(title)}</strong><p>${inline(question)}</p>
+ <details class="reason"><summary>Сверить свой ответ</summary><p>${inline(answer)}</p></details></div>`
+}
 function derivation(d){
- return `<details class="derivation"><summary><span>Разбор</span> ${esc(d.title)}</summary>
+ return `<section class="derivation"><h3>${esc(d.title)}</h3>
  ${paper(d.body)}
- <div class="selfcheck"><strong>Проверьте себя</strong><p>${inline(d.question)}</p>
- <details class="reason"><summary>Разобрать ответ</summary><p>${inline(d.answer)}</p></details></div>
- </details>`
+ ${selfCheck('Вопрос к разделу',d.question,d.answer)}</section>`
 }
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,5500)}
 async function api(op,b={}){
@@ -166,7 +168,7 @@ function help(){
  root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Работа с курсом</h2>
  <p>Основное занятие состоит из двух частей «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее». «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
  <p>В занятиях с интерактивом перед ним сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение. Подсказка стоит у первого упоминания термина на странице.</p>
- <p>В практике три задания с числами и два вопроса на понимание. Вводите числа с точкой или запятой и округляйте до четырёх знаков после запятой. Занятие засчитывается, когда верны все ответы. В занятиях с программным заданием ответом служит последнее число из запуска Python: редактор открыт прямо под этим заданием. В остальных занятиях пример расчёта на Python свёрнут в конце практики. «Новый вариант заданий» даёт те же задания с другими числами. В поле «Наблюдения» запишите, что вы изменили и что получилось; текст входит в отчёт. Дополнительные занятия завершаются записью наблюдения.</p>
+ <p>Сформулируйте ответ на вопрос в конце теории и раскройте «Сверить свой ответ». Практика начинается с тренировки. Запустите пример и измените параметр или решите короткую задачу до просмотра решения. Для зачёта выполните три задания и ответьте на два вопроса. В отдельных занятиях третье задание требует запустить исправленную функцию. Вводите числа с точкой или запятой. Подсказки открываются по одной. «Проверить» даёт пояснение к одному ответу. Для записи результата нажмите «Проверить всё и сохранить результат». Внизу практики можно получить другой вариант и сохранить наблюдения для отчёта. Дополнительные занятия завершаются записью наблюдения.</p>
  <p>Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
  <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Меню ⚙ содержит профиль, служебный журнал и выход из сервиса. Журнал записывает действия, ответы системы, ошибки и зависания страницы без текста программ и ответов; если что-то работает не так, скачайте его там и передайте преподавателю.</p>
  <h2>Словарь</h2><input id="search" placeholder="Например, отступ" aria-label="Поиск термина"><div id="terms"></div></div>
@@ -225,7 +227,7 @@ function playLabel(){
  el.title=play?'Приостановить':end?'Повторить с начала':'Воспроизвести шаги'
 }
 function stop(){clearInterval(play);play=null;playLabel()}
-function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,#another,[data-tab],#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
+function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,[data-review],#another,[data-tab],#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
 function rerender(delay=22){
  const c=current
  clearTimeout(sceneTimer)
@@ -281,7 +283,7 @@ function showResult(c,s){
    const locked={
      'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.03':['schedule'],'03.10':['mode'],'06.08':['mode','out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'X.16':['kind'],'08.05':['kind'],'11.04':['drop','train','bn'],'11.09':['mode','f','output']
    }
-   const hidden=locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
+   const hidden=(engine==='expert'&&s.state.t>0&&['a','b'].includes(el.dataset.key))||locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
        (['noise','batch'].includes(el.dataset.key)&&![1,2,3].includes(p.mode))))||
        (engine==='memory'&&((!p.mode&&el.dataset.key==='f')||(p.mode!==2&&el.dataset.key==='reset')||(p.mode!==1&&el.dataset.key==='output')))||
        (engine==='deep'&&((p.kind!==3&&el.dataset.key==='slope')||(!p.train&&el.dataset.key==='drop')))||
@@ -509,7 +511,7 @@ function placeSections(c){
  if(lab)$('#insertLab').append(lab)
  setupFigures(ex)
  const toc=$('#localContents')
- const headings=all('#explanation>h3,#explanation>.mini h3,#modelTitle,#conclusion')
+ const headings=all('#explanation>h3,#explanation>.mini h3,#explanation>.derivation>h3,#modelTitle,#conclusion')
  headings.forEach((el,i)=>{
    const button=document.createElement('button')
    button.textContent=el.id==='modelTitle'?'Интерактив':el.textContent
@@ -560,7 +562,7 @@ async function openLesson(key,demo=false,newTry=false){
  ${u.details.map(derivation).join("")}
  ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}</div>
  ${demo&&interactive?`<h3>Проверьте на интерактиве</h3><p>${inline(u.reading.guide)}</p><p>${inline(u.experiment)}</p><button class="inspectModel">Перейти к интерактиву</button>`:''}
- ${u.predict?`<div class="selfcheck"><strong>${demo?'Вопрос для обсуждения':'Вопрос для самопроверки'}</strong><p>${inline(u.predict)}</p></div>`:''}
+ ${u.predict?selfCheck(demo?'Вопрос для обсуждения':'Вопрос для самопроверки',u.predict,u.reading.answer):''}
  ${!demo?`<section class="takeaway"><h3 id="conclusion">Итоги занятия</h3><p>${inline(u.reading.result)}</p></section>${sourcesLine(u)}
  <button class="primary toPractice" data-goto="tasks">${u.lab?'К программе →':'К практике →'}</button>`:''}
  </div>
@@ -638,26 +640,35 @@ function progress(c,values){
 }
 function editor(c){
  const u=c.unit,required=u.tasks.find(q=>q.codeRequired)
- // In a lesson the editor sits inside the practice page: under the code task or in a folded sandbox.
+ // In a lesson the editor sits inside the practice page: in the warm-up or under the required task.
  const host=c.demo?$('#code'):$('#pythonBox')
+ const guided=u.example&&!u.reading.code&&!required&&!c.demo
+ const original=guided?u.example.code:u.reading.code
  const intro=c.demo?'<p>'+inline(u.reading.python||u.reading.guide||u.reading.result)+'</p>':
    u.lab?'':required?'<p>В функции solve замените None выражением через аргументы. При запуске проверим ещё три набора значений.</p>':
-   u.example&&!u.reading.code?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p><p>${esc(u.example.reason)} В примере получается ${esc(u.example.answer)}.</p><p>Запустите расчёт, затем измените один входной параметр и объясните изменение числа в выводе.</p>`:
+   guided?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p><p>Оцените результат, затем запустите программу. Измените одно исходное число и проверьте, как оно влияет на результат.</p>`:
    '<p>'+inline(u.reading.python||'Запустите расчёт, затем измените один входной параметр и объясните изменение числа в выводе.')+'</p>'
  host.innerHTML=`${intro}
  <textarea id="source" class="code" spellcheck="false" wrap="off" aria-label="Программа Python" ${c.demo?'readonly':''}></textarea>
- ${c.demo?'':`<div id="codeActions" class="row"><button id="run" class="primary">▶ Запустить</button>${u.lab?'<button id="assess">Проверить функцию</button>':''}<button id="halt" disabled>Стоп</button><button id="save">Сохранить</button><button id="reload">Перечитать</button><button id="folder">Папка</button><button id="selectEdit">К правке</button></div>
+ ${c.demo?'':`<div id="codeActions" class="row"><button id="run" class="primary">▶ Запустить</button>${u.lab?'<button id="assess">Проверить функцию</button>':''}<button id="halt" disabled>Стоп</button><button id="save">Сохранить</button><button id="reload">Перечитать</button><button id="folder">Папка</button><button id="selectEdit">К правке</button>${original?`<button id="originalCode" hidden>Исходный пример</button>`:``}</div>
  <small id="file"></small><p class="compact">Программа выполняется с вашими правами на этом компьютере. Запускайте только знакомый код. Лимит ${u.lab?60:20} с.</p>
  <pre class="script" id="console" role="status">Здесь появится результат запуска.</pre>
- <div class="row"><button id="outputFolder" hidden>Файлы запуска</button></div>`}`
+ <div class="row"><button id="outputFolder" hidden>Файлы запуска</button></div>
+ ${guided?`<details class="reason"><summary>Сверить исходный расчёт</summary><p>${esc(u.example.reason)} Для исходных чисел получается ${esc(u.example.answer)}.</p></details>`:''}`}`
  const area=$('#source')
  area.value=c.source.text
  if(c.demo)return
+ if(!required&&!u.lab)area.style.height=Math.min(16,area.value.trimEnd().split('\n').length+1)*23+28+'px'
  const update=()=>{
     c.dirty=area.value!==c.source.text
+    if(original)$('#originalCode').hidden=area.value===original
     $('#file').textContent=(c.dirty?'Есть изменения · ':'')+c.source.path
  }
  area.oninput=update;update()
+ if(original)$('#originalCode').onclick=()=>{
+   if(!confirm('Вернуть исходный пример в редактор? При запуске или сохранении он заменит вашу программу на диске.'))return
+   area.value=original;area.dispatchEvent(new Event('input',{bubbles:true}))
+ }
  area.onkeydown=e=>{
    if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();area.setRangeText('    ',area.selectionStart,area.selectionEnd,'end');update()}
  }
@@ -710,21 +721,34 @@ function tasks(c){
  const required=u.tasks.find(q=>q.codeRequired)
  const notes=`<section class="notes"><h3>Наблюдения</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="7" aria-label="Наблюдения"></textarea>
  ${u.route==='extra'?'<button class="primary" id="reflect">Завершить занятие</button>':'<button id="writeNote">Сохранить наблюдения</button>'}</section>`
- const sandbox=required||u.lab?'':'<details class="python"><summary>Python: пример расчёта</summary><div id="pythonBox"></div></details>'
+ const warmup=required?`<section class="warmup"><h3>Попробуйте посчитать самостоятельно</h3>
+   <p>${esc(u.example.story)} <strong>${esc(u.example.question)}</strong></p>
+   <details class="reason"><summary>Сверить решение на этих числах</summary><p>${esc(u.example.reason)}</p><pre class="script">${esc(u.example.code)}</pre><p>Результат — ${esc(u.example.answer)}.</p></details></section>`:
+   `<section class="warmup"><h3>Попробуйте в Python</h3><div id="pythonBox"></div></section>`
  if(!u.tasks.length){
-   $('#tasks').innerHTML=u.lab?`<h3>Программа</h3><p>${esc(u.lab)}</p><p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><div id="pythonBox"></div><p>${inline(u.reading.result)}</p>${notes}`:
-     `<p>${inline(u.experiment)}</p><p>Сохраните два результата интерактива и сравните показатели. Чтобы закончить занятие, запишите наблюдение и его причину.</p>${sandbox}${notes}`
+   $('#tasks').innerHTML=u.lab?`<h2>Напишите и проверьте функцию</h2><p>${esc(u.lab)}</p><p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><div id="pythonBox"></div><p>${inline(u.reading.result)}</p>${notes}`:
+     `<h2>Сравните результаты и объясните различие</h2><p>${inline(u.experiment)}</p><p>${u.interactive!==false?'Сохраните в теории два состояния интерактива или измените параметр в программе. ':''}Для завершения запишите наблюдение и его причину. Нужно не меньше 20 знаков.</p>${warmup}${notes}`
  }else{
-   $('#tasks').innerHTML=`<div class="variant row"><button id="another">Новый вариант заданий</button><small>Те же задания с другими числами. Статус занятия и прежние ответы в отчёте сохранятся.</small></div>
-   ${u.example?`<details class="note"><summary>Разобранный пример</summary><p>${esc(u.example.story)} ${esc(u.example.question)}</p><pre class="script">${esc(u.example.code)}</pre><b>Ответ　${u.example.answer}</b><p>${esc(u.example.reason)}</p></details>`:''}
-   <p>У каждого пункта свои числа. Округляйте до четырёх знаков после запятой.</p>`+u.tasks.map((q,i)=>`<div class="task">
-   <h3>${['1 · Расчёт','2 · Объяснение результата','3 · Перенос'][i]}</h3>
-   <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong>${i===1?' После расчёта объясните своими словами, почему получился такой результат. Объяснение можно записать в наблюдениях.':''}</p>
+   const commonStory=u.tasks.every(q=>q.story===u.tasks[0].story)?u.tasks[0].story:''
+   $('#tasks').innerHTML=`<div class="practiceIntro"><h2>${esc(u.reading.practice)}</h2>
+   <p>${required?'Сначала потренируйтесь на примере. В третьем задании нужно дописать и запустить функцию.':'Начните с короткого расчёта в Python или сразу переходите к заданиям.'} Для зачёта выполните три задания и верно ответьте на два вопроса.</p>
+   <button id="toExercises">К самостоятельным заданиям ↓</button></div>
+   ${warmup}
+   <section id="exercises"><h2 tabindex="-1">Самостоятельные задания</h2>
+   ${commonStory?`<p>${esc(commonStory)}</p>`:''}
+   <p>Достаточно четырёх знаков после запятой. Проверяйте себя по ходу работы. В конце нажмите «Проверить всё и сохранить результат».</p>`+u.tasks.map((q,i)=>`<div class="task">
+   <h3>${i+1} · ${q.codeRequired?'Завершите программу':['Вычислите ответ','Объясните результат','Примените метод'][i]}</h3>
+   ${commonStory?'':`<p>${esc(q.story)}</p>`}<p><strong>${esc(q.question)}</strong>${i===1?' Объясните себе, чем определяется результат. При желании запишите объяснение в наблюдениях.':''}</p>
    ${q.codeRequired?'<div id="pythonBox"></div>':''}<div class="row">
    ${q.codeRequired?'<small id="codeStatus">Запустите программу для этого варианта.</small>':`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
-   <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+
-   (u.choices||[]).map((q,i)=>`<div class="task choice"><h3>${4+i} · Понимание</h3><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}> ${inline(o)}</label>`).join('')}</div><div id="why${i}" role="status"></div></div>`).join('')+
-   `<button class="primary" id="submit">Проверить ответы</button><div id="afterCheck" role="status"></div>${sandbox}${notes}`
+   <button data-review="${i}">Проверить</button><button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+
+   (u.choices||[]).map((q,i)=>`<div class="task choice"><h3>${4+i} · Выберите ответ</h3><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}> ${inline(o)}</label>`).join('')}</div><button data-review="${u.tasks.length+i}">Проверить</button><div id="why${i}" role="status"></div></div>`).join('')+
+   `<button class="primary" id="submit">Проверить всё и сохранить результат</button><div id="afterCheck" role="status"></div></section>
+   <div class="variant row"><button id="another">Новый вариант заданий</button><small>Изменятся числа в заданиях. Статус занятия и прошлые попытки сохранятся.</small></div>${notes}`
+   $('#toExercises').onclick=()=>{
+     const heading=$('#exercises h2')
+     heading.scrollIntoView({block:'start'});heading.focus({preventScroll:true})
+   }
  }
  $('#note').value=a.note
  $('#note').oninput=e=>{a.note=e.target.value;clearTimeout(saveTimer);saveTimer=setTimeout(()=>remember(c),600)}
@@ -732,25 +756,51 @@ function tasks(c){
  if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Наблюдения сохранены')}
  if(!u.tasks.length)return
  if(u.bonus)bonus(c,u.bonus)
- $('#tasks').append($('#tasks .notes'),$('#afterCheck'))
+ $('#tasks').append($('#tasks .notes'),$('.variant'))
+ all('#exercises .task').forEach(el=>el.addEventListener('input',()=>{
+    const feedback=el.querySelector('[id^=result],[id^=why]')
+    feedback.className='';feedback.textContent=''
+    $('#afterCheck').replaceChildren()
+ }))
  all('[data-hint]').forEach(x=>x.onclick=async()=>{
    let i=x.dataset.hint,h=await call('hint',{stage:i})
-   $('#hint'+i).innerHTML=`<div class="note">Шаг ${h.level} из 4<p style="white-space:pre-wrap">${esc(h.hint)}</p></div>`
+   x.textContent=['Подсказать ход решения','Показать формулу','Показать пример решения','Все подсказки открыты'][h.level-1]
+   x.disabled=h.level===4
+   const hint=$('#hint'+i)
+   const label=['Данные','Идея','Запись в Python','Пример на других данных'][h.level-1]
+   hint.innerHTML=`<div class="note"><strong>${label} · ${h.level} из 4</strong><p style="white-space:pre-wrap">${esc(h.hint)}</p></div>`
  })
- $('#submit').onclick=async()=>{
+ // Local feedback is formative. Only a full check records progress.
+ all('[data-review]').forEach(x=>x.onclick=()=>checkAnswers(Number(x.dataset.review)))
+ $('#submit').onclick=()=>checkAnswers()
+ async function checkAnswers(only=null){
    let answers=Object.fromEntries(u.tasks.map((q,i)=>[i,$('#answer'+i)?.value||'']))
    let picked=Object.fromEntries((u.choices||[]).map((q,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
-   let r=await call('check',{answers,choices:picked,job:c.dirty?null:c.job})
-   ;(r.choices||[]).forEach((v,i)=>{const el=$('#why'+i);el.className='feedback'+(v?'':' bad');el.textContent=(v?'✓ ':'')+r.why[i]})
+   let r=await call(only===null?'check':'review',{answers,choices:picked,job:c.dirty?null:c.job},c)
+   if(current!==c)return
+   ;(r.choices||[]).forEach((v,i)=>{
+      if(only!==null&&only!==i+u.tasks.length)return
+      const el=$('#why'+i)
+      el.className='feedback'+(v?'':' bad')
+      el.textContent=(v?'✓ ':'')+r.why[i]
+   })
    r.verdict.forEach((v,i)=>{
+      if(only!==null&&only!==i)return
       const el=$('#result'+i)
       el.className='feedback'+(v?'':' bad')
-      el.textContent=v?'✓ Верно':u.tasks[i].codeRequired?'Запустите исправленный код и проверьте снова.':answers[i]?'Проверьте вычисление. Можно открыть подсказку.':'Введите ответ.'
+      const message=v?'✓ Верно. ':u.tasks[i].codeRequired?'Проверьте выражение и запустите функцию заново. ':answers[i].trim()?'Пересчитайте ответ. ':'Введите ответ.'
+      el.textContent=message+(v||answers[i].trim()||u.tasks[i].codeRequired?r.reasoning[i]:'')
    })
+   if(only!==null)return
    progress(c,r.progress)
    const done=r.verdict.every(Boolean)&&(r.choices||[]).every(Boolean)
    $('#afterCheck').innerHTML=done?`<p class="feedback">Все ответы верны. Занятие освоено.</p>${next?`<a class="btn primary" href="${to(next.id)}">Следующее занятие · ${next.id} →</a>`:'<a class="btn primary" href="#home">К программе курса →</a>'}`:''
    if(done)toast('Все ответы верны. Занятие освоено.')
+   else{
+     const pending=all('#exercises .task:has(.bad)')
+     $('#afterCheck').innerHTML=`<button id="retry">Вернуться к заданию ${all('#exercises .task').indexOf(pending[0])+1} ↑</button> Осталось выполнить заданий — ${pending.length}.`
+     $('#retry').onclick=()=>{pending[0].scrollIntoView();pending[0].querySelector('input,textarea').focus({preventScroll:true})}
+   }
  }
 }
 function reportBody(data){

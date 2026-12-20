@@ -84,7 +84,7 @@ def build(path=None):
         z.writestr('wheels.sha256',''.join(f'{digest(dep)}  {dep.name}\n' for dep in sorted(deps)))
         z.write(LOCK,'requirements.lock')
         z.write(wheel,wheel.name)
-        for doc in ('README.md','THIRD_PARTY_NOTICES.md','docs/TEACHER.md','docs/PILOT.md'):
+        for doc in ('README.md','THIRD_PARTY_NOTICES.md','docs/TEACHER.md','docs/PILOT.md','docs/PRACTICE_METHODS.ru.md'):
             z.write(ROOT/doc,doc)
     for variant in ('Lite','Offline'):
         setup=OUT/f'MLCourse-{version}-{variant}-x64.exe'

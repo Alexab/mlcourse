@@ -153,7 +153,6 @@ def check():
             page.goto(url+'lesson/01.08')
             page.wait_for_selector('[data-key=front]')
             tab('tasks')
-            page.click('details.python summary')
             page.fill('#source','import time\ntime.sleep(15)')
             page.click('#run')
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("Выполняется")')

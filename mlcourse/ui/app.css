@@ -115,14 +115,13 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
  #topLesson span{display:none}#topLesson b{display:inline}
  .plot text{font-size:16px}.lab .panel{padding:12px}}
 
-.derivation{padding:0 16px;margin:17px 0;border:1px solid #bbd4cc;border-left:4px solid var(--green);border-radius:8px;min-width:0;background:#fbfdfc}
-.derivation>summary{padding:13px 0;color:var(--ink);line-height:1.55;overflow-wrap:anywhere}
-.derivation>summary span{color:var(--green);text-transform:uppercase;letter-spacing:.07em;margin-right:6px;font-size:12px}
-.derivation[open]>summary{border-bottom:1px solid var(--line)}
+.derivation{margin:28px 0 20px;min-width:0}
+.derivation>h3{margin:0 0 12px;font-size:21px;line-height:1.3}
 .derivation p:has(.katex){overflow-x:auto;padding-block:4px}
 .derivation .selfcheck{border-top:1px solid var(--line);margin:14px 0;padding-top:12px}
 .derivation .selfcheck p{margin:6px 0}
-.derivation .reason summary{color:var(--green);padding:4px 0}
+.reason summary{color:var(--green);padding:8px 0}
+.reason[open] p{padding:10px 14px;background:#edf6f1;border-radius:8px;overflow-wrap:anywhere}
 .conceal .reason{display:none}
 @media(max-width:670px){.derivation{padding-inline:10px}.derivation .mathbox{padding-inline:8px}}
 
@@ -181,7 +180,7 @@ main:not(.demo):not(.full) .study{display:grid;grid-template-columns:minmax(0,90
  main:not(.demo):not(.full) .study{grid-template-columns:clamp(202px,18vw,265px) minmax(0,900px)}
 }
 main:not(.demo) .intro{max-width:1210px;margin-inline:auto}
-main:not(.demo) .reading>.panel{padding:0 clamp(16px,3.8vw,52px) 36px}
+main:not(.demo) .reading>.panel{padding:clamp(22px,2.1vw,34px) clamp(16px,3.8vw,52px) 36px}
 .reading,.lab,.paper h3,#conclusion{scroll-margin-top:68px}
 .reading .paper p,.reading #theory>p,.takeaway p{font-size:17px;line-height:1.67;margin:13px 0}
 .reading .paper>h3,.takeaway h3,.studyGuide h3{margin:30px 0 12px;font-size:21px;line-height:1.3}
@@ -217,7 +216,7 @@ main:not(.demo) .reading>.panel{padding:0 clamp(16px,3.8vw,52px) 36px}
 .gates>div{min-width:120px}.gates span{display:block}.gates span:last-child{font-size:18px;font-weight:600}
 @media(max-width:980px){#insertLab>.lab{margin-inline:0}.reading .paper p,.reading #theory>p{font-size:16px}}
 @media(max-width:670px){
- main:not(.demo) .reading>.panel{padding:0 12px 20px}
+ main:not(.demo) .reading>.panel{padding:20px 12px}
  #insertLab .panel,.mini{padding:12px 8px}
  .reading,.lab,.paper h3,#conclusion{scroll-margin-top:96px}
  .reading .paper>h3{font-size:19px}
@@ -254,9 +253,30 @@ figure.sketch{margin:14px 0 18px;text-align:center}figure.sketch img{max-width:1
 /* One switch for the two parts of a lesson, in the sticky bar. */
 .journey .switch button.current{background:var(--green);border-color:var(--green);color:white;font-weight:650}
 .toPractice{margin:18px 0 6px}.sources{font-size:14px;color:var(--muted)}
-.variant{gap:12px;align-items:center;margin:0 0 18px;padding:10px 12px;background:#f2f7f5;border-radius:8px}.variant small{color:var(--muted)}
+.variant{gap:12px;align-items:center;margin:24px 0 0;padding:10px 12px;background:#f2f7f5;border-radius:8px}.variant small{color:var(--muted)}
 #afterCheck{margin:14px 0}#afterCheck .btn{margin-top:8px}
-details.python{margin:24px 0;padding:10px 14px;border:1px solid var(--line);border-radius:8px}details.python summary{font-weight:650;cursor:pointer}
+.practiceIntro h2,#tasks>h2{margin-top:0}
+.practiceIntro button,#retry{color:var(--green);border-color:#a1c8b9}
+.warmup{margin:24px 0 32px;padding:18px clamp(12px,2vw,24px);background:#f2f7f5;border-radius:12px}
+.warmup h3{margin:0 0 12px;color:var(--green);font-size:19px}
+.warmup .code{min-height:132px}
+@media(max-width:670px){.reading .code{white-space:pre-wrap;overflow-wrap:anywhere}}
+.warmup #console{margin-bottom:0}
+#exercises .task{padding:18px 0 22px}
+#exercises .task h3{margin-top:0}
+#exercises .feedback{margin-top:12px;line-height:1.5}
+#exercises .choice input{margin-top:0}
+#exercises .choice button{margin-top:8px}
+#exercises [data-review]{color:var(--green);border-color:#a1c8b9}
+#exercises [data-hint]{background:transparent}
+#exercises .task .feedback{font-weight:500}
+#exercises [id^=hint] .note{overflow-wrap:anywhere}
+#exercises [id^=hint] .note p{margin:8px 0 0}
+#exercises .task .feedback:empty{margin:0}
+#exercises h2,#exercises .task{scroll-margin-top:16px}
+#tasks .note,#tasks p,#file{overflow-wrap:anywhere}
+#tasks .reason p{background:#fff}
+#tasks .variant small{flex:1 1 270px}
 .notes{margin-top:26px;border-top:1px solid var(--line);padding-top:6px}.notes textarea{width:100%}
 .annotated .annotation{margin:-4px 0 10px 74px;color:var(--muted);font-size:14px;line-height:1.45}
 @media(max-width:670px){.annotated .annotation{margin-left:8px}}

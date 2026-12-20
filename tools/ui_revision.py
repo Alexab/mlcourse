@@ -43,6 +43,31 @@ def check():
             assert not p.locator('.opening,#theory .lead').count()
             terms=[t.lower() for t in p.locator('#theory .definition').all_text_contents()]
             assert terms.count('модель')==1 and len(terms)==len(set(terms))
+            assert p.locator('#graphic .swatch.line').evaluate_all("els=>new Set(els.map(e=>e.style.background)).size")==2
+            assert p.locator('#localContents').evaluate("e=>e.getBoundingClientRect().top-e.closest('.panel').getBoundingClientRect().top")>=20
+            p.click('#next')
+            p.wait_for_function("()=>document.querySelector('#modelTitle').textContent.includes('по данным')")
+            p.click('#next')
+            p.wait_for_function("()=>document.querySelector('#modelTitle').textContent.includes('Прямая')")
+            assert p.locator('#graphic .swatch.line').count()==1
+            assert not p.is_visible('[data-key=a]')
+            p.select_option('[data-key=sample]','1')
+            p.wait_for_function("()=>document.querySelectorAll('#graphic .dot').length===400")
+            assert '42 из 400' in p.inner_text('#metrics')
+            p.click('#theory>.selfcheck summary')
+            assert p.is_visible('#theory>.selfcheck .reason p')
+            p.click('.toPractice')
+            assert p.locator('#tasks').evaluate("e=>e.getBoundingClientRect().top-e.closest('.panel').getBoundingClientRect().top")>=20
+            p.click('#toExercises')
+            p.fill('#answer0','9')
+            p.click('[data-review="0"]')
+            p.wait_for_selector('#result0.bad')
+            assert 'Разделите' in p.inner_text('#result0') and not p.inner_text('#result1')
+            p.fill('#answer0','8')
+            assert not p.inner_text('#result0')
+            p.click('#submit')
+            p.click('#retry')
+            assert p.locator('#answer0').evaluate("e=>e===document.activeElement")
             go('01.03')
             p.select_option('#speed','600')
             p.click('#play')
@@ -97,7 +122,6 @@ def check():
             p.click('.toPractice')
             p.fill('#note','PRIVATE-NOTE')
             p.fill('#answer1','12345.6789')
-            p.click('details.python summary')
             p.fill('#source','print("PRIVATE-CODE")')
             with p.expect_response('**/api/save'):
                 p.click('#save')

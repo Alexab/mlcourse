@@ -132,6 +132,10 @@ def presentation(key):
     titles.extend(l[4:] for l in lines if l.startswith('### '))
     titles.extend(d['title'] for d in DETAILS.get(key,[]))
     out=[('заголовок',t) for t in titles if questioning(t)]
+    if any(l.startswith('? ') for l in lines) and not info.get('answer','').strip():
+        out.append(('структура','нет ответа для самопроверки'))
+    if UNITS[key]['route']=='core' and not info.get('practice','').strip():
+        out.append(('структура','нет цели практики'))
     if 'example' in info:
         out.append(('врезка','лишнее поле example в reading.json'))
     if UNITS[key].get('interactive',True):

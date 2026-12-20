@@ -21,11 +21,18 @@ def problem(key, seed, stage, *, example=False):
     """Use independent substreams. Changing one prompt does not redraw its siblings."""
     if stage not in range(3):raise ValueError('Неизвестный шаг')
     rng=random.Random(f'{key}/{seed}/{stage}/{"example" if example else "student"}')
-    a,b,c=rng.sample(range(2,12),3)
-    v=dict(a=a,b=b,c=c,n=a+b,p=rng.randint(1,9)/10,h=rng.randint(1,5)/10,
-           z=rng.randint(-6,6),u=rng.choice([-1,1]),d=rng.randint(2,5))
     prompt,problems=BANK[key]
     title,expr,hint=problems[stage]
+    # The worked example and the last hint must not replay the assessed inputs.
+    assessed=problem(key,seed,stage)[0]['variables'] if example else None
+    for _ in range(128):
+        a,b,c=rng.sample(range(2,12),3)
+        v=dict(a=a,b=b,c=c,n=a+b,p=rng.randint(1,9)/10,h=rng.randint(1,5)/10,
+               z=rng.randint(-6,6),u=rng.choice([-1,1]),d=rng.randint(2,5))
+        if key=='01.01':v['n']=rng.randint(12,40)
+        if assessed is None or any(v[name]!=value for name,value in assessed.items()):break
+    else:
+        raise ValueError(f'Нет независимого примера для {key}, задание {stage+1}')
     raw=eval(expr,{'__builtins__':{},'math':math,'abs':abs,'max':max,'min':min,'round':round},v)
     val=float(raw)
     if not math.isfinite(val):
@@ -65,9 +72,9 @@ def matches(answer,expected):
 
 
 # 01
-add('01.01','В выборке {n} пациентов. Правило врача ошиблось на {a} из них, правило с порогами по данным — на {b}.',
-    ('Какова доля ошибок правила врача на выборке?','a/n','Разделите число ошибок на число пациентов.'),
-    ('На сколько доля ошибок врача больше доли ошибок правила по данным? Ответ может быть отрицательным.','(a-b)/n','У обеих долей одинаковый знаменатель.'),
+add('01.01','Сравниваем два способа выбрать пороги. В первом случае задаём их вручную, во втором перебираем пары значений на обучающих записях.',
+    ('Размер проверочной выборки — {n}. Число ошибок ручного правила — {a}. Какова доля ошибок?','a/n','Разделите число ошибок на число записей.'),
+    ('Размер другой выборки — {n}. Число ошибок при ручном выборе — {a}, при подборе по данным — {b}. Вычтите вторую долю ошибок из первой и сохраните знак результата.','(a-b)/n','Вычтите числа ошибок в указанном порядке и разделите разность на размер выборки. Отрицательный знак означает преимущество ручного правила.'),
     ('Пороги пульса перебирают от 60 до 120, гемоглобина — от 100 до 170, оба с шагом {d}, включая концы, если они попадают в сетку. Сколько пар порогов проверяется?','(60//d+1)*(70//d+1)','Число значений на отрезке длины L с шагом d равно L//d+1.'))
 add('01.03','Модель выдаёт оценку s(x) и сравнивает её с порогом θ. Для сравнения регрессий используют коэффициент R².',
     ('Оценка объекта s={a}, порог θ={b}. Какой класс выдаст модель: +1 или −1?','1 if a>=b else -1','Класс равен знаку разности s−θ.'),

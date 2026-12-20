@@ -44,6 +44,8 @@ def test_variants(k):
             assert problems.matches(f'{val:.4f}'.replace('.',','),val)
             assert not any(problems.matches(x,val) for x in ['',None,'inf','nan',val+2])
             assert len(hints)==3
+            ex=problems.problem(k,seed,i,example=True)[0]
+            assert ex['variables']!=q['variables']
             story,items=problems.BANK[k]
             assert all('{'+v+'}' in story+items[i][0] for v in q['variables'])
             strings.add(q['story']+q['question'])
@@ -256,3 +258,17 @@ def test_every_core_lesson_has_two_conceptual_questions():
     from mlcourse.choices import BANK
     core={k for k,u in UNITS.items() if u['route']=='core'}
     assert {k for k in core if len(BANK.get(k,[]))!=2}==set()
+
+
+def test_practice_feedback_before_final_check(tmp_path):
+    service=Service(tmp_path)
+    unit='01.01'
+    attempt=service.api('open',dict(unit=unit))['attempt']
+    seed=attempt['seed']
+    answers={str(i):str(problems.problem(unit,seed,i)[1]) for i in range(3)}
+    request=dict(unit=unit,aid=attempt['id'],answers=answers,choices=choices.correct(unit,seed))
+    feedback=service.api('review',request)
+    assert all(feedback['verdict']) and all(feedback['choices']) and all(feedback['reasoning'])
+    current=service.api('open',dict(unit=unit))['attempt']
+    assert current['phase']==0 and not current['answers']
+    assert service.api('check',request)['phase']==3

@@ -62,7 +62,6 @@ def audit():
                     data['width'][w]=dict(wide=wide(),overflow=p.evaluate('document.documentElement.scrollWidth>innerWidth'))
             data['frames']=collect_plots(p,folder)
             p.click('[data-tab=tasks]')
-            if p.locator('details.python summary').count():p.click('details.python summary')
             p.wait_for_selector('#source')
             p.screenshot(path=folder/'tasks.jpg',full_page=True,quality=78)
             data['diagnostics']=errors[:]

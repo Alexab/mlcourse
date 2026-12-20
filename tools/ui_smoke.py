@@ -44,7 +44,11 @@ def check(all_pages):
                         page.screenshot(path=output/(k+'.png'))
                 blocks=page.locator('#explanation .derivation')
                 assert blocks.count()==len(DETAILS.get(k,[])),k
-                blocks.evaluate_all("ds=>ds.forEach(d=>{d.open=true;d.querySelector('.reason').open=true})")
+                assert blocks.evaluate_all("ds=>ds.every(d=>d.querySelector('h3')?.offsetHeight>0)"),k
+                checks=page.locator('#theory .selfcheck .reason')
+                assert checks.count()==blocks.count()+int(UNITS[k]['route']!='lab'),k
+                assert checks.evaluate_all("ds=>ds.every(d=>!d.open && d.querySelector('p')?.textContent.trim().length>0)"),k
+                checks.evaluate_all("ds=>ds.forEach(d=>d.open=true)")
                 assert not page.locator('#explanation .katex-error').count(),k
                 chart=page.locator('.mathExplore')
                 if chart.count():
@@ -65,8 +69,17 @@ def check(all_pages):
                         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(k,w)
                     page.set_viewport_size(dict(width=1440,height=940))
                 page.click('[data-tab=tasks]')
-                if page.locator('details.python summary').count():page.click('details.python summary')
                 page.wait_for_selector('#source')
+                if UNITS[k]['route']=='core':
+                    assert page.locator('#tasks .warmup').count()==1
+                    assert page.locator('#tasks [data-review]').count()==5
+                    assert page.locator('#tasks').evaluate('''e=>{
+                      const y=s=>e.querySelector(s).getBoundingClientRect().top
+                      return y('.warmup')<y('#exercises') && y('#submit')<y('#another')
+                    }'''),k
+                page.set_viewport_size(dict(width=390,height=844))
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),k
+                page.set_viewport_size(dict(width=1440,height=940))
                 page.fill('#note','Сохранение наблюдения')
             if all_pages:
                 assert len(illustrations)==10,illustrations

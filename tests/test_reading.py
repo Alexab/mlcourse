@@ -21,8 +21,10 @@ def test_reading_order_and_links():
         assert any(b['kind']=='model' for b in page['blocks'])==u.get('interactive',True)
         if u['route']=='core':
             assert len(page['tasks'])==3 and page['example']['code']
+            assert r['practice'] and r['practice']!=u['title']
         if u['route']!='lab':
             assert '### ' in page['body'] and page['details']
+            assert r['answer'].strip() and r['answer']!=page['predict']
     for route in ROUTES.values():
         seen=set()
         for k in route.split():
@@ -119,3 +121,37 @@ def test_dropout_curve_cache_is_current():
     saved=np.array(neural2._dropout_curve())
     np.testing.assert_allclose(saved,neural2.compute_dropout_curve(),atol=1e-6)
     assert saved[:,0][-1]>saved[:,0][0]
+
+
+def test_intro_boundaries_and_errors():
+    from mlcourse.datasets import cardio
+
+    data=cardio()
+    m=model('01.01')
+    # Recompute using Python integers, including points exactly on the line.
+    def count(dataset,predict):
+        X,y=dataset
+        return sum(bool(predict(int(x),int(z)))!=(int(label)==1) for (x,z),label in zip(X,y))
+    def angle(p,h):return lambda x,z:x>p and z<h
+    def line(k,c):return lambda x,z:5*(z-c)<k*(x-80)/2
+
+    assert min((count(data[0],angle(p,h)),p,h)
+               for p in range(60,121) for h in range(100,171))==(12,82,149)
+    assert min((count(data[0],line(k,c)),k,c)
+               for k in range(1,21) for c in range(100,171))==(8,12,129)
+    for t,predict in enumerate([angle(95,120),angle(82,149),line(12,129)]):
+        for sample,(X,y) in enumerate(data):
+            frame=m.evaluate({'t':t,'params':{'sample':sample}})
+            assert frame['activeRow']==t and len(frame['rows'])==t+1
+            assert len(frame['points'])==len(X)
+            assert frame['rows'][t][2+2*sample]==pytest.approx(count(data[sample],predict)/len(X))
+            left,right,low,high=frame['bounds']
+            assert all(left<x<right and low<z<high for x,z in X)
+            if t==2:
+                for x,z in frame['lines'][0]['xy']:
+                    assert z==pytest.approx(129+1.2*(x-80))
+            else:
+                assert len({l['color'] for l in frame['lines']})==2
+        assert count(data[1],predict)==[154,67,42][t]
+    alt=m.evaluate({'t':2,'params':{'a':120,'b':100}})
+    assert alt['rows'][0]!=frame['rows'][0] and alt['rows'][1:]==frame['rows'][1:]

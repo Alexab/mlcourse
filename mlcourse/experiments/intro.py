@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 import numpy as np
 from . import register,scene,curve,field,cloud,points
 from ..datasets import xy,table,cardio
@@ -50,30 +52,67 @@ def features(rng,t,e,data,features):
                  bars=[('Используемые',view.shape[1]),('Доступные',x.shape[1])])
 
 
-def _rule(X,a,b):
-    """Expert rule of slide 01/7: myocarditis when the pulse is high and hemoglobin is low."""
-    return np.where((X[:,0]>a)&(X[:,1]<b),1,-1)
+@lru_cache(maxsize=1)
+def _fit_cardio():
+    """Choose both boundaries on the fixed training sample, breaking ties in grid order."""
+    (X,y),_=cardio()
+    x,h=X.T
+    i,j=np.mgrid[60:121,100:171].reshape(2,-1,1)
+    k=np.count_nonzero(((x>i)&(h<j))!=(y>0),axis=1).argmin()
+    # Store slopes as tenths to make the strict inequality exact on the integer data.
+    m,c=np.mgrid[1:21,100:171].reshape(2,-1,1)
+    l=np.count_nonzero((10*(h-c)<m*(x-80))!=(y>0),axis=1).argmin()
+    return int(i[k,0]),int(j[k,0]),int(m[l,0]),int(c[l,0])
 
 
-@register('01.01',1, a=('Порог пульса',95,60,120,1),b=('Порог гемоглобина',120,100,170,1))
-def expert(rng,t,e,a,b):
-    (X,y),(Xn,yn)=cardio()
-    grid=[(i,j) for i in range(60,121) for j in range(100,171)]
-    errors=np.array([np.mean(_rule(X,i,j)!=y) for i,j in grid])
-    la,lb=grid[int(np.argmin(errors))]
-    ca,cb=(a,b) if t==0 else (la,lb)
-    names={0:'Правило эксперта',1:'Правило по данным'}
-    rows=[['Эксперт',a,b,np.mean(_rule(X,a,b)!=y),np.mean(_rule(Xn,a,b)!=yn)],
-          ['По данным',la,lb,np.mean(_rule(X,la,lb)!=y),np.mean(_rule(Xn,la,lb)!=yn)]][:t+1]
-    return scene(names[t],'Точки — 114 пациентов обучающей выборки. Красные — миокардит, синие — здоровые. Закрашенная область — «миокардит» по правилу. На первом шаге правило задаёте вы, на втором его пороги подобраны по выборке перебором всех пар порогов. Оба правила проверяются на 400 новых пациентах.',
-        rf'a(x)=\begin{{cases}}+1,& \text{{пульс}}>{ca},\ \text{{гемоглобин}}<{cb}\\-1&\text{{иначе}}\end{{cases}}',
-        {'Ошибка эксперта · выборка':rows[0][3],'Ошибка эксперта · новые':rows[0][4],
-         'Ошибка по данным · выборка':np.mean(_rule(X,la,lb)!=y) if t else 'шаг 2','Ошибка по данным · новые':np.mean(_rule(Xn,la,lb)!=yn) if t else 'шаг 2'},
-        ['Правило','Порог пульса','Порог Hb','Ошибка на выборке','Ошибка на новых'],rows,activeRow=t,
-        classNames=['Здоров','Миокардит'],points=np.c_[X,(y>0).astype(int)],
-        heat=field(lambda q:(_rule(q,ca,cb)>0).astype(int),(40,130,90,180)),
-        lines=[dict(curve('Пульс',[ca,ca],[90,cb]),color=4),dict(curve('Гемоглобин',[ca,130],[cb,cb]),color=4)],
-        axes=['Пульс, уд/мин','Гемоглобин, г/л'])
+@register('01.01',2, sample=('Точки на графике',0,['Обучение · 114','Проверка · 400']),
+          a=('Порог пульса, уд/мин',95,60,120,1),b=('Порог гемоглобина, г/л',120,100,170,1))
+def expert(rng,t,e,sample,a,b):
+    data=cardio()
+    X,y=data[sample]
+    p,h,m,c=_fit_cardio()
+    slope=m/10
+    label=str(slope).replace('.',',')
+    titles=['Пороги вручную','Пороги по данным','Прямая по данным']
+    def mistakes(i,Z,target):
+        x,v=Z.T
+        if i==2:
+            positive=10*(v-c)<m*(x-80)
+        else:
+            u,w=(a,b) if i==0 else (p,h)
+            positive=(x>u)&(v<w)
+        return int(np.count_nonzero(positive!=(target>0)))
+    rows=[]
+    for i in range(t+1):
+        train,test=[mistakes(i,*d) for d in data]
+        rows.append([titles[i],f'{train} из 114',train/114,f'{test} из 400',test/400])
+    left,right,low,high=40,130,80,190
+    if t<2:
+        u,w=(a,b) if t==0 else (p,h)
+        region=[(u,low),(u,w),(right,w),(right,low)]
+        lines=[dict(curve(f'Пульс > {u} · правее',[u,u],[low,w]),color=2),
+               dict(curve(f'Гемоглобин < {w} · ниже',[u,right],[w,w]),color=3)]
+        condition=rf'x>{u},\quad z<{w}'
+        action=('Передвиньте пороги по очереди' if t==0 else 'Сравните с ручным выбором')
+        detail=('Оранжевая область лежит одновременно правее синего отрезка и ниже фиолетового.' if t==0 else
+                f'Из 4 331 пары выбрали пороги {u} и {w} с минимумом ошибок на 114 примерах. Форма границы сохранилась.')
+    else:
+        x1=max(left,80+(low-c)/slope)
+        x2=min(right,80+(high-c)/slope)
+        y1,y2=[c+slope*(x-80) for x in (x1,x2)]
+        region=[(x1,low),(x1,y1),(x2,y2),(right,y2),(right,low)]
+        lines=[dict(curve(f'Прямая · наклон {label}, высота при x = 80 равна {c}',[x1,x2],[y1,y2]),color=2)]
+        condition=rf'z<{slope:g}(x-80)+{c}'
+        action='Сравните прямую с углом'
+        detail='Перебрали 20 наклонов и 71 высоту при x = 80. Ниже прямой ставим +1. Теперь рост одного показателя может компенсировать рост другого.'
+    return scene(titles[t],
+        'Круг означает метку −1, квадрат означает +1. Правило даёт +1 на оранжевом фоне и −1 на зелёном фоне и самой границе. Круг на оранжевом или квадрат на зелёном — ошибка. Данные искусственные.',
+        rf'a(x,z)=+1\ \text{{при }}{condition},\quad -1\ \text{{иначе}}',
+        {'Ошибок на графике':rows[t][1+2*sample],'Доля ошибок на графике':rows[t][2+2*sample]},
+        ['Правило','Обучение','Доля ошибок','Проверка','Доля ошибок'],rows,activeRow=t,
+        caption=[action,detail],classNames=['Метка −1','Метка +1'],points=np.c_[X,(y>0).astype(int)],
+        active=None if sample else 1,bounds=[left,right,low,high],positiveRegion=region,lines=lines,
+        axes=['Пульс x, уд/мин','Гемоглобин z, г/л'])
 
 
 def _sine(n=10,noise=.2,seed=11):

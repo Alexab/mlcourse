@@ -69,7 +69,6 @@ def main():
                     page.wait_for_function("t=>window.oldFrame!==document.querySelector('#graphic').firstElementChild && +document.querySelector('#step').value===Math.min(t,+document.querySelector('#step').max)",arg=step)
                     data[f's{step}_']=capture(page,dest,f's{step}_','.frame','#graphic')
             page.click('[data-tab=tasks]')
-            if page.locator('details.python summary').count():page.click('details.python summary')
             page.wait_for_function("document.querySelector('#source')?.value?.length")
             page.eval_on_selector('#source','e=>e.style.height=(e.scrollHeight+6)+"px"')
             page.evaluate('scrollTo(0,0)')

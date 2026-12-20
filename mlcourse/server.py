@@ -154,12 +154,14 @@ class Service:
                 db.update(a,hints=levels)
                 db.log(key,'hint')
                 return dict(hint=hints[levels[k]-1],level=levels[k])
-            if op=='check' and key in problems.BANK:
+            if op in ('review','check') and key in problems.BANK:
                 verdict=[]
+                reasoning=[]
                 phase=0
                 answers=b['answers']
                 for i in range(3):
-                    q,expected,_,_=problems.problem(key,a['seed'],i)
+                    q,expected,hints,_=problems.problem(key,a['seed'],i)
+                    reasoning.append(hints[0])
                     ok=problems.matches(answers.get(str(i),''),expected)
                     if i==2 and q['codeRequired']:
                         run=self.jobs.items.get(b.get('job'),{})
@@ -171,6 +173,8 @@ class Service:
                 # Conceptual questions are part of the lesson: all must be right to finish it.
                 picked=b.get('choices',{})
                 concept,why=choices.check(key,a['seed'],picked)
+                feedback=dict(verdict=verdict,reasoning=reasoning,choices=concept,why=why)
+                if op=='review':return feedback
                 if not all(concept):phase=min(phase,2)
                 answers={**answers,**{'c'+k:v for k,v in picked.items()}}
                 db.log(key,'pass' if phase==3 else 'check')
@@ -178,7 +182,7 @@ class Service:
                 fields=dict(answers=answers,phase=max(a['phase'],phase))
                 if phase==3 and key in problems.CODE:fields['job']=b['job']
                 if a['phase']<3 or phase==3:db.update(a,**fields)
-                return dict(verdict=verdict,choices=concept,why=why,progress=db.progress(),phase=fields['phase'])
+                return dict(**feedback,progress=db.progress(),phase=fields['phase'])
         raise ValueError('Неизвестное действие')
 
 

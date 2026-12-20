@@ -66,6 +66,10 @@ export function cartesian(s,edit=false,isometric=false){
  const left=315-width/2,top=156.5-height/2,bottom=top+height,right=left+width
  const X=x=>left+(x-x0)/(x1-x0)*width,Y=y=>bottom-(y-y0)/(y1-y0)*height
  let bg='',body='',legend=''
+ if(s.positiveRegion){
+    bg=tag('rect',{x:left,y:top,width,height,fill:'#e1f3eb'})
+    bg+=tag('polygon',{points:s.positiveRegion.map(([x,y])=>[X(x),Y(y)].join(',')).join(' '),fill:'#ffe2cb'})
+ }
  if(s.heat){
     const c=document.createElement('canvas'),z=s.heat.z
     c.width=z[0].length;c.height=z.length
