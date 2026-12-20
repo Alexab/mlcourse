@@ -137,7 +137,7 @@ def test_stop(tmp_path):
 
 # Developer-only reference snippets, outside the installed course.
 BODIES=[
-    'texts=[line for p in paths for line in p.read_text(encoding="utf8").splitlines()]; n=list(map(len,texts)); return min(n),max(n),sum(n)/len(n),"".join(texts).count("a")',
+    'texts=[line for p in paths for line in p.read_text(encoding="utf8").splitlines()]; n=list(map(len,texts)); return (min(n),max(n),sum(n)/len(n),"".join(texts).count("a")) if n else (0,0,0.0,0)',
     'return [np.bincount(y[np.argsort(np.linalg.norm(X-q,axis=1),kind="stable")[:k]]).argmax() for q in Q]',
     'return w+eta*np.mean(X*(y/(1+np.exp(y*(X@w))))[:,None],axis=0)',
     'return np.exp(-gamma*((X[:,None]-Z)**2).sum(axis=2))',
@@ -168,7 +168,17 @@ def test_lab(tmp_path,k):
     assert s.store.progress()[k]==0
     result=run(s,b,starter.replace('return None',BODIES[int(k[2:])-1]))
     assert result.get('passed'),result
+    assert result.get('phase')==2
+    assert s.store.progress()[k]==2
+    summary={'dataset':'Тестовые данные','metric':'Accuracy / MSE','value':'0.96','baseline':'Эталон 0.96'}
+    note=f'Лабораторная работа {k}: проведено сравнение реализации solve с эталонным алгоритмом и граничными случаями.'
+    if k=='P.01':
+        with pytest.raises(ValueError):s.api('reflection',dict(b,note='Коротко',summary=summary))
+        with pytest.raises(ValueError):s.api('reflection',dict(b,note=note,summary={'dataset':'Только одно'}))
+    done=s.api('reflection',dict(b,note=note,summary=summary))
+    assert done['phase']==3 and done['progress'][k]==3
     assert s.store.progress()[k]==3
+    assert s.api('open',{'unit':k})['attempt']['answers']['summary']==summary
 
 def test_version_and_pilot(tmp_path,monkeypatch):
     s=Service(tmp_path)
@@ -273,7 +283,7 @@ def test_choice_bank():
 def test_lesson_needs_conceptual_answers(tmp_path):
     from mlcourse.server import Service
     s=Service(tmp_path)
-    k='01.07'
+    k='01.08'
     a=s.api('open',dict(unit=k))['attempt']
     answers={str(i):str(problems.problem(k,a['seed'],i)[1]) for i in range(3)}
     r=s.api('check',dict(unit=k,aid=a['id'],answers=answers,choices={},job=None))
@@ -281,10 +291,14 @@ def test_lesson_needs_conceptual_answers(tmp_path):
     assert complete(s,a,k)['phase']==3
 
 
+SUMMARY_LESSONS={'01.09','02.10','03.15','04.10','05.09','06.11','07.13','08.10','11.12'}
+
+
 def test_every_core_lesson_has_two_conceptual_questions():
     from mlcourse.choices import BANK
     core={k for k,u in UNITS.items() if u['route']=='core'}
-    assert {k for k in core if len(BANK.get(k,[]))!=2}==set()
+    assert {k for k in core if len(BANK.get(k,[]))<2}==set()
+    assert {k for k in SUMMARY_LESSONS if len(BANK.get(k,[]))<4}==set()
 
 
 def test_practice_feedback_before_final_check(tmp_path):
@@ -411,3 +425,169 @@ def test_phase2_interactive_contracts():
 
     widget_units=set(WIDGETS.get('derivations',{}))|{k for k,r in READING.items() if r.get('figures')}
     assert len(widget_units)>=60 and len(WIDGETS.get('derivations',{}))>=60
+
+
+def test_sqlite_v1_to_v2_migration_and_case_reset(tmp_path):
+    from mlcourse.courseware import revision
+    from mlcourse.storage import Store
+    prog=tmp_path/'progress'
+    prog.mkdir(parents=True)
+    db_file=prog/'learn-v6.sqlite'
+    with contextlib.closing(sqlite3.connect(db_file)) as con:
+        con.executescript("""
+        CREATE TABLE attempts (
+            id INTEGER PRIMARY KEY, unit TEXT, revision TEXT, seed INTEGER,
+            created INTEGER, state TEXT DEFAULT '{}', answers TEXT DEFAULT '{}',
+            hints TEXT DEFAULT '{}', note TEXT DEFAULT '', phase INTEGER DEFAULT 0,
+            job TEXT DEFAULT '', active INTEGER DEFAULT 1);
+        CREATE TABLE snapshots (
+            id INTEGER PRIMARY KEY, unit TEXT, created INTEGER, label TEXT, state TEXT, metrics TEXT);
+        CREATE TABLE events (
+            created INTEGER, unit TEXT, action TEXT, duration REAL);
+        PRAGMA user_version=1;
+        """)
+        con.execute('INSERT INTO attempts(unit,revision,seed,created,note,phase) VALUES(?,?,?,?,?,?)',
+                    ('01.08',revision('01.08'),42,1000,'Старая заметка',3))
+        con.execute('INSERT INTO snapshots(unit,created,label,state,metrics) VALUES(?,?,?,?,?)',
+                    ('01.08',1000,'Снимок','{}','{}'))
+        con.commit()
+    store=Store(tmp_path)
+    with store.db() as db:
+        assert db.execute('PRAGMA user_version').fetchone()[0]==2
+        cols={r[1] for r in db.execute('PRAGMA table_info(attempts)').fetchall()}
+        assert 'code_pass' in cols
+        tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        assert 'case_runs' in tables
+    assert store.progress()['01.08']==3
+    assert store.attempt('01.08')['note']=='Старая заметка'
+    store.record_case('compare','ai4i',kind='forest',split='random',metrics={'Контроль':0.97})
+    store.record_case('check','ai4i',answers={'q1':'27','q2':'0'},verdict={'verdict':[True,True],'passed':True})
+    assert len(store.case_runs('ai4i'))==2
+    backup=store.reset()
+    assert store.case_runs()==[] and store.progress()=={}
+    with contextlib.closing(sqlite3.connect(backup)) as con:
+        assert con.execute('SELECT count(*) FROM case_runs').fetchone()[0]==2
+        assert con.execute('SELECT count(*) FROM snapshots').fetchone()[0]==1
+
+
+def test_code_pass_persists_across_restart(tmp_path):
+    k='02.02'
+    s1=Service(tmp_path)
+    a=s1.api('open',{'unit':k})['attempt']
+    b=dict(unit=k,aid=a['id'])
+    expr=problems.BANK[k][1][2][1]
+    j=run(s1,b,code(k,a['seed']).replace('result = None','result = '+expr))
+    assert j['status']=='ok'
+
+    # Simulate service restart with empty in-memory Jobs.
+    s2=Service(tmp_path)
+    assert not s2.jobs.items
+    opened=s2.api('open',{'unit':k})
+    assert opened['codePassed'] is True
+    res=complete(s2,a,k,job=None)
+    assert res['verdict']==[True,True,True] and res['phase']==3
+    assert s2.store.progress()[k]==3
+
+    # Editing source invalidates the persisted code_pass until re-run.
+    k2='04.02'
+    a2=s2.api('open',{'unit':k2})['attempt']
+    b2=dict(unit=k2,aid=a2['id'])
+    j2=run(s2,b2,code(k2,a2['seed']).replace('result = None','result = '+problems.BANK[k2][1][2][1]))
+    assert j2['status']=='ok'
+    s3=Service(tmp_path)
+    src=s3.api('source',b2)
+    s3.api('save',dict(b2,text=src['text'].replace(problems.BANK[k2][1][2][1],'0'),hash=src['hash']))
+    assert s3.api('open',{'unit':k2})['codePassed'] is False
+    assert complete(s3,a2,k2)['verdict'][2] is False
+
+
+def test_case_questions_and_api(tmp_path):
+    from mlcourse.cases import CASES, CASE_QUESTIONS, public_questions
+    pub=public_questions()
+    assert set(pub)==set(CASES)
+    for name,qs in pub.items():
+        assert len(qs)==len(CASE_QUESTIONS[name])>=1
+        assert all('expected' not in q and 'why' not in q for q in qs)
+    s=Service(tmp_path)
+    bad=s.api('case_check',{'name':'ai4i','answers':{'q1':'999','q2':'1'}})
+    assert bad['passed'] is False and bad['verdict']==[False,False]
+    good=s.api('case_check',{'name':'ai4i','answers':{'q1':'27','q2':'0'}})
+    assert good['passed'] is True and good['verdict']==[True,True]
+    runs=s.api('course',{})['caseRuns']
+    assert len(runs)==2 and runs[0]['type']=='check' and runs[0]['verdict']['passed'] is True
+    assert len(s.api('report',{})['caseRuns'])==2
+
+
+def test_job_files_security_and_storage_plot_cleanup(tmp_path):
+    import http.client
+    import threading
+    from mlcourse.server import create_server
+
+    server=create_server(tmp_path)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        s=server.service
+        a=s.api('open',{'unit':'01.08'})['attempt']
+        b=dict(unit='01.08',aid=a['id'])
+        plot_code=(
+            'from pathlib import Path\n'
+            'Path("plot.png").write_bytes(b"\\x89PNG\\r\\n\\x1a\\nfake")\n'
+            'Path("chart.svg").write_text("<svg></svg>",encoding="utf8")\n'
+            'Path("secret.txt").write_text("hidden",encoding="utf8")\n'
+        )
+        j=run(s,b,plot_code)
+        assert j['status']=='ok' and j['plots']==['chart.svg','plot.png']
+        jid=j['id']
+
+        def fetch(path,host=None):
+            conn=http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=10)
+            try:
+                conn.request('GET',path,headers={'Host':host or f'127.0.0.1:{server.server_port}'})
+                resp=conn.getresponse()
+                return resp.status,resp.getheader('Content-Type',''),resp.read()
+            finally:
+                conn.close()
+
+        st,ct,body=fetch(f'/job-files/01.08/{jid}/plot.png')
+        assert st==200 and 'image/png' in ct and body.startswith(b'\x89PNG')
+        st,ct,body=fetch(f'/job-files/01.08/{jid}/chart.svg')
+        assert st==200 and 'image/svg+xml' in ct and b'<svg>' in body
+        assert fetch(f'/job-files/01.08/{jid}/secret.txt')[0]==403
+        assert fetch(f'/job-files/01.08/{jid}/..%2Fsecret.png')[0]==403
+        assert fetch(f'/job-files/..%2Fprogress/{jid}/plot.png')[0]==403
+        assert fetch(f'/job-files/99.99/{jid}/plot.png')[0]==404
+        assert fetch(f'/job-files/01.08/{jid}/plot.png',host='evil.example:80')[0]==403
+
+        job_dir=tmp_path/'results'/'01.08'/jid
+        assert (job_dir/'plot.png').is_file() and (job_dir/'chart.svg').is_file()
+        preview=s.api('storage',{})['preview']
+        assert len(preview)==1
+        assert s.api('storage',dict(delete=True,preview=preview))['deleted']==1
+        assert not (job_dir/'plot.png').exists() and not (job_dir/'chart.svg').exists()
+    finally:
+        server.shutdown()
+        server.server_close()
+        server.service.jobs.close()
+
+
+def test_glossary_forms_cover_all_multiword_terms():
+    import re
+    from mlcourse.courseware import GLOSSARY_FORMS
+    multiword=[t for t in GLOSSARY if len(t.split())>=2]
+    assert len(GLOSSARY)==212
+    assert len(multiword)==55
+    assert len(GLOSSARY_FORMS)==len(GLOSSARY)
+    assert {f['term'] for f in GLOSSARY_FORMS}==set(GLOSSARY)
+    keys=[(f['words'],f['length']) for f in GLOSSARY_FORMS]
+    assert keys==sorted(keys,reverse=True)
+    for f in GLOSSARY_FORMS:
+        rx=re.compile(f['pattern'],re.I)
+        assert rx.fullmatch(f['term']),f['term']
+    by_term={f['term']:re.compile(f['pattern'],re.I) for f in GLOSSARY_FORMS}
+    for term,inflected in [
+        ('Бинарный признак','бинарных признаков'),
+        ('Метод Нестерова','методу Нестерова'),
+        ('Матрица ошибок','матрице ошибок'),
+        ('Опорный вектор','опорными векторами'),
+    ]:
+        assert by_term[term].fullmatch(inflected),(term,inflected)

@@ -4,6 +4,7 @@ import tempfile
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from mlcourse import choices
 from mlcourse.server import create_server
 from mlcourse.courseware import DETAILS,UNITS
 
@@ -72,7 +73,7 @@ def check(all_pages):
                 page.wait_for_selector('#source')
                 if UNITS[k]['route']=='core':
                     assert page.locator('#tasks .warmup').count()==1
-                    assert page.locator('#tasks [data-review]').count()==5
+                    assert page.locator('#tasks [data-review]').count()==3+len(choices.BANK.get(k,[])),k
                     assert page.locator('#tasks').evaluate('''e=>{
                       const y=s=>e.querySelector(s).getBoundingClientRect().top
                       return y('.warmup')<y('#exercises') && y('#submit')<y('#another')

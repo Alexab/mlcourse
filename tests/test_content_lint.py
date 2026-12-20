@@ -140,19 +140,37 @@ def test_metadata_checks_pass():
 
 
 def test_choices_validation_and_bias_modes(monkeypatch, tmp_path, capsys):
-    # In warn mode (Phase 1), real choices emit stderr warnings without failing lint.
+    # Real choices/*.toml pass with zero issues and zero bias warnings in both modes.
+    assert not content_lint.check_choices()
     monkeypatch.setitem(content_lint.SETTINGS, 'choice_bias_mode', 'warn')
     assert not content_lint.check_choices()
-    captured = capsys.readouterr()
-    assert 'перекос длины ответов' in captured.err
+    assert 'перекос длины ответов' not in capsys.readouterr().err
 
-    # In error mode (Phase 3), length-bias > max_choice_bias fails lint.
+    # Synthetic biased choice TOML triggers stderr warning in warn mode and failure in error mode.
+    bias_dir = tmp_path / 'bias'
+    bias_dir.mkdir()
+    (bias_dir / '98.toml').write_text(
+        '[[q]]\n'
+        'lesson = "01.01"\n'
+        'question = "Корректный вопрос без перекоса структуры?"\n'
+        'options = [\n'
+        '  { text = "Очень длинный правильный вариант ответа для проверки порога", correct = true, why = "Пояснение 1" },\n'
+        '  { text = "Короткий 1", why = "Пояснение 2" },\n'
+        '  { text = "Короткий 2", why = "Пояснение 3" },\n'
+        ']\n',
+        encoding='utf8',
+    )
+    assert not content_lint.check_choices(choices_dir=bias_dir)
+    assert 'перекос длины ответов' in capsys.readouterr().err
+
     monkeypatch.setitem(content_lint.SETTINGS, 'choice_bias_mode', 'error')
-    strict_errs = content_lint.check_choices()
+    strict_errs = content_lint.check_choices(choices_dir=bias_dir)
     assert any(c == 'перекос длины ответов' for _, c, _ in strict_errs)
 
     # Synthetic choice TOML catching structural, KaTeX, and length-bias issues.
-    sample = tmp_path / '99.toml'
+    struct_dir = tmp_path / 'struct'
+    struct_dir.mkdir()
+    sample = struct_dir / '99.toml'
     sample.write_text(
         '[[q]]\n'
         'lesson = "01.01"\n'
@@ -172,7 +190,7 @@ def test_choices_validation_and_bias_modes(monkeypatch, tmp_path, capsys):
         ']\n',
         encoding='utf8',
     )
-    syn_errs = content_lint.check_choices(strict=True, choices_dir=tmp_path)
+    syn_errs = content_lint.check_choices(strict=True, choices_dir=struct_dir)
     kinds = {c for _, c, _ in syn_errs}
     assert {
         'вопрос · непарный $ в формуле',

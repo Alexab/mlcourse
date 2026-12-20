@@ -13,6 +13,12 @@ import uuid
 from . import process_tree
 
 
+def _plots(folder):
+    if not folder.is_dir():
+        return []
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix.lower() in ('.png', '.svg'))
+
+
 class Jobs:
     def __init__(self,home):
         self.home=Path(home)
@@ -72,12 +78,15 @@ class Jobs:
             p.stdout.close()
         item['duration']=round(time.monotonic()-item['start'],3)
         (item['folder']/'output.txt').write_text(item['output'],encoding='utf8')
+        item['plots']=_plots(item['folder'])
         item['status']=status
         (item['folder']/'run.json').write_text(json.dumps(self.public(item['id']),ensure_ascii=False),encoding='utf8')
 
     def public(self,jid):
         item=self.items[jid]
-        return {k:v for k,v in item.items() if k not in ('process','folder','source','start','worker')}
+        out={k:v for k,v in item.items() if k not in ('process','folder','source','start','worker')}
+        out.setdefault('plots',[])
+        return out
 
     def stop(self,jid):
         j=self.items[jid]
