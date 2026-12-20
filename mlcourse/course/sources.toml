@@ -348,3 +348,45 @@ title = "Doersch · Tutorial on Variational Autoencoders"
 url = "https://arxiv.org/abs/1606.05908"
 change = "От восстановления через скрытое представление к вероятностной генерации."
 license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
+
+[xgboost]
+title = "Chen, Guestrin · XGBoost"
+url = "https://arxiv.org/abs/1603.02754"
+license = "Библиография"
+change = "08.05 08.10 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[lightgbm]
+title = "Ke и соавт. · LightGBM"
+url = "https://proceedings.neurips.cc/paper/2017/hash/6449f44a102fde848669bdd9eb6b76fa-Abstract.html"
+license = "Библиография"
+change = "08.05 08.10 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[catboost]
+title = "Prokhorenkova и соавт. · CatBoost"
+url = "https://arxiv.org/abs/1706.09516"
+license = "Библиография"
+change = "08.05 08.10 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[adam]
+title = "Kingma, Ba · Adam"
+url = "https://arxiv.org/abs/1412.6980"
+license = "Библиография"
+change = "11.04 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[adamw]
+title = "Loshchilov, Hutter · AdamW"
+url = "https://arxiv.org/abs/1711.05101"
+license = "Библиография"
+change = "11.04 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[layernorm]
+title = "Ba, Kiros, Hinton · Layer Normalization"
+url = "https://arxiv.org/abs/1607.06450"
+license = "Библиография"
+change = "11.04 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[attention]
+title = "Vaswani и соавт. · Attention Is All You Need"
+url = "https://arxiv.org/abs/1706.03762"
+license = "Библиография"
+change = "11.10 11.12 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."

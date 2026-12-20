@@ -25,6 +25,9 @@ def check(all_pages):
         try:
             page.goto(url+'home')
             page.wait_for_selector('.hero')
+            page.wait_for_selector('#diagCard')
+            page.wait_for_selector('#dagMap .dagNode')
+            assert page.locator('#dagMap .dagNode').count()==len(UNITS)
             page.screenshot(path=output/'home.png')
             illustrations=[]
             for k in UNITS if all_pages else ['01.08','02.02','03.08','05.06','06.01','07.02','11.03','X.14','P.01']:
@@ -78,6 +81,9 @@ def check(all_pages):
                       const y=s=>e.querySelector(s).getBoundingClientRect().top
                       return y('.warmup')<y('#exercises') && y('#submit')<y('#another')
                     }'''),k
+                elif UNITS[k]['route']=='extra' and choices.BANK.get(k):
+                    assert page.locator('#extraChoices [data-review]').count()==len(choices.BANK[k]),k
+                    assert page.locator('#extraChoices [data-review]').first.is_visible(),k
                 page.set_viewport_size(dict(width=390,height=844))
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),k
                 page.set_viewport_size(dict(width=1440,height=940))

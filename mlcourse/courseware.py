@@ -25,7 +25,7 @@ ROUTES = {
     'Оптимизация':'01.04 03.01 03.02 03.03 03.04 03.08 03.11 04.02 04.03 08.05 11.03',
     'Вероятности':'06.01 X.11 06.02 06.03 06.04 03.08 X.04 06.06 06.08 06.07 06.09',
     'Обобщение':'01.05 01.06 02.03 03.11 05.06 05.07 05.08 08.07 08.08 11.04',
-    'Инженерные задачи':'01.08 01.02 01.07 03.10 05.01 06.02 06.09 08.07 P.08',
+    'Инженерные задачи':'01.08 01.02 01.07 03.10 05.01 06.02 06.09 08.08 P.08',
     'Реализация с нуля':'P.02 P.03 P.06 P.07 P.10 P.11 P.12',
 }
 READING=json.loads((ROOT/'reading.json').read_text(encoding='utf8'))
@@ -179,7 +179,7 @@ def model(key):
 def revision(key):
     if key in problems.BANK:return problems.version(key)+('-'+choices.version(key) if key in choices.BANK else '')
     if key in LABS:return hashlib.sha256(repr(LABS[key]).encode()).hexdigest()[:12]
-    return 'reflection-1'
+    return 'reflection-1'+('-'+choices.version(key) if key in choices.BANK else '')
 
 
 def questions(key,seed):

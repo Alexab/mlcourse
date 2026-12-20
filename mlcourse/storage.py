@@ -41,13 +41,23 @@ class Store:
                 name TEXT, kind TEXT DEFAULT '', split TEXT DEFAULT '',
                 params TEXT DEFAULT '{}', metrics TEXT DEFAULT '{}',
                 answers TEXT DEFAULT '{}', verdict TEXT DEFAULT '{}');
+            CREATE TABLE IF NOT EXISTS diagnostic (
+                id INTEGER PRIMARY KEY, created INTEGER,
+                score INTEGER DEFAULT 0, total INTEGER DEFAULT 0,
+                recommended TEXT DEFAULT '', summary TEXT DEFAULT '',
+                breakdown TEXT DEFAULT '{}', answers TEXT DEFAULT '{}',
+                completed INTEGER DEFAULT 0);
             """)
             ver=db.execute('PRAGMA user_version').fetchone()[0]
             cols={r[1] for r in db.execute('PRAGMA table_info(attempts)').fetchall()}
             if 'code_pass' not in cols:
                 db.execute("ALTER TABLE attempts ADD COLUMN code_pass TEXT DEFAULT '{}'")
-            if ver<2:
-                db.execute('PRAGMA user_version=2')
+            dcols={r[1] for r in db.execute('PRAGMA table_info(diagnostic)').fetchall()}
+            for col,ddl in [('total','INTEGER DEFAULT 0'),('summary',"TEXT DEFAULT ''"),('breakdown',"TEXT DEFAULT '{}'"),('answers',"TEXT DEFAULT '{}'"),('completed','INTEGER DEFAULT 0')]:
+                if col not in dcols:
+                    db.execute(f'ALTER TABLE diagnostic ADD COLUMN {col} {ddl}')
+            if ver<3:
+                db.execute('PRAGMA user_version=3')
 
     @contextmanager
     def db(self):
@@ -182,6 +192,26 @@ class Store:
             out.append(d)
         return out
 
+    def save_diagnostic(self,score,total,recommended,answers,breakdown=None,summary='',completed=True):
+        with self.db() as db:
+            db.execute(
+                'INSERT INTO diagnostic(created,score,total,recommended,summary,breakdown,answers,completed) VALUES(?,?,?,?,?,?,?,?)',
+                (int(time.time()),int(score),int(total),str(recommended),str(summary),
+                 json.dumps(breakdown or {},ensure_ascii=False),
+                 json.dumps(answers or {},ensure_ascii=False),1 if completed else 0)
+            )
+        return self.diagnostic()
+
+    def diagnostic(self):
+        with self.db() as db:
+            r=db.execute('SELECT * FROM diagnostic ORDER BY id DESC LIMIT 1').fetchone()
+        if not r:return None
+        d=dict(r)
+        for k in ('breakdown','answers'):
+            d[k]=json.loads(d.get(k) or '{}')
+        d['completed']=bool(d.get('completed'))
+        return d
+
     def report(self,include_code=False):
         with self.db() as db:
             rows=[]
@@ -197,7 +227,7 @@ class Store:
                 if path.exists():a['code']=path.read_text(encoding='utf-8-sig',errors='replace')[:100000]
         return dict(profile=self.profile(),progress=self.progress(),attempts=rows,
                     pins=[s for k in {a['unit'] for a in rows} for s in self.pins(k)],
-                    events=events,caseRuns=self.case_runs())
+                    events=events,caseRuns=self.case_runs(),diagnostic=self.diagnostic())
 
     def reset(self):
         path=self.home/'backups'/f'progress-{time.time_ns()}.sqlite'
@@ -210,4 +240,5 @@ class Store:
             db.execute('DELETE FROM snapshots')
             db.execute('DELETE FROM events')
             db.execute('DELETE FROM case_runs')
+            db.execute('DELETE FROM diagnostic')
         return str(path)

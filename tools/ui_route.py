@@ -73,8 +73,13 @@ def check():
                     if item['route']!='extra':continue
                     page.goto(url+'lesson/'+k)
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
+                    with closing(sqlite3.connect(Path(home)/'progress'/'learn-v6.sqlite')) as db:
+                        seed=db.execute('SELECT seed FROM attempts WHERE unit=? AND active=1',(k,)).fetchone()[0]
                     print('Extra',k,flush=True)
                     tab('tasks')
+                    if choices.BANK.get(k):
+                        for i,j in choices.correct(k,seed).items():
+                            page.check(f'input[name=choice{i}][value="{j}"]')
                     page.fill('#note','Синтетическая запись для проверки сохранения курса '+k)
                     page.click('#reflect')
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')

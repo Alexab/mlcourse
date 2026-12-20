@@ -23,6 +23,137 @@ from .cases import CASES,compare,public_questions,check_questions
 
 UI=BASE/'ui'
 
+DIAGNOSTIC_QUESTIONS=[
+    {
+        'id':'py1',
+        'topic':'python',
+        'topicTitle':'Python и NumPy',
+        'question':'Что вернёт выражение `np.array([[1, 2, 3], [4, 5, 6]]).sum(axis=0)` в NumPy?',
+        'options':[
+            ('`array([5, 7, 9])`',True,'Суммирование по оси `axis=0` объединяет строки и возвращает суммы по столбцам.'),
+            ('`array([6, 15])`',False,'Это сумма по строкам (`axis=1`), а не по `axis=0`.'),
+            ('`21`',False,'Общая сумма получается без указания `axis`.'),
+            ('`array([1, 2, 3, 4, 5, 6])`',False,'Метод `sum(axis=0)` сжимает матрицу по первой оси, а не разворачивает её.'),
+        ],
+    },
+    {
+        'id':'py2',
+        'topic':'python',
+        'topicTitle':'Python и NumPy',
+        'question':'Дан список `xs = [2, 4, 6, 8]`. Что получится в результате среза `xs[1:3]`?',
+        'options':[
+            ('`[4, 6]`',True,'Индексация в Python начинается с `0`, левая граница `1` включается, правая `3` не включается.'),
+            ('`[2, 4, 6]`',False,'Элемент с индексом `0` пропускается, а элемент `3` не включается.'),
+            ('`[4, 6, 8]`',False,'Правая граница среза `3` в Python не включается.'),
+            ('`[2, 4]`',False,'Срез `[1:3]` начинается с индекса `1` (значение `4`), а не с начала списка.'),
+        ],
+    },
+    {
+        'id':'la1',
+        'topic':'linalg',
+        'topicTitle':'Линейная алгебра',
+        'question':'Чему равно скалярное произведение векторов $u = (2, -1, 3)$ и $v = (1, 4, 2)$?',
+        'options':[
+            ('$4$',True,'$2\\cdot 1 + (-1)\\cdot 4 + 3\\cdot 2 = 2 - 4 + 6 = 4$.'),
+            ('$12$',False,'Второе слагаемое отрицательно: $(-1)\\cdot 4 = -4$, а не $+4$.'),
+            ('$(2, -4, 6)$',False,'Это вектор поэлементных произведений, а не скалярное произведение.'),
+            ('$0$',False,'$2 - 4 + 6 = 4 \\neq 0$, векторы не ортогональны.'),
+        ],
+    },
+    {
+        'id':'la2',
+        'topic':'linalg',
+        'topicTitle':'Линейная алгебра',
+        'question':'Какова размерность произведения матриц $AB$, если $A$ имеет размер $5 \\times 3$, а $B$ — размер $3 \\times 2$?',
+        'options':[
+            ('$5 \\times 2$',True,'При умножении $(m \\times k)(k \\times n)$ внутренняя размерность $k$ сворачивается и остаётся $m \\times n$.'),
+            ('$3 \\times 3$',False,'Внутренняя размерность $3$ исчезает при суммировании по столбцам $A$ и строкам $B$.'),
+            ('$2 \\times 5$',False,'Число строк берётся от левой матрицы ($5$), а число столбцов — от правой ($2$).'),
+            ('Умножение невозможно',False,'Число столбцов $A$ ($3$) равно числу строк $B$ ($3$), поэтому произведение определено.'),
+        ],
+    },
+    {
+        'id':'pr1',
+        'topic':'prob',
+        'topicTitle':'Вероятность и статистика',
+        'question':'Монету подбрасывают два раза независимо. Вероятность орла в одном броске равна $0{,}5$. Какова вероятность, что оба раза выпадет орёл?',
+        'options':[
+            ('$0{,}25$',True,'Для независимых событий вероятности перемножаются: $0{,}5 \\cdot 0{,}5 = 0{,}25$.'),
+            ('$0{,}5$',False,'$0{,}5$ — вероятность орла в одном броске, а не в двух подряд.'),
+            ('$1{,}0$',False,'Вероятности независимых событий перемножаются, а не складываются.'),
+            ('$0{,}75$',False,'$0{,}75$ — вероятность того, что орёл выпадет хотя бы один раз.'),
+        ],
+    },
+    {
+        'id':'pr2',
+        'topic':'prob',
+        'topicTitle':'Вероятность и статистика',
+        'question':'Набор чисел равен $[2, 4, 4, 6, 9]$. Чему равны среднее и медиана?',
+        'options':[
+            ('Среднее $5$, медиана $4$',True,'Сумма $25 / 5 = 5$, а средний по порядку элемент упорядоченного списка — $4$.'),
+            ('Среднее $4$, медиана $5$',False,'Среднее равно $(2+4+4+6+9)/5 = 5$, а медиана — $4$.'),
+            ('Среднее $5$, медиана $5$',False,'Медиана равна центральному элементу отсортированного набора, то есть $4$.'),
+            ('Среднее $4{,}5$, медиана $4$',False,'Сумма $2+4+4+6+9 = 25$, поэтому среднее $25/5 = 5$.'),
+        ],
+    },
+]
+
+
+def diagnostic_public():
+    return [
+        {
+            'id':q['id'],
+            'topic':q['topic'],
+            'topicTitle':q['topicTitle'],
+            'question':q['question'],
+            'options':[opt[0] for opt in q['options']],
+        }
+        for q in DIAGNOSTIC_QUESTIONS
+    ]
+
+
+def grade_diagnostic(raw_answers):
+    if not isinstance(raw_answers,dict):
+        raise ValueError('Передайте ответы диагностики в виде словаря.')
+    breakdown={'python':0,'linalg':0,'prob':0}
+    verdict,why=[],[]
+    cleaned={}
+    for idx,q in enumerate(DIAGNOSTIC_QUESTIONS):
+        val=raw_answers.get(q['id'],raw_answers.get(str(idx)))
+        try:
+            if isinstance(val,bool):raise TypeError
+            pos=int(val)
+            if pos<0 or pos>=len(q['options']):raise IndexError
+            opt=q['options'][pos]
+            cleaned[q['id']]=pos
+            ok=bool(opt[1])
+            verdict.append(ok)
+            why.append(opt[2])
+            if ok:breakdown[q['topic']]+=1
+        except (TypeError,ValueError,IndexError):
+            verdict.append(False)
+            why.append('Выберите вариант ответа.')
+    score=sum(verdict)
+    total=len(DIAGNOSTIC_QUESTIONS)
+    if breakdown['python']<2:
+        recommended='00.01'
+        if breakdown['linalg']<2 or breakdown['prob']<2:
+            summary='Рекомендуем начать с модуля Python и NumPy (00.01), а затем перейти к 01.01; по ходу курса обратите внимание на разделы 03.13, 06.01 и X.11.'
+        else:
+            summary='Математическая база уверенная — начните с модуля Python и NumPy (00.01), чтобы уверенно выполнять практику и лабораторную P.01.'
+    else:
+        recommended='01.01'
+        if breakdown['linalg']<2 and breakdown['prob']<2:
+            summary='Python и NumPy готовы к старту с 01.01. По ходу курса используйте разделы X.11, 06.01 и 03.13 для повторения математики.'
+        elif breakdown['linalg']<2:
+            summary='Можно начинать основной курс с 01.01. В модуле 03 и на X.19 уделите особое внимание матричным операциям.'
+        elif breakdown['prob']<2:
+            summary='Можно начинать основной курс с 01.01. Перед байесовскими методами загляните в X.11 и 06.01.'
+        else:
+            summary='Отличная база по всем трём направлениям! Начинайте основной курс с 01.01.'
+    return dict(score=score,total=total,breakdown=breakdown,recommended=recommended,
+                summary=summary,answers=cleaned,verdict=verdict,why=why)
+
 
 class Service:
     def __init__(self,home):
@@ -84,7 +215,16 @@ class Service:
                         progress=db.progress(),tray=self.tray,version=__version__,routes=ROUTES,cases=CASES,
                         caseQuestions=public_questions(),caseRuns=db.case_runs(),
                         pilot=(db.home/'progress'/'pilot.on').is_file(),
-                        profile=db.profile(),run=self.journal.run)
+                        profile=db.profile(),diagnostic=db.diagnostic(),run=self.journal.run)
+        if op=='diagnostic':
+            if 'answers' not in b or b.get('answers') is None:
+                return dict(questions=diagnostic_public(),diagnostic=db.diagnostic())
+            graded=grade_diagnostic(b.get('answers'))
+            with self.lock:
+                saved=db.save_diagnostic(graded['score'],graded['total'],graded['recommended'],
+                                         graded['answers'],graded['breakdown'],graded['summary'],completed=True)
+            self.journal.write('diagnostic',score=graded['score'],total=graded['total'],recommended=graded['recommended'])
+            return dict(questions=diagnostic_public(),diagnostic=saved,verdict=graded['verdict'],why=graded['why'])
         if op=='profile':
             if 'name' in b:
                 with self.lock:profile=db.profile(name=b.get('name',''),email=b.get('email',''))
@@ -172,8 +312,15 @@ class Service:
             if op=='remember':
                 state=exp.restore(b['state']) if UNITS[key].get('interactive',True) else {}
                 fields=dict(state=state,note=b.get('note','')[:6000])
+                ans_updates={}
                 if key in labs.LABS and isinstance(b.get('summary'),dict):
-                    fields['answers']={**a['answers'],'summary':b['summary']}
+                    ans_updates['summary']=b['summary']
+                if isinstance(b.get('choices'),dict) and choices.BANK.get(key):
+                    for ck,cv in b['choices'].items():
+                        ck_clean=str(ck).lstrip('c')
+                        if ck_clean.isdigit():ans_updates['c'+ck_clean]=cv
+                if ans_updates:
+                    fields['answers']={**a['answers'],**ans_updates}
                 db.update(a,**fields)
                 return dict(ok=True)
             if op=='pin':
@@ -217,10 +364,28 @@ class Service:
                         db.update(a,code_pass={})
                 return j
             if op=='reflection' and UNITS[key]['route']=='extra':
-                note=b['note'].strip()
+                note=str(b.get('note','')).strip()
                 if len(note)<20:raise ValueError('Запишите наблюдение и его причину. Нужно хотя бы 20 знаков.')
-                db.update(a,phase=3,note=note[:6000])
-                return dict(progress=db.progress())
+                extra_choices=choices.BANK.get(key)
+                fields=dict(phase=3,note=note[:6000])
+                concept,why=[],[]
+                if extra_choices:
+                    saved_picks={k[1:]:v for k,v in (a.get('answers') or {}).items() if k.startswith('c') and k[1:].isdigit()}
+                    for ak,av in (a.get('answers') or {}).items():
+                        if str(ak).isdigit() and str(ak) not in saved_picks:saved_picks[str(ak)]=av
+                    raw_picked=b.get('choices') if isinstance(b.get('choices'),dict) else (b.get('answers') if isinstance(b.get('answers'),dict) else {})
+                    picked={**saved_picks,**{str(k).lstrip('c'):v for k,v in raw_picked.items()}}
+                    concept,why=choices.check(key,a['seed'],picked)
+                    if not all(concept):
+                        raise ValueError('Ответьте верно на все вопросы для самопроверки перед завершением занятия.')
+                    fields['answers']={**a['answers'],**{'c'+str(k):v for k,v in picked.items()}}
+                if a['phase']<3:db.log(key,'pass')
+                db.update(a,**fields)
+                res=dict(progress=db.progress(),phase=3)
+                if extra_choices:
+                    res['choices']=concept
+                    res['why']=why
+                return res
             if op=='reflection' and key in labs.LABS:
                 if a['phase']<2:
                     raise ValueError('Сначала проверьте функцию solve кнопкой «Проверить функцию».')
@@ -250,6 +415,11 @@ class Service:
                 db.update(a,hints=levels)
                 db.log(key,'hint')
                 return dict(hint=hints[levels[k]-1],level=levels[k])
+            if op=='review' and key not in problems.BANK and choices.BANK.get(key):
+                raw_picked=b.get('choices') if isinstance(b.get('choices'),dict) else (b.get('answers') if isinstance(b.get('answers'),dict) else {})
+                picked={str(k).lstrip('c'):v for k,v in raw_picked.items()}
+                concept,why=choices.check(key,a['seed'],picked)
+                return dict(verdict=[],reasoning=[],diagnostics=[],choices=concept,why=why)
             if op in ('review','check') and key in problems.BANK:
                 verdict=[]
                 reasoning=[]

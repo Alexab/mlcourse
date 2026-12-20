@@ -167,7 +167,7 @@ def gradient(rng,t,e,eta,depth,frac,kind,search):
         lines=[curve('Прогноз',x,p),curve('Антиградиент',x,r),curve('Поправка b',x,b),curve('После шага',x,expit(f+eta*alpha*b) if kind else f+eta*alpha*b)])
 
 
-@register('08.08',24,d=('Степень модели',5,1,9,1),sigma=('Шум',.3,.05,1,.05))
+@register('08.07',24,d=('Степень модели',5,1,9,1),sigma=('Шум',.3,.05,1,.05))
 def bias(rng,t,e,d,sigma):
     x=np.linspace(-1,1,24);u=np.linspace(-1,1,61)
     Y=np.sin(4*u)

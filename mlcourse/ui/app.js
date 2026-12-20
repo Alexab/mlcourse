@@ -222,18 +222,263 @@ function hero(){
  return `<svg viewBox="0 0 450 280" aria-hidden="true"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 32V0H32" fill="none" stroke="#fff" opacity=".12"/></pattern></defs><rect width="450" height="280" fill="url(#grid)"/>${dots}<path fill="none" stroke="#f9faf3" stroke-width="3" d="M0 217 C96 217 98 87 195 87 S290 217 390 217 Q425 217 450 185"/><g stroke="#c1f3c9" stroke-width="1.4" fill="none"><circle cx="266" cy="127" r="44"/><circle cx="266" cy="127" r="67" stroke-dasharray="4 5"/></g><path d="M255 127h22M266 116v22" stroke="white" stroke-width="3"/></svg>`
 }
 const core=()=>course.units.filter(u=>u.route==='core')
-function home(){
+const diagInline=s=>String(s||'').split(/(`[^`]+`)/g).map((seg,i)=>i%2?`<code>${esc(seg.slice(1,-1))}</code>`:inline(seg)).join('')
+function unitState(u){
+ if(course.progress[u.id]===3)return 'done'
+ if((u.requires||[]).every(d=>course.progress[d]===3))return 'ready'
+ return 'locked'
+}
+function diagCardHtml(){
+ const d=course.diagnostic
+ if(d?.completed){
+   const b=d.breakdown||{},rec=unit(d.recommended)
+   return `<div class="row spread"><div><div class="eyebrow">Входная диагностика</div>
+   <div class="row"><span class="diagBadge">${d.score} из ${d.total}</span><span class="diagRecBadge">Рекомендуемый старт: ${esc(d.recommended)}${rec?' · '+esc(rec.title):''}</span></div>
+   <p class="muted diagSummary">${esc(d.summary||'')}</p>
+   <div class="row diagTopics"><small>Python/NumPy: ${b.python??0}/2</small><small>Линейная алгебра: ${b.linalg??0}/2</small><small>Вероятность: ${b.prob??0}/2</small></div></div>
+   <div class="row"><a class="btn primary" href="#lesson/${esc(d.recommended)}">Начать с ${esc(d.recommended)} →</a><button type="button" id="openDiagnostic">Пройти снова</button></div></div>`
+ }
+ return `<div class="row spread"><div><div class="eyebrow">Входная диагностика</div>
+ <p class="diagSummary">6 коротких вопросов по Python/NumPy, линейной алгебре и теории вероятностей подскажут, начать с модуля 00 или сразу с 01.01.</p></div>
+ <div class="row"><button type="button" class="primary" id="openDiagnostic">Пройти диагностику</button><a class="btn" href="#lesson/00.01">С модуля 00.01</a></div></div>`
+}
+async function openDiagnosticQuiz(){
+ const data=await api('diagnostic')
+ const qs=data.questions||[],prev=data.diagnostic||course.diagnostic
+ const topicBadge={python:'Python и NumPy',linalg:'Линейная алгебра',prob:'Вероятность'}
+ modal('Входная диагностика · 6 вопросов',`<form id="diagForm" class="stack">
+ <p class="muted">Ответьте на 6 вопросов без калькулятора. По итогам система порекомендует стартовый модуль.</p>
+ ${qs.map((q,i)=>`<div class="task choice diagQ"><strong>${i+1}. <span class="diagTopicTag">${esc(q.topicTitle||topicBadge[q.topic]||'')}</span> ${diagInline(q.question)}</strong>
+ <div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="diag_${esc(q.id)}" value="${j}" ${String(prev?.answers?.[q.id])===String(j)?'checked':''}><span>${diagInline(o)}</span></label>`).join('')}</div>
+ <div id="diagWhy_${esc(q.id)}" class="feedback" role="status"></div></div>`).join('')}
+ <div id="diagOutcome" role="status"></div>
+ <div class="row"><button type="submit" class="primary" id="diagSubmit">Получить рекомендацию</button><button type="button" id="diagCancel">Закрыть</button></div></form>`)
+ $('#diagCancel').onclick=()=>dlg.close()
+ $('#diagForm').onsubmit=async e=>{
+   e.preventDefault()
+   const answers={}
+   let missing=false
+   for(const q of qs){
+     const picked=$(`input[name="diag_${q.id}"]:checked`)?.value
+     const whyEl=$(`#diagWhy_${q.id}`)
+     if(picked==null){
+       missing=true
+       if(whyEl){whyEl.className='feedback bad';whyEl.textContent='Выберите один из вариантов.'}
+     }else{
+       answers[q.id]=Number(picked)
+       if(whyEl){whyEl.className='feedback';whyEl.textContent=''}
+     }
+   }
+   if(missing){
+     $('#diagOutcome').innerHTML='<p class="feedback bad">Ответьте на все 6 вопросов.</p>'
+     return
+   }
+   const res=await api('diagnostic',{answers})
+   course.diagnostic=res.diagnostic
+   qs.forEach((q,i)=>{
+     const ok=Boolean(res.verdict?.[i]),whyEl=$(`#diagWhy_${q.id}`)
+     if(whyEl){whyEl.className='feedback'+(ok?'':' bad');whyEl.innerHTML=(ok?'✓ ':'')+diagInline(res.why?.[i]||'')}
+   })
+   const d=res.diagnostic
+   $('#diagOutcome').innerHTML=`<div class="note"><strong>Результат: ${d.score} из ${d.total} · Рекомендовано начать с ${esc(d.recommended)}</strong><p>${esc(d.summary)}</p><div class="row"><a class="btn primary" href="#lesson/${esc(d.recommended)}">Перейти к ${esc(d.recommended)} →</a></div></div>`
+   $('#diagOutcome a')?.addEventListener('click',()=>dlg.close())
+   if($('#diagCard')){$('#diagCard').innerHTML=diagCardHtml();if($('#openDiagnostic'))$('#openDiagnostic').onclick=openDiagnosticQuiz}
+ }
+}
+function renderDagSection(host){
+ const chapOrder=['00','01','02','03','04','05','06','07','08','11','X','P']
+ const chapNames={'00':'Python и NumPy','01':'Введение','02':'Метрические','03':'Линейные','04':'SVM','05':'Логические','06':'Байес','07':'Кластеры и SSL','08':'Композиции','11':'Нейросети','X':'Углубление','P':'Лабораторные'}
+ const pos={
+   '00':[20,22],'01':[20,112],'02':[184,22],'03':[184,112],'P':[184,206],
+   '04':[348,112],'11':[348,206],'05':[512,112],'06':[672,112],'X':[672,206],
+   '07':[826,54],'08':[826,156]
+ }
+ const W=122,H=52
+ const chapEdges=new Set()
+ for(const u of course.units){
+   const to=u.id.split('.')[0]
+   for(const d of (u.requires||[])){
+     const fr=d.split('.')[0]
+     if(fr!==to&&pos[fr]&&pos[to])chapEdges.add(fr+'>'+to)
+   }
+ }
+ let activeChap='all'
+ const states=course.units.map(unitState)
+ const doneN=states.filter(s=>s==='done').length,readyN=states.filter(s=>s==='ready').length,lockedN=states.filter(s=>s==='locked').length
+ host.innerHTML=`<div class="row spread"><div><h2>Карта зависимостей и прогресса (DAG)</h2><small>Освоено ${doneN} из ${course.units.length} · Готово к изучению: ${readyN} · Ждут пререквизитов: ${lockedN}</small></div>
+ <div class="dagLegend"><span class="dagChip done">✓ Освоено</span><span class="dagChip ready">● Готово</span><span class="dagChip locked">○ Нужны пререквизиты</span></div></div>
+ <div class="dagOverviewWrap"><svg id="dagOverviewSvg" class="dagOverviewSvg" viewBox="0 0 960 278" role="img" aria-label="Схема зависимостей глав курса"></svg></div>
+ <div class="row dagFilters" id="dagFilters"></div>
+ <div id="dagBoardWrap" class="dagBoardWrap"><div id="dagBoard" class="dagBoard"></div></div>
+ <p id="dagHint" class="muted compact">Нажмите на главу вверху или на узел занятия ниже, чтобы перейти к нему; наведение подсвечивает связи.</p>`
+
+ const drawOverview=()=>{
+   const svg=$('#dagOverviewSvg')
+   if(!svg)return
+   const edgePaths=[...chapEdges].map(e=>{
+     const [a,b]=e.split('>'),[x1,y1]=pos[a],[x2,y2]=pos[b]
+     const aux=b==='P'||b==='X'
+     let sx=x1+W,sy=y1+H/2,tx=x2,ty=y2+H/2
+     if(x1===x2){sx=x1+W/2;tx=x2+W/2;sy=y1<y2?y1+H:y1;ty=y1<y2?y2:y2+H}
+     else if(x1>x2){sx=x1+W/2;sy=y1+H;tx=x2+W/2;ty=y2}
+     const cx1=sx+(tx-sx)*0.45,cx2=tx-(tx-sx)*0.45
+     return `<path class="dagChapEdge ${aux?'aux':''}" d="M${sx} ${sy} C${cx1} ${sy} ${cx2} ${ty} ${tx} ${ty}" marker-end="url(#dagArrow)"/>`
+   }).join('')
+   const nodes=chapOrder.map(m=>{
+     const items=group(m),[x,y]=pos[m]
+     const n=items.filter(u=>course.progress[u.id]===3).length
+     const hasReady=items.some(u=>unitState(u)==='ready')
+     const st=n===items.length&&items.length?'done':(hasReady||n>0)?'ready':'locked'
+     const fillW=items.length?Math.round((W-16)*n/items.length):0
+     const sel=activeChap===m
+     return `<g class="dagChapNode state-${st} ${sel?'is-selected':''}" data-chap="${m}" tabindex="0" role="button" aria-label="Глава ${m} ${esc(chapNames[m])}, освоено ${n} из ${items.length}">
+       <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="10"/>
+       <text x="${x+9}" y="${y+18}" class="dagChapId">${m} · ${n}/${items.length}</text>
+       <text x="${x+9}" y="${y+34}" class="dagChapTitle">${esc(chapNames[m])}</text>
+       <rect x="${x+8}" y="${y+41}" width="${W-16}" height="4" rx="2" class="dagBarBg"/>
+       <rect x="${x+8}" y="${y+41}" width="${fillW}" height="4" rx="2" class="dagBarFg"/>
+     </g>`
+   }).join('')
+   svg.innerHTML=`<defs><marker id="dagArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#6d8c86"/></marker></defs>${edgePaths}${nodes}`
+   svg.querySelectorAll('.dagChapNode').forEach(g=>{
+     const pick=()=>{activeChap=activeChap===g.dataset.chap?'all':g.dataset.chap;drawOverview();drawFilters();drawBoard()}
+     g.onclick=pick
+     g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}}
+   })
+ }
+ const drawFilters=()=>{
+   const bar=$('#dagFilters')
+   if(!bar)return
+   bar.innerHTML=[['all','Все главы'],...chapOrder.map(m=>[m,m])].map(([k,label])=>`<button type="button" class="dagFilterBtn ${activeChap===k?'primary':''}" data-filter="${k}">${esc(label)}</button>`).join('')
+   bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{activeChap=b.dataset.filter;drawOverview();drawFilters();drawBoard()})
+ }
+ const wireEdgeOverlay=(board,edges)=>{
+   board._dagRo?.disconnect()
+   board._dagRo=null
+   const svg=board.querySelector('.dagBoardSvg')
+   if(!svg)return
+   let activeFocus=null
+   const paint=(focusId=activeFocus)=>{
+     if(!svg.isConnected)return
+     activeFocus=focusId
+     svg.style.width='0px';svg.style.height='0px'
+     const br=board.getBoundingClientRect()
+     const w=Math.max(board.scrollWidth,board.clientWidth),h=Math.max(board.scrollHeight,board.clientHeight)
+     svg.setAttribute('viewBox',`0 0 ${w} ${h}`)
+     svg.style.width=w+'px';svg.style.height=h+'px'
+     const boxes=new Map()
+     board.querySelectorAll('.dagNode[data-unit]').forEach(el=>{
+       const r=el.getBoundingClientRect()
+       boxes.set(el.dataset.unit,{l:r.left-br.left,r:r.right-br.left,t:r.top-br.top,b:r.bottom-br.top,cx:(r.left+r.right)/2-br.left,cy:(r.top+r.bottom)/2-br.top})
+     })
+     const paths=[]
+     for(const [from,to] of edges){
+       const a=boxes.get(from),b=boxes.get(to)
+       if(!a||!b)continue
+       const lit=focusId&&(from===focusId||to===focusId)
+       const dim=focusId&&!lit
+       const sameRow=Math.abs(a.cy-b.cy)<20
+       const sx=sameRow?a.r:a.cx,sy=sameRow?a.cy:(a.cy<b.cy?a.b:a.t)
+       const tx=sameRow?b.l:b.cx,ty=sameRow?b.cy:(a.cy<b.cy?b.t:b.b)
+       const dx=(tx-sx)*0.45,dy=(ty-sy)*0.45
+       const d=sameRow?`M${sx} ${sy} C${sx+dx} ${sy} ${tx-dx} ${ty} ${tx} ${ty}`:`M${sx} ${sy} C${sx} ${sy+dy} ${tx} ${ty-dy} ${tx} ${ty}`
+       paths.push(`<path class="dagEdge ${lit?'lit':''} ${dim?'dim':''}" d="${d}" marker-end="url(#${lit?'dagEdgeArrowLit':'dagEdgeArrow'})"/>`)
+     }
+     svg.innerHTML=`<defs>
+       <marker id="dagEdgeArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 1L9 5L0 9z" fill="#7c9893"/></marker>
+       <marker id="dagEdgeArrowLit" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 5L0 9z" fill="#106459"/></marker>
+     </defs>${paths.join('')}`
+   }
+   requestAnimationFrame(()=>paint(null))
+   if(typeof ResizeObserver==='function'){
+     const ro=new ResizeObserver(()=>{
+       if(!board.isConnected||!svg.isConnected){ro.disconnect();if(board._dagRo===ro)board._dagRo=null;return}
+       paint(activeFocus)
+     })
+     board._dagRo=ro
+     ro.observe(board)
+   }
+   board.querySelectorAll('.dagNode[data-unit]').forEach(el=>{
+     const uid=el.dataset.unit,u=unit(uid)
+     const missing=(u?.requires||[]).filter(d=>course.progress[d]!==3)
+     const explain=()=>{
+       paint(uid)
+       if($('#dagHint'))$('#dagHint').textContent=`${uid} · ${u.title} — ${unitState(u)==='done'?'освоено':unitState(u)==='ready'?'готово к изучению':'нужны пререквизиты: '+(missing.join(', ')||'—')}`
+     }
+     el.onmouseenter=explain
+     el.onfocus=explain
+     el.onmouseleave=()=>paint(null)
+     el.onblur=()=>paint(null)
+   })
+ }
+ const drawBoard=()=>{
+   const board=$('#dagBoard')
+   if(!board)return
+   const edges=[]
+   if(activeChap==='all'){
+     const lanes=chapOrder.map(m=>{
+       const items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
+       for(const u of items){
+         for(const d of (u.requires||[]))edges.push([d,u.id])
+       }
+       const chips=items.map(u=>{
+         const st=unitState(u),reqs=(u.requires||[]).join(', ')
+         const missing=(u.requires||[]).filter(d=>course.progress[d]!==3)
+         const tip=`${u.id} · ${u.title}${reqs?' · требует: '+reqs:''}${missing.length?' (не пройдены: '+missing.join(', ')+')':''}`
+         return `<a class="dagNode compact state-${st}" data-unit="${u.id}" href="#lesson/${u.id}" title="${esc(tip)}"><span class="dagDot"></span><b>${u.id}</b><span>${esc(u.title)}</span></a>`
+       }).join('')
+       return `<div class="dagLane"><button type="button" class="dagLaneHead" data-open-chap="${m}"><strong>${m} · ${esc(chapNames[m])}</strong><small>${n}/${items.length}</small></button><div class="dagLaneNodes">${chips}</div></div>`
+     }).join('')
+     board.className='dagBoard is-all'
+     board.innerHTML=`<svg class="dagBoardSvg" aria-hidden="true"></svg><div class="dagLanes">${lanes}</div>`
+     board.querySelectorAll('[data-open-chap]').forEach(btn=>btn.onclick=()=>{activeChap=btn.dataset.openChap;drawOverview();drawFilters();drawBoard()})
+     wireEdgeOverlay(board,edges)
+   }else{
+     const items=group(activeChap),inSet=new Set(items.map(u=>u.id))
+     const depth=new Map()
+     const calcDepth=id=>{
+       if(depth.has(id))return depth.get(id)
+       const u=unit(id),deps=(u?.requires||[]).filter(d=>inSet.has(d))
+       const d=deps.length?1+Math.max(...deps.map(calcDepth)):0
+       depth.set(id,d);return d
+     }
+     items.forEach(u=>calcDepth(u.id))
+     const maxD=Math.max(0,...items.map(u=>depth.get(u.id)||0))
+     const cols=Array.from({length:maxD+1},(_,colIdx)=>items.filter(u=>depth.get(u.id)===colIdx))
+     for(const u of items){
+       for(const d of (u.requires||[]))if(inSet.has(d))edges.push([d,u.id])
+     }
+     board.className='dagBoard is-chap'
+     board.innerHTML=`<svg class="dagBoardSvg" aria-hidden="true"></svg><div class="dagCols">${cols.map(col=>`<div class="dagCol">${col.map(u=>{
+       const st=unitState(u),ext=(u.requires||[]).filter(d=>!inSet.has(d))
+       return `<div class="dagCardCell">${ext.length?`<div class="dagExtReqs">${ext.map(d=>`<a class="dagExtLink ${course.progress[d]===3?'done':''}" href="#lesson/${d}" title="Внешний пререквизит ${d}">← ${d}</a>`).join('')}</div>`:''}<a class="dagNode detailed state-${st}" data-unit="${u.id}" href="#lesson/${u.id}"><div class="row spread"><b>${u.id}</b><small>${st==='done'?'✓ Освоено':st==='ready'?'Готово':'Закрыто'}</small></div><span>${esc(u.title)}</span><small class="muted">${u.minutes} мин</small></a></div>`
+     }).join('')}</div>`).join('')}</div>`
+     wireEdgeOverlay(board,edges)
+   }
+ }
+ drawOverview();drawFilters();drawBoard()
+}
+function home(scrollTarget=null){
  let list=core(),done=list.filter(u=>course.progress[u.id]===3).length
  let next=list.find(u=>course.progress[u.id]!==3&&u.requires.every(d=>course.progress[d]===3))||list[0]
  let modules=[...new Set(list.map(u=>u.id.slice(0,2)))]
  root.innerHTML=`<div class="wrap"><section class="hero"><div><div class="eyebrow">Интерактивный курс　 /　${modules.length} лекций</div><h1>Машинное обучение</h1><p>Меняйте данные, вычисляйте прогноз и проверяйте свои гипотезы на работающих моделях.</p><a class="btn" href="#lesson/${next.id}">${done===list.length?'Повторить':Object.keys(course.progress).length?'Продолжить':'Начать курс'}　${next.id}　→</a></div>${hero()}</section>
- <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из ${list.length} · около ${num(Math.round(list.reduce((t,v)=>t+v.minutes,0)/6)/10)} ч</small><button id="routes">Маршруты по темам</button></div></div>
+ <section class="panel section diagCard" id="diagCard">${diagCardHtml()}</section>
+ <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из ${list.length} · около ${num(Math.round(list.reduce((t,v)=>t+v.minutes,0)/6)/10)} ч</small><button id="openMap">Карта курса (DAG)</button><button id="routes">Маршруты по темам</button></div></div>
  <div class="grid">${modules.map((m,i)=>{
  let items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
  return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${items.reduce((x,v)=>x+v.minutes,0)} мин</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
- <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','X','P'].map(m=>`<a class="card" href="${m==='P'?'#labs':'#chapter/'+m}"><h3>${m==='P'?'Лабораторные работы':m==='X'?'Математика и углубление':m+' · '+group(m)[0].module}</h3><small>${group(m).length} ${m==='P'?'работ':'зан.'} · по выбору →</small></a>`).join('')}</div></div>`
+ <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','X','P'].map(m=>{
+   const items=group(m),n=items.filter(u=>course.progress[u.id]===3).length,mins=items.reduce((x,v)=>x+v.minutes,0)
+   return `<a class="card" href="${m==='P'?'#labs':'#chapter/'+m}"><div class="row spread"><span class="num">${m==='P'?'Практикум':m==='X'?'Углубление':'Старт · 00'}</span><small>${n} / ${items.length}</small></div><h3>${m==='P'?'Лабораторные работы':m==='X'?'Математика и углубление':m+' · '+items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} ${m==='P'?'работ':'зан.'} · ${mins} мин</small><small>${items.length?Math.round(100*n/items.length):0}%</small></div>${pct(n,items.length)}</div></a>`
+ }).join('')}</div>
+ <section class="panel section dagSection" id="dagMap"></section></div>`
  if(lastRead) $('.hero>div').insertAdjacentHTML('beforeend',`<a class="resume" href="${esc(lastRead)}">К открытому занятию ${unit(lastRead.split('/')[1]).id} ↩</a>`)
+ if($('#openDiagnostic'))$('#openDiagnostic').onclick=openDiagnosticQuiz
+ $('#openMap').onclick=()=>$('#dagMap')?.scrollIntoView({behavior:'smooth',block:'start'})
  $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
+ renderDagSection($('#dagMap'))
+ if(scrollTarget==='map')$('#dagMap')?.scrollIntoView({block:'start'})
 }
 function chapter(m){
  const items=group(m)
@@ -272,6 +517,10 @@ async function remember(c=current){
    const summary=readLabSummary()||c.attempt.labSummary
    if(summary)payload.summary=summary
  }
+ if(!c.unit.tasks.length&&!c.unit.lab&&c.unit.choices?.length&&c===current){
+   const picked=Object.fromEntries(c.unit.choices.map((_,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
+   if(Object.keys(picked).length)payload.choices=picked
+ }
  await call('remember',payload,c)
 }
 async function navigate(){
@@ -293,6 +542,7 @@ async function navigate(){
  if(where!=='demo'&&document.fullscreenElement)await document.exitFullscreen()
  if(where==='cases')return applied(key)
  if(where==='labs')return chapter('P')
+ if(where==='map')return home('map')
  if(where==='chapter'&&group(key).length)return chapter(key)
  if(where==='demo'&&!key)return demos()
  if(where==='help')return help()
@@ -1193,14 +1443,15 @@ function tasks(c){
  <div class="row"><button id="writeNote">Сохранить черновик</button><button class="primary" id="labSubmit">Завершить лабораторную</button></div>
  <p id="labOutcome" role="status"></p></section>`
  const notes=u.lab?labReportHtml:`<section class="notes"><h3>Наблюдения</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="7" aria-label="Наблюдения"></textarea>
- ${u.route==='extra'?'<button class="primary" id="reflect">Завершить занятие</button>':'<button id="writeNote">Сохранить наблюдения</button>'}</section>`
+ ${u.route==='extra'?'<div class="row"><button class="primary" id="reflect">Завершить занятие</button></div><p id="reflectOutcome" role="status"></p>':'<button id="writeNote">Сохранить наблюдения</button>'}</section>`
  const warmup=required?`<section class="warmup"><h3>Попробуйте посчитать самостоятельно</h3>
    <p>${esc(u.example.story)} <strong>${esc(u.example.question)}</strong></p>
    <details class="reason"><summary>Сверить решение на этих числах</summary><p>${esc(u.example.reason)}</p><pre class="script">${esc(u.example.code)}</pre><p>Результат — ${esc(u.example.answer)}.</p></details></section>`:
    `<section class="warmup"><h3>Попробуйте в Python</h3><div id="pythonBox"></div></section>`
+ const extraChoices=!u.tasks.length&&!u.lab&&(u.choices||[]).length?`<section id="extraChoices"><h3>Вопросы для самопроверки</h3><p class="compact">Ответьте на вопросы по материалу и запишите наблюдение ниже.</p>${u.choices.map((q,i)=>`<div class="task choice"><h4>${i+1} · Выберите ответ</h4><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}><span>${inline(o)}</span></label>`).join('')}</div><button type="button" data-review="${i}">Проверить</button><div id="why${i}" role="status"></div></div>`).join('')}</section>`:''
  if(!u.tasks.length){
    $('#tasks').innerHTML=u.lab?`<h2>Напишите и проверьте функцию</h2><p>${esc(u.lab)}</p><p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><div id="pythonBox"></div><p>${inline(u.reading.result)}</p>${notes}`:
-     `<h2>Сравните результаты и объясните различие</h2><p>${inline(u.experiment)}</p><p>${u.interactive!==false?'Сохраните в теории два состояния интерактива или измените параметр в программе. ':''}Для завершения запишите наблюдение и его причину. Нужно не меньше 20 знаков.</p>${warmup}${notes}`
+     `<h2>Сравните результаты и объясните различие</h2><p>${inline(u.experiment)}</p><p>${u.interactive!==false?'Сохраните в теории два состояния интерактива или измените параметр в программе. ':''}Для завершения ${extraChoices?'ответьте на вопросы для самопроверки и ':''}запишите наблюдение и его причину (не меньше 20 знаков).</p>${warmup}${extraChoices}${notes}`
  }else{
    const commonStory=u.tasks.every(q=>q.story===u.tasks[0].story)?u.tasks[0].story:''
    $('#tasks').innerHTML=`<div class="practiceIntro"><h2>${esc(u.reading.practice)}</h2>
@@ -1261,7 +1512,53 @@ function tasks(c){
      saveDraft(c);toast('Лабораторная работа освоена.')
    }
  }
- if($('#reflect'))$('#reflect').onclick=async()=>{progress(c,(await call('reflection',{note:a.note})).progress);toast('Наблюдение записано')}
+ all('#extraChoices .task').forEach(el=>el.addEventListener('change',()=>{
+   const fb=el.querySelector('[id^=why]')
+   if(fb){fb.className='';fb.textContent=''}
+   if($('#reflectOutcome')){$('#reflectOutcome').className='';$('#reflectOutcome').textContent=''}
+ }))
+ all('#extraChoices [data-review]').forEach(btn=>btn.onclick=async()=>{
+   const idx=Number(btn.dataset.review)
+   const picked=Object.fromEntries((u.choices||[]).map((_,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
+   const r=await call('review',{answers:{},choices:picked},c)
+   if(current!==c)return
+   const ok=Boolean(r.choices?.[idx]),el=$('#why'+idx)
+   if(el){el.className='feedback'+(ok?'':' bad');el.textContent=(ok?'✓ ':'')+(r.why?.[idx]||'')}
+ })
+ if($('#reflect'))$('#reflect').onclick=async()=>{
+   const picked=Object.fromEntries((u.choices||[]).map((_,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
+   const out=$('#reflectOutcome'),noteText=a.note.trim()
+   if((u.choices||[]).length&&Object.keys(picked).length<u.choices.length){
+     u.choices.forEach((_,i)=>{if(picked[i]==null){const el=$('#why'+i);if(el){el.className='feedback bad';el.textContent='Выберите вариант ответа.'}}})
+     if(out){out.className='feedback bad';out.textContent='Ответьте на все вопросы для самопроверки.'}
+     return toast('Ответьте на все вопросы для самопроверки.')
+   }
+   if(noteText.length<20){
+     if(out){out.className='feedback bad';out.textContent=`Нужно не меньше 20 знаков в наблюдении (сейчас ${noteText.length}).`}
+     $('#note').focus();return toast('Запишите наблюдение и его причину. Нужно хотя бы 20 знаков.')
+   }
+   try{
+     if((u.choices||[]).length){
+       const rev=await call('review',{answers:{},choices:picked},c)
+       if(current!==c)return
+       ;(rev.choices||[]).forEach((ok,i)=>{const el=$('#why'+i);if(el){el.className='feedback'+(ok?'':' bad');el.textContent=(ok?'✓ ':'')+(rev.why?.[i]||'')}})
+       if(!(rev.choices||[]).every(Boolean)){
+         if(out){out.className='feedback bad';out.textContent='Ответьте верно на все вопросы для самопроверки перед завершением занятия.'}
+         return toast('Ответьте верно на все вопросы для самопроверки.')
+       }
+     }
+     const r=await call('reflection',{note:a.note,choices:picked,answers:picked},c)
+     if(current!==c)return
+     ;(r.choices||[]).forEach((ok,i)=>{const el=$('#why'+i);if(el){el.className='feedback'+(ok?'':' bad');el.textContent=(ok?'✓ ':'')+(r.why?.[i]||'')}})
+     c.attempt.phase=r.phase||3
+     progress(c,r.progress)
+     if(out){out.className='feedback';out.textContent='✓ Наблюдение и ответы проверены. Занятие освоено.'}
+     saveDraft(c);toast('Наблюдение записано')
+   }catch(err){
+     if(out){out.className='feedback bad';out.textContent=err.message}
+     toast(err.message)
+   }
+ }
  if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Наблюдения сохранены')}
  $('#tasks').addEventListener('input',()=>saveDraft(c))
  $('#tasks').addEventListener('change',()=>saveDraft(c))
@@ -1338,7 +1635,8 @@ function reportBody(data){
  }
  const caseRuns=data.caseRuns||[]
  const casesHtml=caseRuns.length?`<h2 class="section">Инженерные задачи · ${caseRuns.length}</h2><section class="panel">${table(['Дата','Набор','Тип','Итог'],caseRuns.map(r=>[date(r.created),course.cases[r.name]?.[0]||r.name,r.type==='check'?'Вопросы':(r.kind||'сравнение'),r.type==='check'?((r.verdict||[]).every(Boolean)?'Все верны':'Есть ошибки'):`Контроль ${num(r.metrics?.['Контроль'])}`]))}</section>`:''
- return `<h1>Машинное обучение · отчёт</h1>${who}<p>MLCourse ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>
+ const diagInfo=data.diagnostic?.completed?`<p><strong>Входная диагностика:</strong> ${data.diagnostic.score} из ${data.diagnostic.total} · рекомендация ${esc(data.diagnostic.recommended)}</p>`:''
+ return `<h1>Машинное обучение · отчёт</h1>${who}<p>MLCourse ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>${diagInfo}
  <div class="panel"><h2>Прогресс</h2>${table(['Занятие','Тема','Результат'],course.units.filter(i=>i.route==='core'||i.id in data.progress).map(i=>[i.id,i.title,status(data.progress[i.id])]))}</div>
  <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p>${summaryBlock(a)}<p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
  ${casesHtml}
@@ -1376,7 +1674,7 @@ async function report(){
     }
     await Promise.all(Array.from({length:Math.min(CONCURRENCY,pins.length)},worker))
     if(epoch!==mine||!preview.isConnected)return
-    data={profile:raw.profile,progress,attempts,pins,caseRuns:raw.caseRuns||[],date:new Date().toISOString()}
+    data={profile:raw.profile,progress,attempts,pins,caseRuns:raw.caseRuns||[],diagnostic:raw.diagnostic||null,date:new Date().toISOString()}
     body=reportBody(data);preview.innerHTML=body
     buttons.forEach(el=>el.disabled=false)
  }
@@ -1407,7 +1705,7 @@ $('#options').onclick=async()=>{
  $('#clear').onclick=async()=>{
    const word=await uiPrompt('Сброс прогресса','Введите СБРОС, чтобы обнулить учебные результаты. Профиль и служебный журнал сохранятся.','',v=>v==='СБРОС'?'':'Для подтверждения введите СБРОС','Сбросить')
    if(word!=='СБРОС')return
-   await remember();current=null;stop();const r=await api('reset',{confirm:word});course.progress={};course.caseRuns=[];views.clear();backlinks.clear();clearAllDrafts();lastRead=null
+   await remember();current=null;stop();const r=await api('reset',{confirm:word});course.progress={};course.caseRuns=[];course.diagnostic=null;views.clear();backlinks.clear();clearAllDrafts();lastRead=null
    history.replaceState(null,'','#home');await navigate();toast('Копия сохранена　'+r.backup)
  }
  $('#exit').onclick=async()=>{await remember();stop();current=null;leave();await flush();await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}

@@ -1,10 +1,13 @@
 """Acceptance checks that use real controls of the local course, with temporary data."""
 from pathlib import Path
+import sqlite3
 import tempfile
 import threading
 import json
+from contextlib import closing
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
+from mlcourse import choices
 from mlcourse.server import create_server
 from mlcourse.problems import BANK, problem
 
@@ -106,7 +109,11 @@ def check():
             assert 'Сохранение' in page.input_value('#note')
             page.goto(url+'lesson/X.25')
             page.wait_for_selector('#reflect',state='attached')
+            with closing(sqlite3.connect(Path(home)/'progress'/'learn-v6.sqlite')) as db:
+                x25_seed=db.execute("SELECT seed FROM attempts WHERE unit='X.25' AND active=1").fetchone()[0]
             tab('tasks')
+            for i,j in choices.correct('X.25',x25_seed).items():
+                page.check(f'input[name=choice{i}][value="{j}"]')
             page.fill('#note','Ошибка после переноса прямой заметно увеличилась')
             page.click('#reflect')
             page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
@@ -214,6 +221,12 @@ def check():
                     if w==390:page.screenshot(path=out/('mobile-'+k.replace('/','-')+'.png'))
             page.goto(url+'home')
             page.wait_for_selector('.hero')
+            page.wait_for_selector('#diagCard #openDiagnostic')
+            page.wait_for_selector('#dagMap .dagNode')
+            page.click('#openDiagnostic')
+            page.wait_for_selector('#diagForm')
+            page.click('#diagCancel')
+            page.wait_for_selector('#dialog',state='hidden')
             page.click('#options')
             page.locator('#dialog summary').click()
             page.click('#clean')
