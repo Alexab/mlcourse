@@ -295,7 +295,7 @@ def _ridge_path(rng,rho):
 def linreg(rng,t,e,view,a,b,rho,rank,lam):
     """Lecture 09 slides 9–23 in one lesson: normal equations, SVD, ridge/LASSO, choosing τ."""
     if view==0:
-        return least(rng,min(t,7),e,a,b)
+        return dict(least(rng,min(t,7),e,a,b),stepLimit=7)
     if view==1:
         return svd(rng,t,e,rho,rank=rank,inverse=True)
     if view==2:

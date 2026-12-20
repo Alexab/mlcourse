@@ -105,7 +105,7 @@ def check():
                 if k=='03.10':
                     assert not p.is_visible('[data-key=mode]')
                     p.wait_for_selector('.player')
-            for key,step in [('01.04',1),('01.05',11),('01.07',11),('03.01',6),('03.02',8),('11.03',3)]:
+            for key,step in [('01.04',1),('01.05',9),('01.07',11),('03.01',6),('03.02',8),('11.03',3)]:
                 open_page(key,False)
                 p.locator('#step').evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input'))}",step)
                 p.wait_for_function("n=>document.querySelector('#stepNumber').textContent.startsWith(n+' /')&&document.querySelector('#computation .active')",arg=step)

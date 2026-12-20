@@ -1,6 +1,8 @@
 """Loopback-only HTTP transport for the local course."""
 from __future__ import annotations
 
+from collections import OrderedDict
+import copy
 import json
 import mimetypes
 import os
@@ -31,6 +33,46 @@ class Service:
         self.jobs=Jobs(home)
         self.session=secrets.token_urlsafe(32)
         self.lock=threading.RLock()
+        self._scene_lock=threading.Lock()
+        self._scene_cache=OrderedDict()
+        self._scene_inflight={}
+
+    def _scene(self,key,raw_state):
+        exp=model(key)
+        canonical=exp.restore(raw_state or {})
+        ck=(key,json.dumps(canonical,sort_keys=True,separators=(',',':')))
+        with self._scene_lock:
+            cached=self._scene_cache.get(ck)
+            if cached is not None:
+                self._scene_cache.move_to_end(ck)
+                return copy.deepcopy(cached)
+            slot=self._scene_inflight.get(ck)
+            if slot is None:
+                slot={'event':threading.Event(),'result':None,'error':None}
+                self._scene_inflight[ck]=slot
+                leader=True
+            else:
+                leader=False
+        if not leader:
+            slot['event'].wait()
+            if slot['error'] is not None:raise slot['error']
+            return copy.deepcopy(slot['result'])
+        try:
+            res=exp.evaluate(canonical)
+            with self._scene_lock:
+                self._scene_cache[ck]=res
+                self._scene_cache.move_to_end(ck)
+                if len(self._scene_cache)>64:
+                    self._scene_cache.popitem(last=False)
+                slot['result']=res
+            return copy.deepcopy(res)
+        except Exception as exc:
+            slot['error']=exc
+            raise
+        finally:
+            with self._scene_lock:
+                self._scene_inflight.pop(ck,None)
+            slot['event'].set()
 
     def api(self,op,b):
         db=self.store
@@ -88,7 +130,7 @@ class Service:
         if key not in UNITS:raise ValueError('Неизвестное занятие')
         exp=model(key)
         if op=='scene':
-            return exp.evaluate(b.get('state',{}))
+            return self._scene(key,b.get('state',{}))
         if op=='demo':
             return dict(unit=lesson(key,0),attempt={'id':0,'state':{},'seed':0,'phase':0,'note':'','answers':{},'hints':{}},pins=[],source={'text':code(key,0)})
         with self.lock:
@@ -142,7 +184,7 @@ class Service:
                 db.update(a,phase=3,note=note[:6000])
                 return dict(progress=db.progress())
             if op=='transfer':
-                return transfer.check(key,a['seed'],b.get('values',[]),exp.evaluate(b['state']))
+                return transfer.check(key,a['seed'],b.get('values',[]),self._scene(key,b.get('state',{})))
             if op=='hint':
                 i=int(b['stage'])
                 levels=a['hints']

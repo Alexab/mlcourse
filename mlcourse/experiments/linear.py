@@ -112,13 +112,13 @@ def perceptron(rng,t,e,mode,xor,eta,m):
         elif y[j]*val<=0:w=w+eta*y[j]*X[j]
     if mode==1:w=best
     grid=np.linspace(-2,2,161)
-    return scene('Один объект за шаг','Нулевой отступ считаем нарушением. Pocket хранит лучший встреченный вектор. На XOR не существует прямой, правильно разделяющей все четыре вершины.',
+    return scene('Один объект за шаг','Нулевой отступ считаем нарушением. Pocket хранит лучший встреченный вектор. На XOR не существует прямой, правильно разделяющей все четыре вершины. Показатель «Логистическая» равен ln(1+e⁻ᴹ); на графике также показана нормированная кривая log₂(1+e⁻ᴹ) = ln(1+e⁻ᴹ)/ln 2 ≥ [M≤0].',
         rf'L_{{hinge}}({m})={max(0,1-m):.3f}',{'Нарушений':error(w),'Перцептронная':max(0,-m),'Логистическая':np.logaddexp(0,-m),'Экспоненциальная':np.exp(-m),'Квадратичная':(1-m)**2},
         ['Шаг','Объект','w₁','w₂','b','Ошибки','Лучший'],log,activeRow=t,
         comparison=dict(title='Потери при заданном вручную отступе M',axes=['Отступ M','Потеря'],focus=[m,max(0,1-m)],lines=[
             curve('Перцептрон',grid,np.maximum(0,-grid)),curve('Hinge',grid,np.maximum(0,1-grid)),
-            curve('Логистическая',grid,np.logaddexp(0,-grid)),curve('Экспоненциальная',grid,np.exp(-grid)),
-            curve('Квадратичная',grid,(1-grid)**2),curve('Отступ M',[m,m],[0,9])]),
+            curve('Логистическая (ln)',grid,np.logaddexp(0,-grid)),curve('Логистическая (log₂)',grid,np.logaddexp(0,-grid)/np.log(2)),
+            curve('Экспоненциальная',grid,np.exp(-grid)),curve('Квадратичная',grid,(1-grid)**2),curve('Отступ M',[m,m],[0,9])]),
         points=np.c_[x,(y+1)//2],classNames=['−1','+1'],focus=x[j],heat=field(lambda a:np.where(a@w[:2]+w[2]==0,-1,(a@w[:2]+w[2]>0).astype(int)),(-2,2,-2,2)))
 
 
@@ -154,12 +154,13 @@ def multi(rng,t,e,mode,a,b,c):
     from sklearn.metrics import roc_curve,roc_auc_score
     y=np.array([0,1,0,1,0,0,1,1,1,0])
     scores=np.array([.02,.16,.29,.43,.48,.53,.62,.78,.85,.67])
-    threshold=np.r_[0.,np.nextafter(np.sort(scores),np.inf)][t]
+    order=np.argsort(-scores)
+    threshold=np.nextafter(scores.max(),np.inf) if t==0 else scores[order[t-1]]
     a=scores>=threshold
     fpr,tpr,_=roc_curve(y,scores)
     fp=sum(a&(y==0));tp=sum(a&(y==1))
-    return scene('Движение по ROC','На каждом шаге порог проходит ещё один балл. По горизонтали доля ложных тревог среди исправных, по вертикали полнота. Площадь характеризует ранжирование по всем порогам.',
-        (r's\ge 0' if t==0 else rf's>{np.sort(scores)[t-1]:.2f}'),{'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),activeRow=int(np.argsort(scores)[t-1]) if t else None,
+    return scene('Движение по ROC','На каждом шаге порог снижается и включает ещё один объект в тревоги. По горизонтали доля ложных тревог среди исправных, по вертикали полнота. Площадь характеризует ранжирование по всем порогам.',
+        (rf's>{scores[order[0]]:.2f}' if t==0 else rf's\ge {scores[order[t-1]]:.2f}'),{'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),activeRow=int(order[t-1]) if t else None,
         lines=[curve('ROC',fpr,tpr),curve('Случайная', [0,1],[0,1])],focus=[fp/5,tp/5])
 
 
@@ -197,7 +198,7 @@ def losses(rng,t,e,m):
     grid=np.linspace(-3,3,241)
     name,f,df,method=LOSSES[k]
     rows=[(n,float(g(np.array(m))),float(d(np.array(m))),me) for n,g,d,me in LOSSES]
-    return scene('Аппроксимации пороговой потери','Все кривые — функции отступа M. Каждая гладкая потеря не меньше пороговой и убывает с ростом M. Шаг добавляет следующую аппроксимацию. Минимизируя её среднее, получаем метод из последнего столбца таблицы.',
+    return scene('Аппроксимации пороговой потери','Все кривые — функции отступа M. Аппроксимации кроме H лежат не ниже пороговой потери, но V и H имеют излом, а квадратичная Q растёт при M > 1. Шаг добавляет следующую аппроксимацию. Минимизируя её среднее, получаем метод из последнего столбца таблицы.',
         rf'\mathscr L(M)\ge[M<0],\qquad M={m:g}',
         {'Текущая потеря':name,'Значение':rows[k][1],'Производная':rows[k][2],'Метод':method},
         ['Потеря','L(M)','L′(M)','Метод'],rows,activeRow=k,axes=['Отступ M','Потеря'],
@@ -206,7 +207,7 @@ def losses(rng,t,e,m):
         caption=['Добавляем потерю',f'{name}: L({m:g}) = {rows[k][1]:.3f}, L′ = {rows[k][2]:.3f}. Ведёт к методу: {method}.'])
 
 
-@register('03.15',4,tau=('Регуляризация τ',.01,0,1,.01))
+@register('03.15',3,tau=('Регуляризация τ',.01,0,1,.01))
 def combos(rng,t,e,tau):
     """Slide 48: a method is a set of choices. Four losses on the same data."""
     from sklearn.datasets import make_blobs

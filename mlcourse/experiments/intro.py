@@ -32,7 +32,7 @@ def robot(rng,t,e,front,left,limit):
             parts=[(x0,x1,y0,min(y1,h)),(x0,x1,max(y0,h),y1)]
         for child,bounds in zip((tree.children_left[node],tree.children_right[node]),parts):
             stack.append((child,*bounds,level+1))
-    return scene('Развилка у стены','Крест — текущий запрос. Фон показывает решение дерева. Синий пунктир отмечает новые вопросы дерева. Вдоль горизонтали отложено расстояние впереди, вдоль вертикали — слева. Контроль составляют последние 1 956 наблюдений.',
+    return scene('Развилка у стены','Крест — текущий запрос (впереди, слева). Точки — 90 записей журнала с командами оператора. Фон и синий пунктир — области и вопросы дерева, оранжевая линия — порог вашего правила. Вдоль горизонтали отложено расстояние впереди, вдоль вертикали — слева. Контроль составляют последние 1 956 наблюдений.',
             r'f(x)=\operatorname{tree}(x_1,x_2)',{'Глубина':model.get_depth(),'Ваше правило':actions[rule],'Дерево':actions[names[pred]],'Правило на контроле':np.mean(y.iloc[3500:].to_numpy()==np.where(X[3500:,0]<=limit,'Sharp-Right-Turn','Move-Forward')),'Дерево на контроле':model.score(X[3500:],codes[3500:])},
             ['Метка','Решение','Объектов'],[(j,actions[n],sum(codes==j)) for j,n in enumerate(names)],
             splits=splits,depth=depth,classNames=[actions[n] for n in names],points=np.c_[X[i],codes[i]],focus=[front,left],heat=field(model.predict,(0,3,0,2)),lines=[dict(curve('Порог правила',[limit,limit],[0,2]),color=4)])
