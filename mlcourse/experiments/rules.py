@@ -98,7 +98,7 @@ def forest(rng,t,e,depth,alpha,final,n=None,m=None,boot=None):
         count=tree.get_n_leaves()
         risk=d.impurity[mask]@d.weighted_n_node_samples[mask]/len(x)
         train,val=tree.score(x,y),tree.score(u,v)
-        return scene('Сколько листьев оставить?','Фон показывает класс в листе. Точки — обучающие объекты. Значение риска R определяется примесью Джини. Полосы показывают долю верных ответов. Откройте тест только после выбора штрафа по 30 строкам валидации.',
+        return scene('Размер дерева после усечения','Фон показывает класс в листе. Точки — обучающие объекты. Значение риска R определяется примесью Джини. Полосы показывают долю верных ответов. Откройте тест только после выбора штрафа по 30 строкам валидации.',
             rf'R_\alpha(T)={risk:.5f}+{alpha:g}\cdot {count}={risk+alpha*count:.5f}',
             {'Листьев':count,'R':risk,'Штраф':alpha*count,'Обучение':train,'Валидация':val,'Тест':tree.score(test_x,test_y) if final else 'скрыт'},
             ['Лист','Строк','Джини','Вклад в R'],[[i+1,d.n_node_samples[k],d.impurity[k],d.impurity[k]*d.n_node_samples[k]/len(x)] for i,k in enumerate(np.flatnonzero(mask))],

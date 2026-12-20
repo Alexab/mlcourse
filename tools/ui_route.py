@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import sqlite3
 import time
+import sys
 import subprocess
 import ast
 from contextlib import closing
@@ -18,7 +19,8 @@ from mlcourse.courseware import UNITS
 def check():
     out=Path('artifacts')
     latest=out/'MLCourse Класс № 3 Offline'/'MLCourse-current.txt'
-    folder=Path(latest.read_text(encoding='utf-8-sig'))
+    from_source='--source' in sys.argv
+    folder=Path(__file__).resolve().parents[1] if from_source else Path(latest.read_text(encoding='utf-8-sig'))
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         # A ready profile skips the first-start form.
         (Path(home)/'progress').mkdir(parents=True)
@@ -30,13 +32,13 @@ def check():
         page.on('pageerror',lambda e:failures.append(str(e)))
         page.on('console',lambda msg:failures.append(msg.text) if msg.type in ('warning','error') else None)
         page.route('https://**',lambda route:route.abort())
-        cmd=[folder/'python'/'python.exe','-I','-X','utf8','-m','mlcourse','--home',home,'--no-browser']
+        cmd=([sys.executable] if from_source else [folder/'python'/'python.exe','-I'])+['-X','utf8','-m','mlcourse','--home',home,'--no-browser']
         with subprocess.Popen(cmd,cwd=folder,encoding='utf8',stdout=subprocess.PIPE) as p:
             try:
                 url=p.stdout.readline().strip().split('#')[0]+'#'
                 print('Testing',folder,flush=True)
                 def tab(name):
-                    page.wait_for_selector('#formula .katex',state='attached')
+                    page.wait_for_selector('#source',state='attached')
                     page.locator(f'[data-tab="{name}"]').click()
                     page.wait_for_selector(f'[data-page][id="{name}"]:visible')
                 times=[]
@@ -97,7 +99,7 @@ def check():
                 page.click('#exit')
                 p.wait(timeout=12)
                 assert p.returncode==0
-                print('36/36 extra, browser diagnostics',failures)
+                print(sum(u['route']=='extra' for u in UNITS.values()),'extra, browser diagnostics',failures)
                 assert not failures
             except Exception:
                 print(page.url,failures,flush=True)

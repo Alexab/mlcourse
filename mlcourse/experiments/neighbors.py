@@ -75,7 +75,7 @@ def knn(rng,t,e,k,mode,data,u,v):
     count=min(k,t)
     contributions=w[0,idx[:count]]@np.eye(2)[y[idx[:count]]]
     partial_a,partial_b=contributions
-    return scene('Кто определяет ответ?', 'Серая область ничьей не получает класс. В начале связи скрыты. Шаги 1…k открывают их по рангу. Итог учитывает все k. На 120 точках увеличивайте k и следите, как граница становится глаже.',
+    return scene('Вклад соседей в решение', 'Серая область ничьей не получает класс. В начале связи скрыты. Шаги 1…k открывают их по рангу. Итог учитывает все k. На 120 точках увеличивайте k и следите, как граница становится глаже.',
         rf'\Gamma_A^{{({count})}}={partial_a:.3f},\quad\Gamma_B^{{({count})}}={partial_b:.3f}',
         {'Фактическое k':k,'Решение':{0:'A',1:'B',-1:'ничья'}[winner(s)[0]],'Перевес A':a-b,'Открыто A':partial_a,'Открыто B':partial_b},
         ['№','Класс','d','Ранг','Вес'],[(i+1,'AB'[j],r,l+1,z) for i,j,r,l,z in zip(ids,y,dist[0],idx.argsort(),w[0])],
@@ -118,7 +118,7 @@ def cv(rng,t,e,k,mode,view):
     predictions=[votes(d,y,j,0)[1].argmax(1) for j in range(1,12)]
     pred=predictions[k-1]
     sel=np.argsort(d[t])[:k]
-    return scene('Кто попал в обучение?', 'Крестом отмечен проверяемый объект. При равном числе голосов здесь выбирается A. Идентификаторы блоков начинаются с нуля.',
+    return scene('Разделение объектов при проверке', 'Крестом отмечен проверяемый объект. При равном числе голосов здесь выбирается A. Идентификаторы блоков начинаются с нуля.',
         rf'E={int((pred!=y).sum())}/20',{'Ошибок':sum(pred!=y),'Ошибка':np.mean(pred!=y),'Номер блока':int(groups[t]) if mode!=2 else 'нет'},
         ['№','Блок','Класс','Прогноз'],[(i+1,g if mode!=2 else '—','AB'[a],'AB'[b]) for i,(g,a,b) in enumerate(zip(groups,y,pred))],
         axes=['Признак 1','Признак 2'],classNames=['A','B'],points=np.c_[x,y],focus=x[t],links=[[x[t],x[i]] for i in sel],active=t,
@@ -203,7 +203,7 @@ def stolp(rng,t,e,mode,h,delta,sample):
         frames.append((weights.copy(),selected))
     weights,last=frames[min(t,step)]
     v=sign*weights
-    return scene('Чей голос усиливаем?' if mode else 'Сколько объектов оставить?',
+    return scene('Усиление голоса соседа' if mode else 'Число отобранных объектов',
         ('Усиливаем точку с наименьшим неположительным отступом. Эталоны — точки с положительным весом.' if mode else 'Начинаем с точки с наибольшим отступом LOO в каждом классе.')+
         ' В формуле y = 0 для A и 1 для B. Текущий M — перевес своего класса с учётом весов. Отступ LOO вычислен без самой точки при единичных весах и поделён на сумму голосов.',
         rf'\Gamma_A-\Gamma_B=\sum_i \gamma_i(1-2y_i)K(d_i/{h})',
@@ -303,7 +303,7 @@ def bandwidth(rng,t,e,kind,adapt,k):
     table=np.array([[loo(h,kk) for kk in range(5)] for h in grid])
     best=[grid[np.nanargmin(table[:,kk])] for kk in range(5)]
     view=min(t,2)
-    return scene('Что важнее: ядро или ширина?','100 зашумлённых измерений волны. Три кривые — оценки Надарая — Ватсона при h = 0,1, 1 и 3. Ядро меняет гладкость кривой, ширина — её точность. Внизу — ошибка LOO по ширине для всех пяти ядер: минимумы почти совпадают по высоте.',
+    return scene('Форма ядра и ширина окна','100 зашумлённых измерений волны. Три кривые — оценки Надарая — Ватсона при h = 0,1, 1 и 3. Ядро меняет гладкость кривой, ширина — её точность. Внизу — ошибка LOO по ширине для всех пяти ядер: минимумы почти совпадают по высоте.',
         r'\operatorname{LOO}(h)=\frac1n\sum_{i=1}^n\big(a_h(x_i;X\setminus x_i)-y_i\big)^2',
         {'Лучшая h для ядра':best[kind],'LOO в минимуме':np.nanmin(table[:,kind]),'Разброс минимумов по ядрам':np.nanmax(np.nanmin(table,0))-np.nanmin(np.nanmin(table,0))},
         ['Ядро','Лучшая h','Минимум LOO'],[(KERNELS[kk],best[kk],np.nanmin(table[:,kk])) for kk in range(5)],activeRow=kind,

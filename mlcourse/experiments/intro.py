@@ -82,7 +82,7 @@ def _sine(n=10,noise=.2,seed=11):
     return x,np.sin(2*np.pi*x)+r.normal(0,noise,n)
 
 
-@register('01.02',10, mode=('Как отвечать между узлами',0,['Ломаная через точки','Ближайшая точка','Гладкая кривая']),q=('Новая точка x',.35,0,1,.01))
+@register('01.02',10, mode=('Прогноз между узлами',0,['Ломаная через точки','Ближайшая точка','Гладкая кривая']),q=('Новая точка x',.35,0,1,.01))
 def memorize(rng,t,e,mode,q):
     x,y=_sine()
     smooth=np.polynomial.Polynomial.fit(x,y,3)
@@ -98,7 +98,7 @@ def memorize(rng,t,e,mode,q):
     grid=np.linspace(0,1,301)
     new=np.mean((predict(shown)-v[:t])**2) if t else 'шаг 1'
     rows=[[i+1,a,b,predict(a),(predict(a)-b)**2] for i,(a,b) in enumerate(zip(u[:t],v[:t]))]
-    return scene('Запомнить или обобщить?','Синие точки — 10 известных измерений. Шаг добавляет новое измерение (оранжевый квадрат), которого не было в выборке. Крест — ответ в выбранной точке x.',
+    return scene('Запоминание выборки и прогноз между узлами','Синие точки — 10 известных измерений. Шаг добавляет новое измерение (оранжевый квадрат), которого не было в выборке. Крест — ответ в выбранной точке x.',
         r'\hat y(x)=\begin{cases}\text{значение из таблицы},&x=x_i\\\text{?}&x\ne x_i\end{cases}' if mode<2 else r'\hat y(x)=w_0+w_1x+w_2x^2+w_3x^3',
         {'MSE на известных точках':np.mean((predict(x)-y)**2),'MSE на новых точках':new,'Ответ в x':float(predict(q))},
         ['№','x','Измерение','Ответ','Квадрат ошибки'],rows,activeRow=max(0,t-1),
@@ -160,7 +160,7 @@ def tasks(rng,t,e,kind,theta,k):
         points=np.c_[X,lab],centers=model.cluster_centers_,heat=field(model.predict))
 
 
-@register('01.04',5, view=('Что показать',0,['Прямая и остатки','Признаки x, x², 1','Признаки x, sin x, 1','Классификация: отступ']),slope=('Наклон',.8,-1,2.5,.05),b=('Сдвиг',.2,-2,3,.1),noise=('Выброс',0,-4,4,.2))
+@register('01.04',5, view=('Представление',0,['Прямая и остатки','Признаки x, x², 1','Признаки x, sin x, 1','Классификация: отступ']),slope=('Наклон',.8,-1,2.5,.05),b=('Сдвиг',.2,-2,3,.1),noise=('Выброс',0,-4,4,.2))
 def errors(rng,t,e,view,slope,b,noise):
     if view in (1,2):
         r=np.random.default_rng(24)
@@ -290,7 +290,7 @@ def metrics(rng,t,e,p,cost,source):
     prices=np.r_[sum(~y),sum(~y)+np.cumsum(jumps)]
     cut=np.r_[0,np.repeat(values,2),1.05]
     explain='По горизонтали — порог, по вертикали — цена. Крест обозначает выбранный порог. В матрице строки задают факт, столбцы — решение. Основной класс — болезнь (отказ): пропуск — ошибка I рода, ложная тревога — II рода.'
-    return scene('Чему равна цена тревоги?',explain+' Условие тревоги — оценка не меньше порога. Пока порог остаётся в промежутке между соседними баллами, решения не меняются. В AI4I балл по моменту не калиброван.',
+    return scene('Цена ошибок при разных порогах',explain+' Условие тревоги — оценка не меньше порога. Пока порог остаётся в промежутке между соседними баллами, решения не меняются. В AI4I балл по моменту не калиброван.',
         rf'C={fp}+{cost}\cdot {fn}={fp+cost*fn}',
         {'Accuracy':(tp+tn)/len(y),'Accuracy «всегда норма»':np.mean(~y),'Precision':prec,'Recall':recall,'F1':ratio(2*tp,2*tp+fp+fn),'Цена':fp+cost*fn},
         ['Порог','TP','FP','FN','TN','Цена'],[[k,*row,row[1]+cost*row[2]] for k,row in zip(grid,counts_all)],active=round(p*20),

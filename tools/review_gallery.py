@@ -45,7 +45,7 @@ def generate():
     data=[]
     for k,u in UNITS.items():
         r=READING[k]
-        data.append(dict(id=k,title=u['title'],old=PREVIOUS[k],guide=r['guide'],outcome=r['result'],
+        data.append(dict(id=k,title=u['title'],old=PREVIOUS[k],guide=r.get('guide',''),outcome=r['result'],
                          source=SOURCES['teaching_'+r['ref']]['title'],
                          before=capture('dev5',PREVIOUS[k]),after=capture('dev6',k)))
     assert len(set(PREVIOUS.values()))==103

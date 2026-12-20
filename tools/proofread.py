@@ -52,7 +52,7 @@ def main():
             page.evaluate("document.fonts.ready")
             data['body']=capture(page,dest,'body','#theory','.takeaway')
             # Include an early step before fast convergence and the class transition in LDA/QDA.
-            lim=int(page.get_attribute('#step','max'))
+            lim=int(page.get_attribute('#step','max')) if page.locator('#step').count() else 0
             extra = {1} if lim>2 else set()
             if key in ('06.08','06.07','06.09'): extra.add(22)
             if key=='03.02': extra.add(8)
@@ -124,7 +124,7 @@ def calculations():
     with visit() as (page,go):
         for key in sys.argv[2:] or UNITS:
             go(key)
-            limit = int(page.get_attribute('#step','max'))
+            limit = int(page.get_attribute('#step','max')) if page.locator('#step').count() else 0
             if not limit:
                 continue
             step = max(1,limit//2)

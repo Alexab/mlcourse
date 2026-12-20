@@ -102,7 +102,8 @@ class Service:
                 db.log(key,b['action'],min(15,max(0,float(b.get('duration',0)))))
                 return dict(ok=True)
             if op=='remember':
-                db.update(a,state=exp.restore(b['state']),note=b['note'][:6000])
+                state=exp.restore(b['state']) if UNITS[key].get('interactive',True) else {}
+                db.update(a,state=state,note=b['note'][:6000])
                 return dict(ok=True)
             if op=='pin':
                 db.pin(key,b['label'],exp.evaluate(b['state']))

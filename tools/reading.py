@@ -17,7 +17,7 @@ def visit():
         def go(k):
             p.goto(f'http://127.0.0.1:{server.server_port}/#lesson/'+k)
             p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
-            p.wait_for_selector('#formula .katex')
+            p.wait_for_selector('#formula .katex' if UNITS[k].get('interactive',True) else '#explanation table')
             p.evaluate('document.fonts.ready')
         try:yield p,go
         finally:
@@ -73,6 +73,7 @@ def audit():
     print('Totals',len(stats),'wide',sum(bool(s['formulas']) for s in stats.values()),'errors',[(k,v['diagnostics']) for k,v in stats.items() if v['diagnostics']])
     sheets(dest)
 def collect_plots(p,folder):
+    if not p.locator('#step').count():return []
     # Exclude floating toolbar overlays from element captures only. Full-page
     # captures retain the student's actual viewport, text and navigation.
     original=p.viewport_size

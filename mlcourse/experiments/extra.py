@@ -49,7 +49,7 @@ def first_fit(rng,t,e,n,shift):
     a,b=np.linalg.lstsq(np.c_[x[:n],np.ones(n)],train,rcond=None)[0]
     fit=a*x+b
     shown=np.r_[train,y[n:]]
-    return scene('Совпадают ли строки?','Круги — переданные в обучение ответы, квадраты — неизменённый контроль. Сдвиг циклически переставляет только метки обучения. Длины таблиц остаются прежними.',
+    return scene('Соответствие признаков и ответов','Круги — переданные в обучение ответы, квадраты — неизменённый контроль. Сдвиг циклически переставляет только метки обучения. Длины таблиц остаются прежними.',
                  rf'\hat y={a:.3f}x+({b:.3f})',
                  {'MSE на контроле':np.mean((fit[n:]-y[n:])**2),'MSE среднего':np.mean((train.mean()-y[n:])**2)},
                  ['x','Исходный y','Переданный y','Прогноз','Часть'],
@@ -106,7 +106,7 @@ def svd(rng,t,e,rho,lam=None,rank=None,inverse=False):
         full=np.linalg.pinv(x)@y
         lasso=Lasso(alpha=lam/len(x),max_iter=15000).fit(x,y).coef_ if lam else full
         preds=np.array([x@w for w in (full,ridge,lasso)])
-        return scene('Как штраф меняет прогнозы','На горизонтали номер наблюдения, точки показывают ответы. Линии соединяют прогнозы в порядке строк. Следите за разницей прогнозов и за весами под графиком.',
+        return scene('Влияние штрафа на прогнозы','На горизонтали номер наблюдения, точки показывают ответы. Линии соединяют прогнозы в порядке строк. Следите за разницей прогнозов и за весами под графиком.',
             r'w_\lambda=V\,\mathrm{diag}\left(\frac{s_j}{s_j^2+\lambda}\right)U^\top y' if lam else r'w_0=X^+y',
             {'Эффективная размерность':s@filt,'Пример':t+1,'МНК':preds[0,t],'Ridge':preds[1,t],'LASSO':preds[2,t]},
             ['№','s','Фильтр Ridge','МНК w','Ridge w','LASSO w'],zip(range(1,4),s,filt,full,ridge,lasso),activeRow=-1,
@@ -121,7 +121,7 @@ def svd(rng,t,e,rho,lam=None,rank=None,inverse=False):
         filt=np.divide(s,s*s+lam,out=np.zeros_like(s),where=s>1e-10)
         spectrum.update({'Усечение':((np.arange(3)<rank)&(s>1e-10)).astype(int),'Ridge':s*filt})
     proj=U[:,:rank]@np.diag(s[:rank])@V[:rank]
-    return scene('Что осталось после проекции?','Кольцо отмечает исходную точку, крест — восстановление. Видны две координаты из трёх. Ошибка учитывает все три, включая скрытую.',
+    return scene('Восстановление данных по проекции','Кольцо отмечает исходную точку, крест — восстановление. Видны две координаты из трёх. Ошибка учитывает все три, включая скрытую.',
         rf'X_{{{rank}}}=U_{{{rank}}}\Sigma_{{{rank}}}V_{{{rank}}}^\top',
         {'Доля дисперсии':sum(s[:rank]**2)/sum(s*s),'Ошибка восстановления':np.mean((proj-x)**2),'Пример':t+1,'MSE объекта':np.mean((proj[t]-x[t])**2)},
         list(spectrum),zip(*spectrum.values()),active=t,activeRow=-1,

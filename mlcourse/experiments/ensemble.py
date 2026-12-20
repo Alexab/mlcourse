@@ -114,7 +114,7 @@ def adaboost(rng,t,e,kind,noise,lo,hi):
     def classify(u):
         z=sum((a*m.predict(u) for a,m in models),start=np.zeros(len(u)))
         return np.where(abs(z)<1e-10,-1,z>0)
-    return scene('За кем следит очередной пень?',status+'. Более крупное кольцо означает больший вес. Для AdaBoost среднее exp(−M) равно произведению Z по шагам. Полосы показывают модуль отступа. Оранжевый цвет означает отрицательный отступ.'+(' В комитете голоса равны.' if kind else '')+(' Ползунки задают границы интервала.' if kind==1 else ''),
+    return scene('Веса объектов на очередном шаге бустинга',status+'. Более крупное кольцо означает больший вес. Для AdaBoost среднее exp(−M) равно произведению Z по шагам. Полосы показывают модуль отступа. Оранжевый цвет означает отрицательный отступ.'+(' В комитете голоса равны.' if kind else '')+(' Ползунки задают границы интервала.' if kind==1 else ''),
         rf'F_{{{len(models)}}}(x)=\sum_{{j=1}}^{{{len(models)}}} \alpha_j b_j(x)' if models else 'F_0(x)=0',
         {'Пней':len(models),'Взвешенная ошибка':rounds[-1][2] if rounds else None,'Последний α':models[-1][0] if models else None,'Ошибок и ничьих':sum(M<=0),'Средняя exp(−M)':np.exp(-M).mean(),**({'Масса ошибок пня':sum(w[target!=models[-1][1].predict(x)])} if models and not kind else {})},
         ['№','y','F','M','Пень','Вес до','Вес далее'],zip(np.arange(1,len(x)+1),target,F,M,

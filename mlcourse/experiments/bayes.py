@@ -38,7 +38,7 @@ def naive(rng,t,e,dup,alpha,obs):
         rows.append(['x₁' if i<dup else 'x₂',*a,*s,expit(s[1]-s[0])])
     j=min(t,len(rows)-1)
     rows=[['−∞' if isinstance(v,float) and np.isneginf(v) else v for v in row] for row in rows]
-    return scene('Как накапливаются свидетельства','По 10 объектов на класс. Первый признак равен 1 у 3 объектов A и 8 объектов B. Второй встречается у 0 и 6. Равные априорные доли. Копии зависимы, модель считает их независимыми. Логарифм нуля здесь равен −∞.',
+    return scene('Накопление свидетельств в пользу класса','По 10 объектов на класс. Первый признак равен 1 у 3 объектов A и 8 объектов B. Второй встречается у 0 и 6. Равные априорные доли. Копии зависимы, модель считает их независимыми. Логарифм нуля здесь равен −∞.',
         rf'\hat p(1)=(m+{alpha})/(10+2\cdot {alpha})',
         {'P(B) после шага':rows[j][-1],'Итог P(B)':rows[-1][-1]},['Признак','P при A','P при B','log A','log B','P(B|x)'],rows,
         active=j,stepLimit=dup,barScale=1,bars=[(str(i+1)+' · '+row[0],row[-1]) for i,row in enumerate(rows)])
@@ -145,7 +145,7 @@ def gaussian_lab(rng,t,e,u,v):
         score+=np.log(density)
         rows.append([labels[j],*density,*score,expit(score[1]-score[0])])
     p=rows[t][-1]
-    return scene('Как меняется оценка класса B',
+    return scene('Изменение оценки класса B',
         'Сначала учитываем только доли классов. С каждым признаком прибавляем к оценке класса логарифм плотности в точке запроса. В последней строке повторяем первую координату, хотя она не даёт новых сведений.',
         r'g_c=\ln\pi_c+\sum_j \ln p(x_j\mid c),\quad P(B\mid x)=\sigma(g_B-g_A)',
         {'Оценка A':rows[t][3],'Оценка B':rows[t][4],'P(B|x)':p,'Класс':'B' if p>.5 else 'A'},

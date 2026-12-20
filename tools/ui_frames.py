@@ -27,7 +27,7 @@ def check():
         def open_page(key,demo=True):
             p.goto(origin+('#demo/' if demo else '#lesson/')+key)
             p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=key)
-            p.wait_for_selector('#formula .katex')
+            p.wait_for_selector('#formula .katex' if UNITS[key].get('interactive',True) else '#explanation table')
 
         report={}
         try:
@@ -51,6 +51,9 @@ def check():
             assert p.url.endswith('#lesson/01.04')
             for k in UNITS:
                 open_page(k)
+                if not UNITS[k].get('interactive',True):
+                    assert not p.locator('.lab').count()
+                    continue
                 # Exercise the real playback timer, then advance manually.
                 if p.is_visible('#play'):
                     p.select_option('#speed','600')

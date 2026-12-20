@@ -88,12 +88,12 @@ def blocks(key,body):
     for i,line in enumerate(lines):
         kind='heading' if line.startswith('### ') else 'formula' if line.startswith('$') else 'text'
         add(kind,line)
-        if (key=='02.02' and 'будет ничья' in line) or (key=='01.05' and 'Мы этого не знаем' in line):
+        if (key=='02.02' and 'будет ничья' in line) or (key=='01.05' and lines[i-1]=='### Сигнал и шум'):
             add('figure',next(figures,None))
         if i and lines[i-1].startswith('$') and kind=='text' and not (key=='03.08' and 'логитом' in line) and key!='01.05':
             add('figure',next(figures,None))
     for widget in figures:add('figure',widget)
-    add('model',info['guide'])
+    if UNITS[key].get('interactive',True):add('model',info['guide'])
     add('detail',key if key in DETAILS else None)
     add('python',key)
     add('question',key)

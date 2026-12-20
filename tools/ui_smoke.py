@@ -30,14 +30,18 @@ def check(all_pages):
                 if k.endswith('.01'):print(k,flush=True)
                 page.goto(url+'lesson/'+k)
                 page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
-                page.wait_for_selector('#formula .katex')
-                assert page.locator('#graphic').inner_html(), k
-                if page.is_enabled('#next'):
-                    page.click('#next')
+                if not UNITS[k].get('interactive',True):
+                    assert not page.locator('.lab,.studyGuide,#predict').count()
+                    assert page.locator('#explanation table').last.locator('tbody tr').count()==5
                 else:
-                    assert page.get_attribute('#step','max')=='0',k
-                if k in ['02.02','03.08','05.06','11.03']:
-                    page.screenshot(path=output/(k+'.png'))
+                    page.wait_for_selector('#formula .katex')
+                    assert page.locator('#graphic').inner_html(), k
+                    if page.is_enabled('#next'):
+                        page.click('#next')
+                    else:
+                        assert page.get_attribute('#step','max')=='0',k
+                    if k in ['02.02','03.08','05.06','11.03']:
+                        page.screenshot(path=output/(k+'.png'))
                 blocks=page.locator('#explanation .derivation')
                 assert blocks.count()==len(DETAILS.get(k,[])),k
                 blocks.evaluate_all("ds=>ds.forEach(d=>{d.open=true;d.querySelector('.reason').open=true})")

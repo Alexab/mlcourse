@@ -163,9 +163,9 @@ function demos(){
  ${[...new Set(course.units.map(u=>u.id.split('.')[0]))].map(m=>`<details class="chapter" ${group(m)[0].route==='core'?'open':''}><summary>${m} · ${group(m)[0].module}</summary>${group(m).map(u=>line(u,'demo')).join('')}</details>`).join('')}</div>`
 }
 function help(){
- root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Как заниматься</h2>
- <p>Занятие состоит из двух частей: «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее»; «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
- <p>В теории перед интерактивом сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение; подсказка стоит у первого упоминания термина на странице.</p>
+ root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Работа с курсом</h2>
+ <p>Основное занятие состоит из двух частей: «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее»; «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
+ <p>В занятиях с интерактивом перед ним сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение. Подсказка стоит у первого упоминания термина на странице.</p>
  <p>В практике три задания с числами и два вопроса на понимание. Вводите числа с точкой или запятой и округляйте до четырёх знаков после запятой. Занятие засчитывается, когда верны все ответы. В занятиях с программным заданием ответом служит последнее число из запуска Python: редактор открыт прямо под этим заданием. В остальных занятиях пример расчёта на Python свёрнут в конце практики. «Новый вариант заданий» даёт те же задания с другими числами. В поле «Наблюдения» запишите, что вы изменили и что получилось; текст входит в отчёт. Дополнительные занятия завершаются записью наблюдения.</p>
  <p>Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
  <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Меню ⚙ содержит профиль, служебный журнал и выход из сервиса. Журнал записывает действия, ответы системы, ошибки и зависания страницы без текста программ и ответов; если что-то работает не так, скачайте его там и передайте преподавателю.</p>
@@ -295,6 +295,7 @@ function showResult(c,s){
        (engine==='logistic_plane'&&!p.mode&&el.dataset.key==='y')||
        (engine==='embedding'&&(p.part?['window','target','eta']:['neg','rate']).includes(el.dataset.key))||
        (engine==='semi'&&!p.mode&&['target','subgroup'].includes(el.dataset.key))||
+       (engine==='folds'&&p.mode===1&&el.dataset.key==='blocks')||
        (engine==='tasks'&&((p.kind!==0&&el.dataset.key==='theta')||(p.kind!==3&&el.dataset.key==='k')))
    el.closest('label').hidden=hidden
  }
@@ -505,7 +506,7 @@ function placeSections(c){
  const u=c.unit
  if(c.demo)return
  const lab=$('.lab'),ex=$('#explanation')
- $('#insertLab').append(lab)
+ if(lab)$('#insertLab').append(lab)
  setupFigures(ex)
  const toc=$('#localContents')
  const headings=all('#explanation>h3,#explanation>.mini h3,#modelTitle,#conclusion')
@@ -532,15 +533,18 @@ async function openLesson(key,demo=false,newTry=false){
  if(r.progress)course.progress=r.progress
  const c=current={...r,demo,hash:location.hash,undo:[]},u=c.unit,a=c.attempt
 
- const initial=await call('scene',{state:{seed:demo?0:a.seed}})
- c.initial=structuredClone(initial.state)
- const result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
+ const interactive=u.interactive!==false
+ let result
+ if(interactive){
+   const initial=await call('scene',{state:{seed:demo?0:a.seed}})
+   c.initial=structuredClone(initial.state)
+   result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
+ }
  if(current!==c)return
  const {part:m}=itinerary(c)
  document.title=key+' · '+u.title+' — MLCourse'
  const back=backlinks.get(c.hash)
- const interactive=u.interactive!==false
- root.className=demo?'demo':''
+ root.className=demo?(interactive?'demo':'demo staticLesson'):''
  root.innerHTML=`${directions(c)}<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
  <div class="row">${back?`<a id="lessonReturn" href="${esc(back)}">↩ Вернуться к ${unit(back.split('/')[1]).id}</a>`:''}
  ${itinerary(c).custom?`<a href="#${demo?'demo':'lesson'}/${key}">Выйти из маршрута</a>`:''}${demo?`<a class="btn" id="leaveDemo" href="${esc(lastRead||'#lesson/'+key)}">← ${lastRead?'К занятию '+lastRead.split('/')[1]:'Открыть занятие '+key}</a><button id="fullscreen">На весь экран</button>`:''}</div></div>
@@ -550,18 +554,18 @@ async function openLesson(key,demo=false,newTry=false){
  ${!demo?`<details id="localContents"><summary>Разделы занятия</summary></details>`:''}
  ${!demo&&u.recap.length?`<details class="compact"><summary>Полезно вспомнить · ${u.recap.length}</summary>${u.recap.map(d=>line(unit(d.id))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
  ${u.lab?`<p class="lead">${inline(u.lead)}</p><h2>Задача</h2><p>${esc(u.lab)}</p>`:''}
- ${demo?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка демонстрации · 3–7 мин</summary><p>Перед демонстрацией повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на обсуждение, 2–4 мин на эксперимент, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
- <div class="paper" id="explanation" ${demo?'hidden':''}>${chapterText(u)}
+ ${demo&&interactive?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка демонстрации · 3–7 мин</summary><p>Перед демонстрацией повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на обсуждение, 2–4 мин на эксперимент, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
+ <div class="paper" id="explanation" ${demo&&interactive?'hidden':''}>${chapterText(u)}
  ${demo||!interactive?'':`<section class="studyGuide"><h3 id="guideTitle">Интерактив</h3><p><strong>На графике.</strong> ${inline(u.reading.guide)}</p>${u.experiment?'<p><strong>Задание.</strong> '+inline(u.experiment)+'</p>':''}</section><div id="insertLab"></div>`}
  ${u.details.map(derivation).join("")}
  ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}</div>
- ${demo?`<h3>Проверьте на интерактиве</h3><p>${inline(u.reading.guide)}</p><p>${inline(u.experiment)}</p><button class="inspectModel">Перейти к интерактиву</button>`:''}
+ ${demo&&interactive?`<h3>Проверьте на интерактиве</h3><p>${inline(u.reading.guide)}</p><p>${inline(u.experiment)}</p><button class="inspectModel">Перейти к интерактиву</button>`:''}
  ${u.predict?`<div class="selfcheck"><strong>${demo?'Вопрос для обсуждения':'Вопрос для самопроверки'}</strong><p>${inline(u.predict)}</p></div>`:''}
  ${!demo?`<section class="takeaway"><h3 id="conclusion">Итоги занятия</h3><p>${inline(u.reading.result)}</p></section>${sourcesLine(u)}
  <button class="primary toPractice" data-goto="tasks">${u.lab?'К программе →':'К практике →'}</button>`:''}
  </div>
  ${demo?'<div id="code" data-page hidden></div>':'<div id="tasks" data-page hidden></div>'}</div>
- </div><aside class="lab" tabindex="-1" ${interactive?'':'hidden'}><div class="panel">
+ </div>${interactive?`<aside class="lab" tabindex="-1"><div class="panel">
  <div class="eyebrow">Интерактив</div>
  <div class="row spread"><h2 id="modelTitle"></h2><div class="row"><button id="zoom">Крупнее</button><button id="reset">Сначала</button></div></div>
  <section class="timeline"><div class="player"><button id="previous" title="Шаг назад" aria-label="Шаг назад">‹</button><button id="play" title="Воспроизвести шаги">▶ Пуск</button><button id="next" title="Шаг вперёд" aria-label="Шаг вперёд">›</button><input id="step" aria-label="Шаг интерактива" type="range" min="0" max="${u.steps}"><small id="stepNumber"></small><select id="speed" aria-label="Скорость"><option value="2400">½×</option><option value="1200" selected>1×</option><option value="600">2×</option></select></div>
@@ -572,10 +576,10 @@ async function openLesson(key,demo=false,newTry=false){
  <h3 id="settingsTitle" tabindex="-1">Параметры</h3>
  <div class="knobs" id="knobs"></div>
  <div id="formula"></div><div class="metrics" id="metrics"></div><p id="explain" class="muted"></p>
- ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict">Прогноз: как изменится показатель?</button><div id="forecast"></div></div>':''}
+ ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict">Прогноз</button><div id="forecast"></div></div>':''}
  <details id="tablePanel" open><summary>Вычисления</summary><div id="computation"></div></details>
  <div class="row"><button id="pin">Сохранить результат</button><button id="exportData">Данные ↓</button><button id="importData">Воспроизвести</button><input id="importFile" type="file" accept=".json" hidden><button id="exportPic">График ↓</button></div><div id="pins"></div>
- </div></aside></div>`
+ </div></aside>`:''}</div>`
  placeSections(c)
  if(demo)setupFigures($('#explanation'))
  illustrate(key,$('#explanation .derivation'))
@@ -590,14 +594,17 @@ async function openLesson(key,demo=false,newTry=false){
  if($('.inspectModel'))$('.inspectModel').onclick=()=>jump('.lab')
  if(!demo)all('#theory .item').forEach(el=>el.onclick=()=>backlinks.set(el.hash,c.hash))
  alignRail()
- if(demo)$('#conceal').onclick=()=>{
+ if(demo&&interactive)$('#conceal').onclick=()=>{
    const hidden=root.classList.toggle('conceal')
    $('#conceal').textContent=hidden?'Показать ответ':'Скрыть ответ'
  }
- if(demo)$('#reveal').onclick=()=>{$('#explanation').hidden=!$('#explanation').hidden;$('#reveal').textContent=$('#explanation').hidden?'Открыть объяснение':'Скрыть объяснение'}
- c.state=result.state;c.scene=result
-
- controls(c);showResult(c,result);tasks(c);editor(c);inlineTerms()
+ if(demo&&interactive)$('#reveal').onclick=()=>{$('#explanation').hidden=!$('#explanation').hidden;$('#reveal').textContent=$('#explanation').hidden?'Открыть объяснение':'Скрыть объяснение'}
+ c.state=result?.state??{}
+ if(interactive){
+   c.scene=result
+   controls(c);showResult(c,result)
+ }
+ tasks(c);editor(c);inlineTerms()
  if($('#predict'))$('#predict').onclick=()=>predict(c)
  if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!confirm('Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.'))return;await remember();stop();await openLesson(key,false,true)}
  all('[data-tab]').forEach(x=>x.onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(!busy)switchView(x.dataset.tab)})
@@ -633,7 +640,7 @@ function editor(c){
  const u=c.unit,required=u.tasks.find(q=>q.codeRequired)
  // In a lesson the editor sits inside the practice page: under the code task or in a folded sandbox.
  const host=c.demo?$('#code'):$('#pythonBox')
- const intro=c.demo?'<p>'+inline(u.reading.python||u.reading.guide)+'</p>':
+ const intro=c.demo?'<p>'+inline(u.reading.python||u.reading.guide||u.reading.result)+'</p>':
    u.lab?'':required?'<p>В функции solve замените None выражением через аргументы. При запуске проверим ещё три набора значений.</p>':
    u.example&&!u.reading.code?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p><p>${esc(u.example.reason)} В примере получается ${esc(u.example.answer)}.</p><p>Запустите расчёт, затем измените один входной параметр и объясните изменение числа в выводе.</p>`:
    '<p>'+inline(u.reading.python||'Запустите расчёт, затем измените один входной параметр и объясните изменение числа в выводе.')+'</p>'

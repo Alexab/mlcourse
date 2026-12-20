@@ -86,7 +86,7 @@ def boost_margins(rng,t,e,theta):
     lines=[]
     rows=[[TT,hist[TT][0],hist[TT][1],np.mean(hist[TT][2]<=theta)] for TT in T_GRID]
     first=hist[T_GRID[0]][2]
-    return scene('Почему бустинг не переобучается','AdaBoost над пнями, 200 обучающих объектов, 3 % меток инвертированы. Контроль — 2000 новых объектов. Шаг — число пней T.',
+    return scene('Ошибки обучения и контроля по шагам бустинга','AdaBoost над пнями, 200 обучающих объектов, 3 % меток инвертированы. Контроль — 2000 новых объектов. Шаг — число пней T.',
         r'P[ya(x)<0]\le\nu_\theta+C\sqrt{\frac{\ln|B|\ln\ell}{\ell\theta^2}+\frac1\ell\ln\frac1\eta}',
         {'T':T,'Ошибка на обучении':tr,'Ошибка на контроле':te,'ν_θ':nu,'Минимальный отступ':marg[0]},
         ['T','Обучение','Контроль','ν_θ'],rows,activeRow=t,

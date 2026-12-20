@@ -27,7 +27,8 @@ def test_catalog(tmp_path,monkeypatch):
         visit(k,[])
         if k in labs.LABS:continue
         material=lesson(k,42)
-        for field in ('body','experiment','predict','pitfall'):assert material[field],k
+        for field in ('body','predict','pitfall'):assert material[field],k
+        assert bool(material['experiment'])==UNITS[k].get('interactive',True),k
         assert '$$' in material['body']
         with contextlib.redirect_stdout(io.StringIO()):
             exec(code(k,42),{'__name__':'__main__'})

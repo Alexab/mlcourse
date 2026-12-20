@@ -267,3 +267,4 @@ details.python{margin:24px 0;padding:10px 14px;border:1px solid var(--line);bord
  header{padding-inline:1.6vw;gap:8px}nav{gap:12px}nav a{font-size:14px}
 }
 @media(min-width:671px) and (max-width:860px){.learner{display:none}}
+.demo.staticLesson .study{grid-template-columns:minmax(0,1000px);justify-content:center}

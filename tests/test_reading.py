@@ -16,7 +16,9 @@ def test_reading_order_and_links():
         assert SOURCES['teaching_'+r['ref']]['url'].startswith('https://')
         assert len(page['recap'])==len(u['requires'])
         assert [x['content'] for x in page['blocks'] if x['kind']=='figure']==r.get('figures',[])
-        assert page['blocks'][-1]['kind']=='summary' and r['result'] and r['guide']
+        assert page['blocks'][-1]['kind']=='summary' and r['result'] and 'example' not in r
+        assert bool(r.get('guide'))==u.get('interactive',True)
+        assert any(b['kind']=='model' for b in page['blocks'])==u.get('interactive',True)
         if u['route']=='core':
             assert len(page['tasks'])==3 and page['example']['code']
         if u['route']!='lab':
