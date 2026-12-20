@@ -268,3 +268,13 @@ details.python{margin:24px 0;padding:10px 14px;border:1px solid var(--line);bord
 }
 @media(min-width:671px) and (max-width:860px){.learner{display:none}}
 .demo.staticLesson .study{grid-template-columns:minmax(0,1000px);justify-content:center}
+
+/* Prose tables wrap, numeric computation tables keep each value intact. */
+table.plain th,table.plain td{white-space:normal;overflow-wrap:break-word}
+@media(max-width:670px){
+ .ribbon:has(button:nth-child(12):last-child){display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+ .ribbon>button{min-width:0;padding-inline:0}
+ .reading .tablewrap:has(thead th:nth-child(5)) table.plain{min-width:670px}
+}
+#found .synopsis{display:block;color:var(--muted);font-size:14px;line-height:1.45;margin-top:3px;overflow-wrap:anywhere}
+#found .item>span:nth-child(2){min-width:0}

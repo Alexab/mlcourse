@@ -104,9 +104,9 @@ function inlineTerms(){
  }
 }
 function unit(id){return course.units.find(u=>u.id===id)}
-function line(u,where='lesson',target=null){
+function line(u,where='lesson',target=null,annotate=false){
  let phase=course.progress[u.id]
- return `<a class="item ${current?.unit.id===u.id?'current':''}" href="${target||'#'+where+'/'+u.id}"><span class="num">${u.id}</span><span>${esc(u.title)}</span><small>${phase===3?'✓ ':''}${phase!=null?status(phase)+' · ':''}${u.minutes} мин</small></a>`
+ return `<a class="item ${current?.unit.id===u.id?'current':''}" href="${target||'#'+where+'/'+u.id}"><span class="num">${u.id}</span><span>${esc(u.title)}${annotate&&u.lead?`<span class="synopsis">${inline(u.lead)}</span>`:''}</span><small>${phase===3?'✓ ':''}${phase!=null?status(phase)+' · ':''}${u.minutes} мин</small></a>`
 }
 const group=m=>course.units.filter(u=>u.id.split('.')[0]===m)
 function spark(i){
@@ -150,13 +150,13 @@ function home(){
  <div class="grid">${modules.map((m,i)=>{
  let items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
  return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${items.reduce((x,v)=>x+v.minutes,0)} мин</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
- <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','X'].map(m=>`<a class="card" href="#chapter/${m}"><h3>${m==='X'?'Математика и углубление':m+' · '+group(m)[0].module}</h3><small>${group(m).length} зан. · по выбору →</small></a>`).join('')}</div></div>`
+ <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','X','P'].map(m=>`<a class="card" href="${m==='P'?'#labs':'#chapter/'+m}"><h3>${m==='P'?'Лабораторные работы':m==='X'?'Математика и углубление':m+' · '+group(m)[0].module}</h3><small>${group(m).length} ${m==='P'?'работ':'зан.'} · по выбору →</small></a>`).join('')}</div></div>`
  if(lastRead) $('.hero>div').insertAdjacentHTML('beforeend',`<a class="resume" href="${esc(lastRead)}">К открытому занятию ${unit(lastRead.split('/')[1]).id} ↩</a>`)
  $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
 }
 function chapter(m){
  const items=group(m)
- root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><h1 class="section">${m==='P'?'Лабораторные работы':items[0].module}</h1><p>${m==='P'?'Лабораторные работы с проверкой функций. Сравнения моделей и выводы сохраняются в вашем отчёте.':items[0].route==='core'?'В каждом занятии теория с интерактивом, затем практика: задания, вопросы на понимание и Python.':'Дополнительные занятия не влияют на результат основного курса.'}</p><div class="panel annotated">${items.map(u=>line(u)+(u.lead?`<p class="annotation">${inline(u.lead)}</p>`:'')).join('')}</div></div>`
+ root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><h1 class="section">${m==='P'?'Лабораторные работы':items[0].module}</h1><p>${m==='P'?'Лабораторные работы с проверкой функций. Сравнения моделей и выводы сохраняются в вашем отчёте.':items[0].route==='core'?'В теории разберите примеры и иллюстрации. В практике вас ждут задания, вопросы на понимание и Python.':'Дополнительные занятия не влияют на результат основного курса.'}</p><div class="panel annotated">${items.map(u=>line(u)+(u.lead?`<p class="annotation">${inline(u.lead)}</p>`:'')).join('')}</div></div>`
 }
 function demos(){
  root.innerHTML=`<div class="wrap"><h1>Демонстрации преподавателя</h1><p>Демонстрация начинается с исходных настроек. Расчёты и изменения не сохраняются в профиле студента.</p>${lastRead?`<a class="btn" href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<p>Выберите тему для демонстрации.</p>
@@ -164,7 +164,7 @@ function demos(){
 }
 function help(){
  root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Работа с курсом</h2>
- <p>Основное занятие состоит из двух частей: «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее»; «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
+ <p>Основное занятие состоит из двух частей «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее». «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
  <p>В занятиях с интерактивом перед ним сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение. Подсказка стоит у первого упоминания термина на странице.</p>
  <p>В практике три задания с числами и два вопроса на понимание. Вводите числа с точкой или запятой и округляйте до четырёх знаков после запятой. Занятие засчитывается, когда верны все ответы. В занятиях с программным заданием ответом служит последнее число из запуска Python: редактор открыт прямо под этим заданием. В остальных занятиях пример расчёта на Python свёрнут в конце практики. «Новый вариант заданий» даёт те же задания с другими числами. В поле «Наблюдения» запишите, что вы изменили и что получилось; текст входит в отчёт. Дополнительные занятия завершаются записью наблюдения.</p>
  <p>Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
@@ -732,6 +732,7 @@ function tasks(c){
  if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Наблюдения сохранены')}
  if(!u.tasks.length)return
  if(u.bonus)bonus(c,u.bonus)
+ $('#tasks').append($('#tasks .notes'),$('#afterCheck'))
  all('[data-hint]').forEach(x=>x.onclick=async()=>{
    let i=x.dataset.hint,h=await call('hint',{stage:i})
    $('#hint'+i).innerHTML=`<div class="note">Шаг ${h.level} из 4<p style="white-space:pre-wrap">${esc(h.hint)}</p></div>`
@@ -764,7 +765,7 @@ function reportBody(data){
 async function report(){
  let data={},body='',epoch=0
  root.innerHTML=`<div class="wrap report"><div class="panel noprint" id="reportOptions">
- <div class="row"><label><input id="also" type="checkbox" checked> Дополнения и работы</label><label><input id="notesOpt" type="checkbox" checked> Выводы</label>
+ <div class="row"><label><input id="also" type="checkbox" checked> Дополнения и работы</label><label><input id="notesOpt" type="checkbox" checked> Наблюдения</label>
  <label><input type="checkbox" id="codeOpt"> Мой код</label><label><input type="checkbox" id="drawOpt" checked> Результаты с графиками</label></div>
  <div class="row section"><button id="html">Скачать HTML</button><button id="json">JSON с состояниями</button><button id="print">Печать / PDF</button></div></div><div id="preview"></div></div>`
  const refresh=async()=>{
@@ -1016,9 +1017,9 @@ function contents(c){
  input.oninput=()=>{
     const q=input.value.toLowerCase().trim()
     const html=(items,name,open,route=false)=>{
-      const matches=items.filter(u=>[u.id,u.title,name,...(course.detailTitles[u.id]||[])].join(' ').toLowerCase().includes(q))
+      const matches=items.filter(u=>[u.id,u.title,u.lead,name,...(course.detailTitles[u.id]||[])].join(' ').toLowerCase().includes(q))
       if(!matches.length)return ''
-      return `<details class="chapter" ${open||q?'open':''}><summary>${esc(name)} · ${matches.length}</summary>${matches.map(u=>line(u,mode,route?to(u.id):null)).join('')}</details>`
+      return `<details class="chapter" ${open||q?'open':''}><summary>${esc(name)} · ${matches.length}</summary>${matches.map(u=>line(u,mode,route?to(u.id):null,true)).join('')}</details>`
     }
     const pos=q.match(/^(\d{1,2})\s*\/\s*(\d*)$/)
     const deck=pos?.[1].padStart(2,'0')

@@ -57,6 +57,9 @@ def check():
 
         try:
             go('01.08')
+            p.click('#contents')
+            assert p.locator('#found .synopsis').first.inner_text().strip()
+            p.click('#closeDialog')
             for pos,dest in [('7/024','07.05'),('05/51','05.07'),('09/47','02.09'),('09/54','04.08')]:
                 p.click('#contents')
                 p.fill('#findLesson',pos)

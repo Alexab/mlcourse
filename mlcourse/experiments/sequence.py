@@ -32,7 +32,7 @@ def folds(rng,t,e,mode,blocks,degree):
         classNames=['Обучение','Проверка'],ribbon=['Проверка' if j in held else 'Обучение' for j in range(len(x))],ribbonSteps=owner,
         points=np.c_[x,y,np.isin(range(len(x)),held).astype(int)],axes=['Аргумент','Измерение'],
         links=[[[x[j],y[j]],[x[j],f(x[j])]] for j in held],
-        lines=[*earlier,curve('Полином текущего раунда',grid,f(grid))],caption=['Проверяем блок',f'{i+1} из {n}. Ошибка на его строках {loss:.4f}. Средняя по увиденным строкам {score:.4f}.'])
+        lines=[*earlier,dict(curve('Полином текущего раунда',grid,f(grid)),color=3)],caption=['Проверяем блок',f'{i+1} из {n}. Ошибка на его строках {loss:.4f}. Средняя по увиденным строкам {score:.4f}.'])
 
 
 
