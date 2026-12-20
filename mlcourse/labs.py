@@ -18,7 +18,7 @@ def same(got,want):
 '''%seed+LABS[key]['checks']+'\nprint("Проверены новые примеры и форма результата.")\n'
 
 
-lab(1,'Lab01','Сформируйте в папке работы коллекцию текстовых файлов с воспроизводимыми случайными строками. В solve передаётся список путей Path. Прочитайте все строки файлов в UTF-8 методом splitlines(). Верните четыре числа по всей коллекции в указанном порядке — минимум, максимум и среднее длин строк, затем число вхождений латинской строчной a. Переводы строк не считаются. В проверке всегда есть хотя бы одна строка. Отдельно продумайте случай, когда все файлы пусты.',
+lab(1,'Lab01','Сформируйте в папке работы коллекцию текстовых файлов с воспроизводимыми случайными строками. В solve передаётся список путей Path. Прочитайте все строки файлов в UTF-8 методом splitlines(). Верните четыре числа по всей коллекции в указанном порядке — минимум, максимум и среднее длин строк, затем число вхождений латинской строчной a. Переводы строк не считаются. Если все файлы пусты и строк нет, верните (0, 0, 0.0, 0).',
 '''from pathlib import Path
 import random
 
@@ -43,7 +43,13 @@ for n in (4,13):
     for p,s in zip(paths[:2],values):p.write_text(s,encoding="utf-8")
     lines=[line for s in values for line in s.splitlines()]
     sizes=list(map(len,lines))
-    same(solve(paths),[min(sizes),max(sizes),np.mean(sizes),"".join(lines).count("a")])''')
+    same(solve(paths),[min(sizes),max(sizes),np.mean(sizes),"".join(lines).count("a")])
+empty_paths=[Path(f"пустой_{j}.txt") for j in range(3)]
+for p in empty_paths:p.write_text("",encoding="utf-8")
+same(solve(empty_paths),[0,0,0.0,0])
+nl_path=Path("пустые_строки.txt")
+nl_path.write_text("\\n\\n",encoding="utf-8")
+same(solve([nl_path]),[0,0,0.0,0])''')
 
 lab(2,'Lab02','Для каждой строки Q найдите k ближайших строк X по евклидову расстоянию. При равных расстояниях сохраняйте исходный порядок. Голоса меток y равноправны, при равенстве голосов выбирайте меньшую метку. Верните вектор длины len(Q). На Iris сравните свой результат с библиотечным. Исследуйте k и веса по кросс-валидации.',
 '''import numpy as np
@@ -105,7 +111,8 @@ if __name__=="__main__":
     x=np.sort(rng.normal(size=n));y=rng.integers(0,2,n)
     def impur(y):return 2*y.mean()*(1-y.mean())
     gain=np.array([impur(y)-(i*impur(y[:i])+(n-i)*impur(y[i:]))/n for i in range(1,n)])
-    i=np.argmax(gain.round(12));same(solve(x,y),[(x[i]+x[i+1])/2,gain[i]])''')
+    i=np.argmax(gain.round(12));same(solve(x,y),[(x[i]+x[i+1])/2,gain[i]])
+same(solve(np.array([0.,1.,2.,3.]),np.array([0,1,0,1])),[0.5,1/6])''')
 
 lab(6,'Lab06','Реализуйте гауссовский наивный классификатор с эмпирическими долями классов, дисперсией ddof=0 и добавкой 10⁻⁹ к каждой дисперсии. По X и меткам y (0, 1, …) предскажите одну метку на строку Q. При равенстве оценок выбирайте меньшую метку. Сравните границы с GaussianNB для Iris и синтетических данных. Исследуйте дублирование признака.',
 '''import numpy as np
@@ -158,7 +165,9 @@ if __name__=="__main__":
 '''for d in (2,5):
     x=rng.normal(size=(18,d));y=rng.normal(size=18)
     if d>2:x[:,2]=x[:,0]
-    same(solve(x,y),np.linalg.lstsq(x,y,rcond=None)[0])''')
+    same(solve(x,y),np.linalg.lstsq(x,y,rcond=None)[0])
+x1=rng.normal(size=(12,1));xr=np.hstack([x1,2*x1,-x1]);yr=rng.normal(size=12)
+same(solve(xr,yr),np.linalg.lstsq(xr,yr,rcond=None)[0])''')
 
 lab(9,'Lab09','Получите псевдометки по матрице вероятностей. Если разность двух наибольших значений строго больше порога, верните индекс столбца максимума (от нуля), иначе −1. В векторе ответа по одному числу на каждую строку. Сравните объём разметки и число ошибок при трёх порогах.',
 '''import numpy as np
@@ -224,4 +233,5 @@ if __name__=="__main__":
 '''from scipy.signal import correlate2d
 for n in (2,3,4):
     x=rng.normal(size=(8,9));k=rng.normal(size=(n,2))
-    same(solve(x,k),correlate2d(x,k,mode="valid"))''')
+    same(solve(x,k),correlate2d(x,k,mode="valid"))
+same(solve(np.arange(6.).reshape(2,3),np.array([[2.]])),2*np.arange(6.).reshape(2,3))''')

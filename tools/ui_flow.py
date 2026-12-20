@@ -6,7 +6,7 @@ import json
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 from mlcourse.server import create_server
-from mlcourse.problems import problem
+from mlcourse.problems import BANK, problem
 
 
 def check():
@@ -62,6 +62,7 @@ def check():
             page.click('#dlgOk')
             page.wait_for_function('()=>document.querySelector("#pinA")?.textContent.includes("Мой опыт")')
             tab('tasks')
+            page.wait_for_selector('.py-editor .py-gutter .py-ln')
             page.click('[data-hint="0"]')
             page.wait_for_selector('#hint0 .note')
             a=store.attempt('02.02')
@@ -69,7 +70,8 @@ def check():
                 val=problem('02.02',a['seed'],i)[1]
                 page.fill('#answer'+str(i),f'{val:.5f}'.replace('.',','))
             src=page.input_value('#source')
-            page.fill('#source',src.replace('result = None','result = p*(1-p**(a-1))/(1-p)'))
+            assert page.locator('.py-gutter .py-ln').count()==len(src.split('\n'))
+            page.fill('#source',src.replace('result = None','result = '+BANK['02.02'][1][2][1]))
             page.click('#run')
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("Готово")')
             tab('tasks')
@@ -110,8 +112,14 @@ def check():
             page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
             page.goto(url+'cases')
             page.wait_for_selector('#estimate')
+            page.fill('[data-case-q="q1"]','27')
+            page.check('input[name="case_q_q2"][value="0"]')
+            page.click('#caseCheckBtn')
+            page.wait_for_selector('#caseCheckStatus:not(.bad)')
+            assert 'Все ответы по набору верны' in page.locator('#caseCheckStatus').inner_text()
             page.click('#estimate')
             page.wait_for_selector('#caseResult .matrix')
+            page.wait_for_selector('#caseHistory table')
             assert '2712' in page.locator('#caseResult').inner_text()
             page.select_option('#dataset','meter')
             page.select_option('#estimator','qda')
@@ -179,6 +187,14 @@ def check():
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("ZeroDivisionError")')
             # A traceback may be streamed before the child process exits.
             page.wait_for_selector('#run:enabled')
+            page.wait_for_selector('#tracebackBar:not([hidden]) #tbJumpBtn')
+            page.wait_for_selector('.py-line.is-error[data-line="1"]')
+            page.click('#tbJumpBtn')
+            page.fill('#source','import matplotlib.pyplot as plt\nplt.plot([0,1],[0,1])\nplt.savefig("flow_plot.png")')
+            page.click('#run')
+            page.wait_for_function('()=>document.querySelector("#console").textContent.includes("Готово")')
+            page.wait_for_selector('#labPlots:not([hidden]) img')
+            assert page.locator('#labPlots img').evaluate('el=>el.complete && el.naturalWidth>0')
             page.goto(url+'demo/03.08')
             page.wait_for_selector('#fullscreen')
             page.click('#fullscreen')

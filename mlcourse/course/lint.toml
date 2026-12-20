@@ -4,8 +4,8 @@
 min_core_words = 280
 
 # Choice option length-bias check: "warn" prints diagnostics without failing; "error" fails lint.
-choice_bias_mode = "warn"
-max_choice_bias = 0.45
+choice_bias_mode = "error"
+max_choice_bias = 0.35
 
 # Words that must not appear anywhere in lesson text.
 forbidden = ['\bопыт\w*']

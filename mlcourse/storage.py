@@ -31,13 +31,23 @@ class Store:
                 id INTEGER PRIMARY KEY, unit TEXT, revision TEXT, seed INTEGER,
                 created INTEGER, state TEXT DEFAULT '{}', answers TEXT DEFAULT '{}',
                 hints TEXT DEFAULT '{}', note TEXT DEFAULT '', phase INTEGER DEFAULT 0,
-                job TEXT DEFAULT '', active INTEGER DEFAULT 1);
+                job TEXT DEFAULT '', active INTEGER DEFAULT 1, code_pass TEXT DEFAULT '{}');
             CREATE TABLE IF NOT EXISTS snapshots (
                 id INTEGER PRIMARY KEY, unit TEXT, created INTEGER, label TEXT, state TEXT, metrics TEXT);
             CREATE TABLE IF NOT EXISTS events (
                 created INTEGER, unit TEXT, action TEXT, duration REAL);
-            PRAGMA user_version=1;
+            CREATE TABLE IF NOT EXISTS case_runs (
+                id INTEGER PRIMARY KEY, created INTEGER, type TEXT DEFAULT 'compare',
+                name TEXT, kind TEXT DEFAULT '', split TEXT DEFAULT '',
+                params TEXT DEFAULT '{}', metrics TEXT DEFAULT '{}',
+                answers TEXT DEFAULT '{}', verdict TEXT DEFAULT '{}');
             """)
+            ver=db.execute('PRAGMA user_version').fetchone()[0]
+            cols={r[1] for r in db.execute('PRAGMA table_info(attempts)').fetchall()}
+            if 'code_pass' not in cols:
+                db.execute("ALTER TABLE attempts ADD COLUMN code_pass TEXT DEFAULT '{}'")
+            if ver<2:
+                db.execute('PRAGMA user_version=2')
 
     @contextmanager
     def db(self):
@@ -67,11 +77,11 @@ class Store:
                     (key,rev,seed,int(time.time()))).lastrowid
                 r=db.execute('SELECT * FROM attempts WHERE id=?',(aid,)).fetchone()
             result=dict(r)
-            for k in ['answers','hints','state']:result[k]=json.loads(result[k])
+            for k in ['answers','hints','state','code_pass']:result[k]=json.loads(result.get(k) or '{}')
             return result
 
     def update(self,a,**fields):
-        assert set(fields)<={'answers','state','note','hints','phase','job'}
+        assert set(fields)<={'answers','state','note','hints','phase','job','code_pass'}
         args=[json.dumps(v,ensure_ascii=False) if isinstance(v,dict) else v for v in fields.values()]
         query='UPDATE attempts SET '+','.join(k+'=?' for k in fields)+' WHERE id=? AND active=1'
         with self.db() as db:
@@ -147,15 +157,47 @@ class Store:
             tmp.replace(path)
         return {k:data.get(k,'') for k in ('name','email')}
 
+    def record_case(self,entry_type,name,kind='',split='',params=None,metrics=None,answers=None,verdict=None):
+        with self.db() as db:
+            return db.execute(
+                'INSERT INTO case_runs(created,type,name,kind,split,params,metrics,answers,verdict) VALUES(?,?,?,?,?,?,?,?,?)',
+                (int(time.time()),entry_type,name,kind,split,
+                 json.dumps(params or {},ensure_ascii=False),
+                 json.dumps(metrics or {},ensure_ascii=False),
+                 json.dumps(answers or {},ensure_ascii=False),
+                 json.dumps(verdict or {},ensure_ascii=False))
+            ).lastrowid
+
+    def case_runs(self,name=None):
+        with self.db() as db:
+            if name:
+                rows=db.execute('SELECT * FROM case_runs WHERE name=? ORDER BY id DESC',(name,)).fetchall()
+            else:
+                rows=db.execute('SELECT * FROM case_runs ORDER BY id DESC').fetchall()
+        out=[]
+        for r in rows:
+            d=dict(r)
+            for k in ('params','metrics','answers','verdict'):
+                d[k]=json.loads(d[k] or '{}')
+            out.append(d)
+        return out
+
     def report(self,include_code=False):
         with self.db() as db:
-            rows=[dict(r) for r in db.execute('SELECT unit,id,revision,created,phase,hints,note,seed FROM attempts ORDER BY id DESC')]
+            rows=[]
+            for r in db.execute('SELECT unit,id,revision,created,phase,hints,note,seed,answers,code_pass FROM attempts ORDER BY id DESC'):
+                d=dict(r)
+                d['answers']=json.loads(d.get('answers') or '{}')
+                d['code_pass']=json.loads(d.get('code_pass') or '{}')
+                rows.append(d)
             events=[dict(r) for r in db.execute('SELECT * FROM events ORDER BY created')]
         if include_code:
             for a in rows:
                 path=self.home/'projects'/a['unit']/f"v6-{a['id']}-{a['seed']}"/'main.py'
                 if path.exists():a['code']=path.read_text(encoding='utf-8-sig',errors='replace')[:100000]
-        return dict(profile=self.profile(),progress=self.progress(),attempts=rows,pins=[s for k in {a['unit'] for a in rows} for s in self.pins(k)],events=events)
+        return dict(profile=self.profile(),progress=self.progress(),attempts=rows,
+                    pins=[s for k in {a['unit'] for a in rows} for s in self.pins(k)],
+                    events=events,caseRuns=self.case_runs())
 
     def reset(self):
         path=self.home/'backups'/f'progress-{time.time_ns()}.sqlite'
@@ -167,4 +209,5 @@ class Store:
             db.execute('DELETE FROM attempts')
             db.execute('DELETE FROM snapshots')
             db.execute('DELETE FROM events')
+            db.execute('DELETE FROM case_runs')
         return str(path)
