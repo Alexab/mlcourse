@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import sqlite3
 import time
@@ -17,7 +18,8 @@ def fingerprint(s):
 
 
 class Store:
-    def __init__(self,home):
+    def __init__(self,home, journal=None):
+        self.journal=journal
         self.home=Path(home).resolve()
         for d in ['progress','projects','experiments','results','reports','backups']:
             (self.home/d).mkdir(parents=True,exist_ok=True)
@@ -122,10 +124,28 @@ class Store:
         return [dict(dict(r),state=json.loads(r['state']),metrics=json.loads(r['metrics'])) for r in rows]
 
     def log(self,key,action,duration=0.):
-        if not (self.home/'progress'/'pilot.on').exists():return
         if key not in UNITS or action not in ('open','run','check','pass','hint','new','active','view','prediction'):return
+        if self.journal:self.journal.write('activity',unit=key,action=action,duration=duration)
+        if not (self.home/'progress'/'pilot.on').exists():return
         with self.db() as db:
             db.execute('INSERT INTO events VALUES(?,?,?,?)',(int(time.time()),key,action,duration))
+
+    def profile(self,**change):
+        """Name and optional e-mail of the learner; kept apart from progress, so a reset keeps them."""
+        path=self.home/'progress'/'profile.json'
+        try:data=json.loads(path.read_text(encoding='utf8'))
+        except (OSError,ValueError):data={}
+        if change:
+            name=' '.join(str(change.get('name','')).split())
+            email=str(change.get('email','')).strip()
+            if not 1<=len(name)<=80:raise ValueError('Введите имя: от 1 до 80 знаков.')
+            if email and (len(email)>120 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email)):
+                raise ValueError('Проверьте адрес почты или оставьте поле пустым.')
+            data=dict(name=name,email=email,updated=int(time.time()),created=data.get('created',int(time.time())))
+            tmp=path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
+            tmp.replace(path)
+        return {k:data.get(k,'') for k in ('name','email')}
 
     def report(self,include_code=False):
         with self.db() as db:
@@ -135,7 +155,7 @@ class Store:
             for a in rows:
                 path=self.home/'projects'/a['unit']/f"v6-{a['id']}-{a['seed']}"/'main.py'
                 if path.exists():a['code']=path.read_text(encoding='utf-8-sig',errors='replace')[:100000]
-        return dict(progress=self.progress(),attempts=rows,pins=[s for k in {a['unit'] for a in rows} for s in self.pins(k)],events=events)
+        return dict(profile=self.profile(),progress=self.progress(),attempts=rows,pins=[s for k in {a['unit'] for a in rows} for s in self.pins(k)],events=events)
 
     def reset(self):
         path=self.home/'backups'/f'progress-{time.time_ns()}.sqlite'

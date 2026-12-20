@@ -13,8 +13,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__,problems,labs,transfer,choices
-from .courseware import SLIDE_INDEX,DETAILS,UNITS,SOURCES,GLOSSARY,BASE,ROUTES,lesson,model,code
+from .courseware import LEADS,SLIDE_INDEX,DETAILS,UNITS,SOURCES,GLOSSARY,BASE,ROUTES,lesson,model,code
 from .storage import Store
+from .journal import Journal
 from .runs import Jobs
 from .cases import CASES,compare
 
@@ -24,7 +25,9 @@ UI=BASE/'ui'
 class Service:
     def __init__(self,home):
         self.tray=False
-        self.store=Store(home)
+        self.journal=Journal(home)
+        self.store=Store(home,self.journal)
+        self.journal.started(__version__,self.store.home,self.store.profile())
         self.jobs=Jobs(home)
         self.session=secrets.token_urlsafe(32)
         self.lock=threading.RLock()
@@ -33,9 +36,24 @@ class Service:
         db=self.store
         key=b.get('unit','')
         if op=='course':
-            return dict(units=list(UNITS.values()),sources=SOURCES,glossary=GLOSSARY,
+            return dict(units=[dict(u,lead=LEADS.get(k,'')) for k,u in UNITS.items()],sources=SOURCES,glossary=GLOSSARY,
                         slides=SLIDE_INDEX,detailTitles={k:[d['title'] for d in v] for k,v in DETAILS.items()},
-                        progress=db.progress(),tray=self.tray,version=__version__,routes=ROUTES,cases=CASES,pilot=(db.home/'progress'/'pilot.on').is_file())
+                        progress=db.progress(),tray=self.tray,version=__version__,routes=ROUTES,cases=CASES,pilot=(db.home/'progress'/'pilot.on').is_file(),
+                        profile=db.profile(),run=self.journal.run)
+        if op=='profile':
+            if 'name' in b:
+                with self.lock:profile=db.profile(name=b.get('name',''),email=b.get('email',''))
+                self.journal.write('profile',learner=profile['name'],email=profile['email'])
+            return dict(profile=db.profile())
+        if op=='journal':
+            action=b.get('action','add')
+            if action=='add':return dict(kept=self.journal.client(b.get('tab'),b.get('events')))
+            if action=='info':return dict(bytes=self.journal.size(),folder=str(self.journal.folder),canOpen=os.name=='nt')
+            if action=='export':return dict(text=self.journal.export())
+            if action=='folder' and os.name=='nt':
+                os.startfile(str(self.journal.folder))
+                return dict(ok=True)
+            raise ValueError('Неизвестное действие журнала')
         if op=='case':
             with self.lock:
                 return compare(**b)
@@ -109,6 +127,8 @@ class Service:
                 j=self.jobs.stop(jid) if op=='stop' else self.jobs.public(jid)
                 if j['status']!='running' and not self.jobs.items[jid].get('recorded'):
                     db.log(key,'run',j.get('duration',0))
+                    self.journal.write('run',unit=key,status=j['status'],duration=j.get('duration'),checking=j.get('checking'),
+                                       out=len(j.get('output','')),code=len(self.jobs.items[jid].get('source','')))
                     self.jobs.items[jid]['recorded']=True
                 if key in labs.LABS and j['status']=='ok' and j['checking'] and db.source(a)['text']==self.jobs.items[jid]['source']:
                     if a['phase']<3:db.log(key,'pass')
@@ -153,6 +173,7 @@ class Service:
                 if not all(concept):phase=min(phase,2)
                 answers={**answers,**{'c'+k:v for k,v in picked.items()}}
                 db.log(key,'pass' if phase==3 else 'check')
+                self.journal.write('check',unit=key,verdict=verdict,choices=concept,phase=phase)
                 fields=dict(answers=answers,phase=max(a['phase'],phase))
                 if phase==3 and key in problems.CODE:fields['job']=b['job']
                 if a['phase']<3 or phase==3:db.update(a,**fields)
@@ -199,19 +220,33 @@ def create_server(home,port=0):
                 self.headers.get('X-MLCourse')!=service.session or
                 self.headers.get('Origin',f'http://{self.headers.get("Host")}')!=f'http://{self.headers.get("Host")}'):
                 return self.send({},403)
+            op,unit,start=self.path[5:],None,time.perf_counter()
+            journal=service.journal
+            def note(ok,msg=None):
+                # Polling of a running job and the journal's own batches would only add noise.
+                if op=='journal' or (op=='job' and ok and msg=='running'):return
+                journal.write('api',op=op,unit=unit,ms=round(1000*(time.perf_counter()-start),1),ok=ok,
+                              msg=None if msg=='running' else msg)
             try:
                 size=int(self.headers.get('Content-Length','0'))
                 if size<0 or size>1_000_000:raise ValueError('Слишком большой запрос')
-                op=self.path[5:]
                 if op=='shutdown':
+                    journal.write('stop',why='shutdown')
                     threading.Thread(target=self.server.shutdown,daemon=True).start()
                     return self.send({})
-                self.send(service.api(op,json.loads(self.rfile.read(size))))
+                body=json.loads(self.rfile.read(size))
+                unit=body.get('unit') if isinstance(body,dict) else None
+                result=service.api(op,body)
+                note(True,result.get('status') if op=='job' and isinstance(result,dict) else None)
+                self.send(result)
             except (ValueError,TypeError,KeyError,IndexError,OSError) as exc:
+                note(False,str(exc)[:500] if op=='scene' else type(exc).__name__)
                 self.send({'error':str(exc)},400)
-            except Exception:
+            except Exception as exc:
                 import traceback
                 traceback.print_exc()
+                journal.crash('api '+op,exc)
+                note(False,'500')
                 self.send({'error':'Не удалось выполнить операцию. Проверьте параметры эксперимента.'},500)
 
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
@@ -221,6 +256,8 @@ def create_server(home,port=0):
 
 def serve(home,port,launch,fragment,launcher_ready=False):
     http=create_server(home,port)
+    journal=http.service.journal
+    journal.install_hooks()
     url=f'http://127.0.0.1:{http.server_port}/#{fragment}'
     if launcher_ready:
         http.service.tray=True
@@ -229,7 +266,11 @@ def serve(home,port,launch,fragment,launcher_ready=False):
         print(url,flush=True)
     if launch:webbrowser.open(url)
     try:http.serve_forever()
-    except KeyboardInterrupt:pass
+    except KeyboardInterrupt:journal.write('stop',why='keyboard')
+    except BaseException as exc:
+        journal.crash('serve',exc)
+        raise
     finally:
+        journal.write('stop',why='exit')
         http.service.jobs.close()
         http.server_close()

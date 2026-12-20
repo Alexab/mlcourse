@@ -18,7 +18,7 @@ def main():
     parser=argparse.ArgumentParser(description='MLCourse · локальная лаборатория машинного обучения')
     from . import __version__
     parser.add_argument('--version',action='version',version=f'mlcourse {__version__}')
-    parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','pilot','report','list','help'])
+    parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','pilot','report','list','help','journal'])
     parser.add_argument('option',nargs='?',default='')
     parser.add_argument('--home',type=Path)
     parser.add_argument('--launcher-ready',action='store_true',help=argparse.SUPPRESS)
@@ -59,6 +59,22 @@ def main():
             if ns.option=='off':file.unlink(missing_ok=True)
             if ns.option=='export':print(json.dumps(db.report()['events'],ensure_ascii=False))
             else:print('on' if file.exists() else 'off')
+    elif ns.action=='journal':
+        from .journal import Journal
+        log=Journal(ns.home, read_only=True)
+        if ns.option=='path':print(log.folder)
+        elif ns.option=='export':print(log.export() if log.folder.is_dir() else '',end='')
+        else:
+            if not log.folder.is_dir():
+                print('Журнала пока нет:',log.folder)
+                return
+            s=log.summary()
+            print(f"Журнал: {len(s['files'])} файлов, {s['bytes']/1024:.0f} КБ, {log.folder}")
+            print('События:',', '.join(f'{k} {v}' for k,v in sorted(s['counts'].items())))
+            for r in s['problems']:
+                print(r.get('t'),r['kind'],r.get('op') or r.get('what') or '',r.get('route') or r.get('unit') or '',str(r.get('msg') or r.get('action') or '')[:160].replace('\n',' '))
+            for o in s['open']:
+                print('Открыт раздел без выхода:',o['route'],'с',o['since'],'последняя запись',o['last'],'действие',o['action'])
     else:
         from .server import serve
         serve(ns.home,ns.port,not ns.no_browser and not ns.launcher_ready,fragment,ns.launcher_ready)
