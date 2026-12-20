@@ -130,7 +130,8 @@ export function cartesian(s,edit=false,isometric=false){
   if(s.surface){
     body+=path(d,'white',6)+path(d,'#be4317',3.3)
     for(let [x,y] of l.xy)body+=tag('circle',{cx:X(x),cy:Y(y),r:3.6,fill:'#be4317',stroke:'white'})
-  }else body+=path(d,color(l.color??i),2.6)
+  }else if(l.faint){body+=path(d,color(l.color??i),1.5,{'stroke-opacity':.38});if(!l.label)return}
+  else body+=path(d,color(l.color??i),2.6)
   legend+=`<span><i class="swatch line" style="background:${s.surface?'#be4317':color(l.color??i)}"></i>${esc(l.label)}</span>`
  })
  if(s.cursor!=null)body+=path(`M${X(s.cursor)} ${top}V${bottom}`,'#263b68',2.4,{'stroke-dasharray':'7 4'})
@@ -170,7 +171,7 @@ export function cartesian(s,edit=false,isometric=false){
 }
 
 // Orthographic projection of the same sampled loss as the contour map.
-export function surface(s,angle=-26){
+export function surface(s,angle=64){
  const z=s.heat.z,hi=Math.max(...z.flat())||1,span=s.heat.bounds[1]
  const c=Math.cos(angle*Math.PI/180),d=Math.sin(angle*Math.PI/180)
  const depth=(x,y)=>(x*d+y*c)/span
@@ -201,7 +202,14 @@ export function surface(s,angle=-26){
 export function charts(s,edit,key,angle){
  let html=cartesian(s,edit,/^(11\.01|02\.0[12456]|03\.0[1-5]|04\.0[1-5]|05\.0[12]|X\.07|06\.0[5-8]|07\.|X\.0[13]|X\.1[345]|P\.0[2479])/.test(key))
  if(s.surface)html='<div class="landscape"><div><strong>Поверхность Q(x, y)</strong><div class="mesh">'+surface(s,angle)+'</div></div><div><strong>Вид сверху</strong>'+html+'</div></div>'
- if(s.ribbon)html='<div class="ribbon">'+s.ribbon.map((name,i)=>'<div class="'+(name==='A'||name==='Обучение'?'cool':'warm')+'" style="'+(i===s.divide?'margin-left:20px':'')+'">'+(i+1)+'<br>'+esc(name.length===1?name:name==='Обучение'?'Обуч.':'Пров.')+'</div>').join('')+'</div>'+html
+ if(s.ribbon){
+   // With ribbonSteps a cell is a button that opens the round where this row is held out.
+   const cell=(name,i)=>{
+     const tag=s.ribbonSteps?'button':'div',step=s.ribbonSteps?` type="button" data-step="${s.ribbonSteps[i]}" title="Показать раунд, где строка ${i+1} проверочная"`:''
+     return '<'+tag+step+' class="'+(name==='A'||name==='Обучение'?'cool':'warm')+'" style="'+(i===s.divide?'margin-left:20px':'')+'">'+(i+1)+'<br>'+esc(name.length===1?name:name==='Обучение'?'Обуч.':'Пров.')+'</'+tag+'>'
+   }
+   html='<div class="ribbon">'+s.ribbon.map(cell).join('')+'</div>'+html
+ }
  if(s.vectorStep){
    const {memory:m,gradient:g,total:v,eta}=s.vectorStep
    if(s.state.params.mode===1)html+='<h3>Следующий шаг по пакету</h3>'+table(['Ось','Градиент пакета','Сдвиг'],g.map((x,j)=>['xy'[j],x,-eta*x]))

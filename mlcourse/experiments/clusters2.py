@@ -102,7 +102,7 @@ def _cluster_data():
     return np.vstack([r.normal(m,.55,(12,2)) for m in c])
 
 
-@register('07.06',3,kind=('Расстояние',4,['single','complete','average','centroid','ward']))
+@register('07.06',0,kind=('Расстояние',4,['single','complete','average','centroid','ward']))
 def lw_properties(rng,t,e,kind):
     x=_cluster_data()
     method=['single','complete','average','centroid','ward'][kind]

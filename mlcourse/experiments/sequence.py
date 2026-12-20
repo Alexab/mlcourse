@@ -4,29 +4,35 @@ from scipy.special import expit
 from . import register,scene,curve
 
 
-@register('01.06',11,mode=('Показать',0,['Блоки по шагам','Разброс оценок']),blocks=('Блоки',1,['2','3','4','6','12 · LOO']),degree=('Степень',2,1,5,1))
+@register('01.06',11,mode=('Показать',0,['Блоки по шагам','Разброс оценок']),blocks=('Блоки',1,['2','3','4','6','12 · LOO']),degree=('Степень',3,1,5,1))
 def folds(rng,t,e,mode,blocks,degree):
     if mode==1:
         return _spread(degree)
     x=np.linspace(-1,1,12)
-    y=x**2+.15*np.sin(17*x)
+    # Measurement noise makes the polynomial of each round visibly different.
+    y=x**2+.12*np.random.default_rng(6).standard_normal(12)
     n=(2,3,4,6,12)[blocks]
-    rows=[]
-    for i,held in enumerate(np.array_split(np.arange(len(x)),n)):
+    parts=np.array_split(np.arange(len(x)),n)
+    rows,fits=[],[]
+    for i,held in enumerate(parts):
         train=np.setdiff1d(np.arange(len(x)),held)
         f=np.polynomial.Polynomial.fit(x[train],y[train],degree)
         loss=np.mean((y[held]-f(x[held]))**2)
         rows.append([i+1,len(train),len(held),loss])
+        fits.append(f)
         if i>=t:break
     rows=np.array(rows)
     score=np.average(rows[:,3],weights=rows[:,2])
     grid=np.linspace(-1,1,201)
-    return scene('Кто участвует в обучении?', 'Верхняя лента сохраняет порядок строк. В каждом раунде пересчитываем коэффициенты только по зелёным точкам. Квадраты — отложенный блок.',
+    earlier=[dict(curve('Полиномы прошлых раундов' if j==0 else '',grid,g(grid)),color=2,faint=True) for j,g in enumerate(fits[:-1])]
+    owner=np.concatenate([[k]*len(b) for k,b in enumerate(parts)])
+    return scene('Скользящий контроль по блокам', 'Верхняя лента сохраняет порядок строк; нажмите номер строки, чтобы открыть раунд, где она проверочная. В каждом раунде коэффициенты пересчитываются только по зелёным точкам. Квадраты — отложенный блок, пунктир — их ошибки. Бледные кривые — полиномы прошлых раундов.',
         rf'Q_{{1:{i+1}}}={score:.4f}',{'Проверено':int(rows[:,2].sum()),'Средняя MSE':score,'Обучений':i+1},
         ['Блок','Обучение','Проверка','MSE'],rows,stepLimit=n-1,activeRow=i,
-        classNames=['Обучение','Проверка'],ribbon=['Проверка' if j in held else 'Обучение' for j in range(len(x))],
+        classNames=['Обучение','Проверка'],ribbon=['Проверка' if j in held else 'Обучение' for j in range(len(x))],ribbonSteps=owner,
         points=np.c_[x,y,np.isin(range(len(x)),held).astype(int)],axes=['Аргумент','Измерение'],
-        lines=[curve('Полином по обучающей части',grid,f(grid))],caption=['Проверяем блок',f'{i+1} из {n}. Ошибка на его строках {loss:.4f}. Средняя по увиденным строкам {score:.4f}.'])
+        links=[[[x[j],y[j]],[x[j],f(x[j])]] for j in held],
+        lines=[*earlier,curve('Полином текущего раунда',grid,f(grid))],caption=['Проверяем блок',f'{i+1} из {n}. Ошибка на его строках {loss:.4f}. Средняя по увиденным строкам {score:.4f}.'])
 
 
 
@@ -52,7 +58,7 @@ def _spread(degree):
         ['Повтор','Hold-out','4-fold CV'],np.c_[k,hold,cv],classNames=['Hold-out','4-fold CV'],
         points=np.r_[np.c_[k,hold,np.zeros(20)],np.c_[k+.3,cv,np.ones(20)]],axes=['Номер повтора','Оценка MSE'],
         lines=[curve('Среднее hold-out',[1,20.3],[hold.mean()]*2),curve('Среднее CV',[1,20.3],[cv.mean()]*2)],
-        caption=['Сравниваем разброс',f'Оценки hold-out от {hold.min():.4f} до {hold.max():.4f}, кросс-валидации от {cv.min():.4f} до {cv.max():.4f}.'])
+        caption=['Сравниваем разброс',f'Оценки hold-out от {hold.min():.4f} до {hold.max():.4f}, кросс-валидации от {cv.min():.4f} до {cv.max():.4f}.'],stepLimit=0)
 
 
 @register('03.12',32,kind=('Распределение',0,['Нормальное','Лапласа']),scale=('Масштаб',1,.2,3,.1),obs=('Измерение',2,-3,3,.25))

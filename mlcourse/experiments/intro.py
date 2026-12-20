@@ -114,7 +114,10 @@ def _clouds():
     return X,np.repeat([0,1,2],20)
 
 
-@register('01.03',6, kind=('Тип задачи',0,['Бинарная классификация','Многоклассовая классификация','Регрессия','Кластеризация']),theta=('Порог θ',0,-3,3,.1),k=('Число кластеров',3,2,4,1))
+THRESHOLDS=[-3,-2,-1,0,1,2,3]
+
+
+@register('01.03',6, kind=('Тип задачи',0,['Бинарная классификация','Многоклассовая классификация','Регрессия','Кластеризация']),theta=('Порог θ',-3,-3,3,.1),k=('Число кластеров',3,2,4,1))
 def tasks(rng,t,e,kind,theta,k):
     X,c=_clouds()
     w=np.array([.8,.6])
@@ -126,14 +129,16 @@ def tasks(rng,t,e,kind,theta,k):
             rf'a(x)=\operatorname{{sign}}(s(x)-\theta),\quad \theta={theta:g}',
             {'Ошибок':int(np.sum(pred!=y)),'Пропусков B':int(np.sum((pred==0)&(y==1))),'Ложных B':int(np.sum((pred==1)&(y==0))),'Доля ошибок':np.mean(pred!=y)},
             ['x₁','x₂','Класс','s(x)','Ответ'],[[*p,'AB'[a],v,'AB'[b]] for p,a,v,b in zip(X,y,s,pred)],
-            classNames=['A','B'],points=np.c_[X,y],heat=field(lambda q:(q@w>theta).astype(int)))
+            classNames=['A','B'],points=np.c_[X,y],heat=field(lambda q:(q@w>theta).astype(int)),
+            sweepValues=dict(key='theta',values=THRESHOLDS),
+            caption=['Сдвигаем порог','θ = '+f'{theta:g}'.replace('-','−')+'. '+f'Пропусков B {int(np.sum((pred==0)&(y==1)))}, ложных B {int(np.sum((pred==1)&(y==0)))}, всего ошибок {int(np.sum(pred!=y))}.'])
     if kind==1:
         centers=np.array([X[c==j].mean(0) for j in range(3)])
         pred=((X[:,None]-centers)**2).sum(2).argmin(1)
         return scene('Три класса','Каждый объект относится к одному из трёх классов. Граница составлена из отрезков: точка получает класс ближайшего центра. Число ошибок считают так же, как в бинарной задаче, но матрица ошибок уже 3×3.',
             r'a(x)=\arg\min_{y\in\{A,B,C\}}\|x-\mu_y\|',{'Ошибок':int(np.sum(pred!=c)),'Классов':3},
             ['x₁','x₂','Класс','Ответ'],[[*p,'ABC'[a],'ABC'[b]] for p,a,b in zip(X,c,pred)],
-            classNames=['A','B','C'],points=np.c_[X,c],heat=field(lambda q:((q[:,None]-centers)**2).sum(2).argmin(1)))
+            classNames=['A','B','C'],points=np.c_[X,c],heat=field(lambda q:((q[:,None]-centers)**2).sum(2).argmin(1)),stepLimit=0)
     if kind==2:
         x,y=X[:,0],.9*X[:,0]+.5*X[:,1]
         A=np.c_[x,np.ones_like(x)]
@@ -145,7 +150,7 @@ def tasks(rng,t,e,kind,theta,k):
             r'R^2=1-\frac{\sum_i(y_i-a(x_i))^2}{\sum_i(y_i-\bar y)^2}',
             {'MAE':np.mean(abs(r)),'MSE':np.mean(r**2),'R²':1-np.sum(r**2)/np.sum((y-y.mean())**2)},
             ['x','y','Прогноз','Остаток'],zip(x,y,p,r),points=np.c_[x,y,np.zeros(60)],
-            links=[[[a,b],[a,v]] for a,b,v in zip(x,y,p)],lines=[curve('Модель',grid,wb[0]*grid+wb[1])],axes=['Признак x','Ответ y'])
+            links=[[[a,b],[a,v]] for a,b,v in zip(x,y,p)],lines=[curve('Модель',grid,wb[0]*grid+wb[1])],axes=['Признак x','Ответ y'],stepLimit=0)
     from sklearn.cluster import KMeans
     model=KMeans(k,n_init=1,max_iter=max(1,t),init=X[[0,25,45,55][:k]],random_state=0).fit(X)
     lab=model.predict(X)
@@ -172,7 +177,7 @@ def errors(rng,t,e,view,slope,b,noise):
             rf'a(x)=\theta_1x+\theta_2{name}+\theta_3,\quad \theta=({w[0]:.2f};\ {w[1]:.2f};\ {w[2]:.2f})',
             {'MSE':np.mean(res**2),'MAE':np.mean(abs(res)),'θ₁':w[0],'θ₂':w[1],'θ₃':w[2]},
             ['x','y','Прогноз'],zip(x[::10],y[::10],(F@w)[::10]),points=np.c_[x,y,np.zeros(200)],
-            lines=[dict(curve('Модель',grid,fit),color=2)])
+            lines=[dict(curve('Модель',grid,fit),color=2)],stepLimit=0)
     if view==3:
         x=np.array([-2.5,-1.6,-.9,-.3,.4,.8,1.5,2.4])
         y=np.array([-1,-1,-1,1,-1,1,1,1])
