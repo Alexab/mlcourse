@@ -82,8 +82,8 @@ def check(all_pages):
                 page.set_viewport_size(dict(width=1440,height=940))
                 page.fill('#note','Сохранение наблюдения')
             if all_pages:
-                assert len(illustrations)==10,illustrations
-                print('Opened all',len(UNITS),'lessons and',sum(map(len,DETAILS.values())),'derivations. Charts:',illustrations)
+                assert len(illustrations)>=60,illustrations
+                print('Opened all',len(UNITS),'lessons and',sum(map(len,DETAILS.values())),'derivations. Charts:',len(illustrations))
             for k,sel in [('history','#html'),('help','#terms'),('labs','.item'),('demo/02.02','#reveal')]:
                 page.goto(url+k);page.wait_for_selector(sel)
             assert not errors,errors[:10]

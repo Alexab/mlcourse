@@ -140,6 +140,8 @@ def check():
             p.select_option('[data-key=mode]','1')
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Порог и ориентация')")
             go('X.10')
+            if not p.is_visible('[data-key=xor]'):
+                p.click('#moreKnobs summary')
             p.select_option('[data-key=xor]','1')
             p.wait_for_function("()=>document.querySelector('#metrics').textContent.includes('все равны')")
             assert 'Δ уровня' in p.inner_text('#computation')

@@ -63,13 +63,13 @@ def check():
                   let graphic,description
                   for(let i=0;i<130;i++){
                     if(i){
-                      const old=el('#graphic').firstElementChild
+                      const oldSeq=el('#graphic').getAttribute('data-render-seq')
                       if(i===1){
                         if(!el('#play').innerText.includes('Пуск'))throw Error('Missing start')
                         el('#play').click()
                       }else el('#next').click()
                       const end=performance.now()+8000
-                      while(old===el('#graphic').firstElementChild){
+                      while(oldSeq===el('#graphic').getAttribute('data-render-seq')){
                         if(performance.now()>end)throw new Error('No step '+i)
                         await new Promise(r=>setTimeout(r,5))
                       }
@@ -99,11 +99,13 @@ def check():
                     p.locator('.lab').scroll_into_view_if_needed()
                     p.screenshot(path=out/('end-'+k+'.png'))
                 if k=='03.09':
-                    p.select_option('[data-key=mode]','2')
                     p.wait_for_selector('.player',state='hidden')
-                    assert not p.locator('[data-key=mode] option[value="0"]').count()
+                    assert p.locator('[data-key=mode] option').all_text_contents()==['Softmax','Независимые сигмоиды']
+                    p.select_option('[data-key=mode]','1')
+                    p.wait_for_function("()=>document.querySelector('#metrics')?.textContent.includes('1,707')")
+                    p.wait_for_selector('.player',state='hidden')
                 if k=='03.10':
-                    assert not p.is_visible('[data-key=mode]')
+                    assert not p.locator('[data-key=mode]').count()
                     p.wait_for_selector('.player')
             for key,step in [('01.04',1),('01.05',9),('01.07',11),('03.01',6),('03.02',8),('11.03',3)]:
                 open_page(key,False)

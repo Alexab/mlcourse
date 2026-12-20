@@ -21,11 +21,19 @@ def rule(rng,t,e,u,v,kind,c):
     r=score(u)
     grid=np.unique(np.r_[np.linspace(-3,3,25),u])
     rows=[score(k) for k in grid]
-    return scene('Покрытие правила',[f'x₁ > {u:g}. Второй порог пока не используется.',f'x₁ > {u:g} и x₂ > {v:g}.',f'x₁ > {u:g} или x₂ > {v:g}.',f'Расстояние до ({u:g}, {v:g}) не больше единицы. Ползунки задают центр.'][kind]+' Цветные кольца отмечают покрытие. Класс B положительный. В таблице меняется первая координата порога или центра.',
+    theta=np.linspace(0,2*np.pi,81)
+    rule_lines=[
+        [curve(f'x₁ = {u:g}',[u,u],[-4,4])],
+        [curve(f'x₁ = {u:g}',[u,u],[-4,4]),curve(f'x₂ = {v:g}',[-4,4],[v,v])],
+        [curve(f'x₁ = {u:g}',[u,u],[-4,4]),curve(f'x₂ = {v:g}',[-4,4],[v,v])],
+        [curve('Шар r = 1',u+np.cos(theta),v+np.sin(theta))],
+    ][kind]
+    return scene('Покрытие правила',[f'x₁ > {u:g}. Второй порог пока не используется.',f'x₁ > {u:g} и x₂ > {v:g}.',f'x₁ > {u:g} или x₂ > {v:g}.',f'Расстояние до ({u:g}, {v:g}) не больше единицы. Перетаскивайте крест центра прямо на графике.'][kind]+' Цветные кольца отмечают покрытие. Класс B положительный. Перетаскивайте перекрестие правила прямо на графике.',
         rf'p-Cn={r[1]}-{c}\cdot {r[2]}={r[4]:.3f}',
         {'p':r[1],'n':r[2],'Precision':r[3],'J':r[5],'p-value':r[6]},
         ['Порог','p','n','Точность','p−Cn','J','p-value','Ровно p','√p−√n'],rows,**cloud(x,y,ids,
-        heat=field(lambda a:pred(a,u).astype(int)),emphasis=pred(x,u).astype(int),stepLimit=len(y)-1,active=t%len(y),activeRow=int(np.where(grid==u)[0][0]),
+        heat=field(lambda a:pred(a,u).astype(int)),emphasis=pred(x,u).astype(int),stepLimit=len(y)-1,active=t%len(y),dotParam='__t__',activeRow=int(np.where(grid==u)[0][0]),
+        focus=[u,v],focusParam='u' if kind==0 else ['u','v'],lines=rule_lines,
         inset=[(z[2],z[1]) for z in rows],insetFocus=[r[2],r[1]]))
 
 
@@ -104,7 +112,7 @@ def forest(rng,t,e,depth,alpha,final,n=None,m=None,boot=None):
             ['Лист','Строк','Джини','Вклад в R'],[[i+1,d.n_node_samples[k],d.impurity[k],d.impurity[k]*d.n_node_samples[k]/len(x)] for i,k in enumerate(np.flatnonzero(mask))],
             points=np.c_[x,y],heat=field(tree.predict,(-2,3,-2,2),n=112),classNames=['A','B'],
             stepLimit=0,barScale=1,bars=[('Обучение',train),('Валидация',val)],
-            comparison=dict(title=f'Доля верных ответов по глубине при α = {alpha:g}',axes=['Глубина','Доля верных'],cursor=depth,lines=_depth_curves(x,y,u,v,alpha)))
+            comparison=dict(title=f'Доля верных ответов по глубине при α = {alpha:g}',axes=['Глубина','Доля верных'],cursor=depth,cursorParam='depth',lines=_depth_curves(x,y,u,v,alpha)))
     model=RandomForestClassifier(n_estimators=n,max_depth=depth,max_features=m,bootstrap=bool(boot),ccp_alpha=alpha,random_state=42).fit(x,y)
     j=t%n
     tree=model.estimators_[j]
@@ -190,7 +198,7 @@ def _criteria(P,N,p,n):
 PAIRS=[((50,0),(100,50)),((50,9),(5,0)),((100,0),(140,20))]
 
 
-@register('05.02',2,mode=('Пара правил',0,['Пары слайда','Своя пара']),p1=('p₁',60,0,200,1),n1=('n₁',5,0,100,1),p2=('p₂',120,0,200,1),n2=('n₂',30,0,100,1),eps=('ε',.1,.01,.5,.01),delta=('δ',.05,.01,.3,.01),I0=('Порог −ln h',10,1,40,1))
+@register('05.02',2,True,mode=('Пара правил',0,['Пары слайда','Своя пара']),eps=('ε',.1,.01,.5,.01),delta=('δ',.05,.01,.3,.01),I0=('Порог −ln h',10,1,40,1),p1=('p₁',60,0,200,1),n1=('n₁',5,0,100,1),p2=('p₂',120,0,200,1),n2=('n₂',30,0,100,1))
 def pn_plane(rng,t,e,mode,p1,n1,p2,n2,eps,delta,I0):
     P,N=200,100
     a,b=PAIRS[t] if not mode else ((int(p1),int(n1)),(int(p2),int(n2)))
@@ -206,13 +214,14 @@ def pn_plane(rng,t,e,mode,p1,n1,p2,n2,eps,delta,I0):
     lines=[curve('ε: n = εp/(1−ε)',ps,ps*eps/(1-eps)),curve('δ: p = δℓ',[delta*(P+N)]*2,[0,N]),
            curve(f'−ln h = {I0:g}',ps[~np.isnan(stat)],stat[~np.isnan(stat)]),curve('Пропорция выборки n/p = N/P',ps,ps*N/P)]
     same=[r[0] for r in rows if r[3]=='равны']
-    return scene('Плоскость (p, n)','P = 200 своих и N = 100 чужих объектов. Ось p вправо, n вверх: хорошие правила справа внизу. Таблица сравнивает два правила по восьми критериям.',
+    return scene('Плоскость (p, n)','P = 200 своих и N = 100 чужих объектов. Ось p вправо, n вверх: хорошие правила справа внизу. Перетаскивайте две точки правил прямо на плоскости (p, n) и сравнивайте их по восьми критериям.',
         rf'E=\frac{{n}}{{p+n}}\le{eps:g},\quad D=\frac{{p}}{{\ell}}\ge{delta:g}',
-        {'Правило 1 (p, n)':f'{a[0]}, {a[1]}','Правило 2 (p, n)':f'{b[0]}, {b[1]}','Неразличимы по':', '.join(same) or 'ни одному',
+        {'Правило 1 (p, n)':f'{a[0]}, {a[1]}','Правило 2 (p, n)':f'{b[0]}, {b[1]}','Информативность 1 (−ln h)':ca[5],'Неразличимы по':', '.join(same) or 'ни одному',
          'Правило 1 — ε,δ-закономерность':'да' if a[1]<=eps*sum(a) and a[0]>=delta*(P+N) else 'нет',
          'Правило 2 — ε,δ-закономерность':'да' if b[1]<=eps*sum(b) and b[0]>=delta*(P+N) else 'нет'},
-        ['Критерий','Правило 1','Правило 2','Лучше'],rows,activeRow=0,
-        points=np.array([[a[0],a[1],0],[b[0],b[1],1]]),lines=lines,axes=['p','n'],bounds=[0,P,0,N],
+        ['Критерий','Правило 1','Правило 2','Лучше'],rows,activeRow=0,classNames=['Правило 1','Правило 2'],
+        points=np.array([[a[0],a[1],0],[b[0],b[1],1]]),pointDragParams=dict(params=[['p1','n1'],['p2','n2']],activate={'mode':1}),
+        lines=lines,axes=['p','n'],bounds=[0,P,0,N],
         caption=['Сравниваем пару',f'Правила ({a[0]}, {a[1]}) и ({b[0]}, {b[1]}) неразличимы по критериям: '+(', '.join(same) or 'ни одному')+'. Для любой простой свёртки можно подобрать такой контрпример.'],stepLimit=0 if mode else 2)
 
 
@@ -264,7 +273,9 @@ def _rule_text(b):
 @register('05.04',6)
 def conj_search(rng,t,e):
     x,y=_search_data()
-    box,hist,mask=_greedy(x,y,t)
+    _,full_hist,_=_greedy(x,y,6)
+    max_step=len(full_hist)-1
+    box,hist,mask=_greedy(x,y,min(t,max_step))
     lines=[]
     lo=[max(v,-3.2) for v in box[:,0]];hi=[min(v,3.2) for v in box[:,1]]
     lines=[curve('Граница правила',[lo[0],hi[0],hi[0],lo[0],lo[0]],[lo[1],lo[1],hi[1],hi[1],lo[1]])]
@@ -272,7 +283,7 @@ def conj_search(rng,t,e):
     return scene('Жадный синтез конъюнкции','160 объектов, класс B (основной) сосредоточен в прямоугольнике. Каждый шаг выбирает одну модификацию — добавить или сдвинуть границу по одному признаку — с наибольшей информативностью −ln h. Поиск останавливается, когда улучшений нет.',
         r'R(x)=[\text{пустая конъюнкция}]' if last[1]=='пустая конъюнкция' else rf'R(x)=[{last[1]}]',{'Шаг':last[0],'p':last[2],'n':last[3],'−ln h':last[4],'Последняя модификация':last[5]},
         ['Шаг','Правило','p','n','−ln h','Модификация'],hist,activeRow=len(hist)-1,
-        **cloud(x,y,list(range(len(y))),emphasis=mask.astype(float),lines=lines),stepLimit=len(hist)-1,
+        **cloud(x,y,list(range(len(y))),emphasis=mask.astype(float),lines=lines),stepLimit=max_step,
         caption=['Модифицируем правило',_ru(f'Шаг {last[0]}: {last[5]}. Правило выделяет p = {last[2]} своих и n = {last[3]} чужих, −ln h = {last[4]:.1f}.')])
 
 
@@ -342,8 +353,8 @@ def split_1d(rng,t,e):
         {'Порог':k+.5,'B слева / всего слева':f'{int(y[:k].sum())} / {k}','B справа / всего справа':f'{int(y[k:].sum())} / {Q-k}',
          'Gain (энтропия)':gain(k,1),'Gain (Джини)':gain(k,0),'Лучший порог (энтропия)':ks[np.argmax([gain(j,1) for j in ks])]+.5,'Лучший порог (Джини)':ks[np.argmax([gain(j,0) for j in ks])]+.5},
         ['Порог','B слева','Слева','B справа','Справа','Gain энтропии','Gain Джини'],rows,activeRow=t,
-        points=np.c_[x,np.zeros(Q),y],lines=[curve('Порог',[k+.5]*2,[-1,1])],bounds=[0,21,-1,1],axes=['x',''],
-        comparison=dict(title='Выигрыш от порога',axes=['Порог','Gain'],cursor=k+.5,lines=[curve('Энтропия',ks+.5,[gain(j,1) for j in ks]),curve('Джини 4q(1−q)',ks+.5,[gain(j,0) for j in ks])]),
+        points=np.c_[x,np.zeros(Q),y],lines=[curve('Порог',[k+.5]*2,[-1,1])],cursor=k+.5,cursorParam={'param':'__t__','values':[float(v) for v in ks+.5]},bounds=[0,21,-1,1],axes=['x',''],
+        comparison=dict(title='Выигрыш от порога',axes=['Порог','Gain'],cursor=k+.5,cursorParam={'param':'__t__','values':[float(v) for v in ks+.5]},lines=[curve('Энтропия',ks+.5,[gain(j,1) for j in ks]),curve('Джини 4q(1−q)',ks+.5,[gain(j,0) for j in ks])]),
         caption=['Сдвигаем порог',_ru(f'Порог {k+.5}: слева {int(y[:k].sum())} из {k} класса B, справа {int(y[k:].sum())} из {Q-k}. Выигрыш энтропии {gain(k,1):.3f}, Джини {gain(k,0):.3f}.')])
 
 

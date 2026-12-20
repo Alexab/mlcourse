@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__,problems,labs,transfer,choices
-from .courseware import LEADS,SLIDE_INDEX,DETAILS,UNITS,SOURCES,GLOSSARY,BASE,ROUTES,lesson,model,code
+from .courseware import LEADS,SLIDE_INDEX,DETAILS,UNITS,SOURCES,GLOSSARY,WIDGETS,BASE,ROUTES,lesson,model,code
 from .storage import Store
 from .journal import Journal
 from .runs import Jobs
@@ -79,7 +79,7 @@ class Service:
         key=b.get('unit','')
         if op=='course':
             return dict(units=[dict(u,lead=LEADS.get(k,'')) for k,u in UNITS.items()],sources=SOURCES,glossary=GLOSSARY,
-                        slides=SLIDE_INDEX,detailTitles={k:[d['title'] for d in v] for k,v in DETAILS.items()},
+                        slides=SLIDE_INDEX,detailTitles={k:[d['title'] for d in v] for k,v in DETAILS.items()},widgets=WIDGETS,
                         progress=db.progress(),tray=self.tray,version=__version__,routes=ROUTES,cases=CASES,pilot=(db.home/'progress'/'pilot.on').is_file(),
                         profile=db.profile(),run=self.journal.run)
         if op=='profile':

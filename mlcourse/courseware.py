@@ -30,6 +30,7 @@ ROUTES = {
 }
 READING=json.loads((ROOT/'reading.json').read_text(encoding='utf8'))
 DETAILS=json.loads((ROOT/'details.json').read_text(encoding='utf8'))
+WIDGETS=json.loads((ROOT/'widgets.json').read_text(encoding='utf8'))
 with (ROOT/'slide_review.tsv').open(encoding='utf8',newline='') as stream:
     SLIDE_INDEX={r['slide']:(r['study'],r['topic'],r['visible']=='1',r['unit'])
                  for r in csv.DictReader(stream,delimiter='\t')}
@@ -77,22 +78,18 @@ def code(key,seed):
 
 
 def blocks(key,body):
-    """Preserve mathematical paragraphs and place diagrams after their derivation."""
+    """Preserve mathematical paragraphs and place diagrams at explicit %%mini directives."""
     info=READING[key]
     result=[]
     def add(kind,content):
         if content:result.append(dict(kind=kind,content=content))
     add('scheme',info.get('scheme'))
-    figures=iter(info.get('figures',[]))
-    lines=body.splitlines()
-    for i,line in enumerate(lines):
+    for line in body.splitlines():
+        if line.startswith('%%mini '):
+            add('figure',line[7:].strip())
+            continue
         kind='heading' if line.startswith('### ') else 'formula' if line.startswith('$') else 'text'
         add(kind,line)
-        if (key=='02.02' and 'будет ничья' in line) or (key=='01.05' and lines[i-1]=='### Сигнал и шум'):
-            add('figure',next(figures,None))
-        if i and lines[i-1].startswith('$') and kind=='text' and not (key=='03.08' and 'логитом' in line) and key!='01.05':
-            add('figure',next(figures,None))
-    for widget in figures:add('figure',widget)
     if UNITS[key].get('interactive',True):add('model',info['guide'])
     add('detail',key if key in DETAILS else None)
     add('python',key)
@@ -127,4 +124,8 @@ def validate():
             for dep in u['requires']:
                 if dep not in UNITS:errors.append(f'{key} · неизвестная зависимость {dep}')
         except KeyError:errors.append(f'{key} · нет модели')
+        figs=[l[7:].strip() for l in LESSONS.get(key,'').splitlines() if l.startswith('%%mini ')]
+        if figs!=READING[key].get('figures',[]):errors.append(f'{key} · рассинхрон %%mini и reading.json[figures]')
+        for fid in figs:
+            if fid not in WIDGETS['reading']:errors.append(f'{key} · неизвестный виджет {fid}')
     return errors

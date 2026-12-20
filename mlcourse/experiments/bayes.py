@@ -22,6 +22,7 @@ def bayes(rng,t,e,prior,cost,sigma):
         {'x':q,'P(B|x)':p,'MAP':'B' if p>.5 else 'A','Минимум риска':'B' if cost*p>1-p else 'A','Порог':1/(cost+1)},
         ['Класс','Априорная','Плотность','Совместная','Риск выбора'],[['A',1-prior,norm.pdf(q,-1),a(q),cost*p],['B',prior,norm.pdf(q,1,sigma),b(q),1-p]],
         lines=[curve('πA · p(x|A)',x,a(x)),curve('πB · p(x|B)',x,b(x)),curve('Запрос',[q,q],[0,max(a(x).max(),b(x).max())])],
+        cursor=q,cursorParam={'param':'__t__','values':[-4+i/2 for i in range(17)]},
         markers=[[q,a(q)],[q,b(q)]],barScale=cost,bars=[('Риск A',cost*p),('Риск B',1-p)])
 
 
@@ -53,11 +54,10 @@ def density(rng,t,e,h,kind,adapt):
     return scene('Из точек возникает плотность','Кривая вклада одного наблюдения имеет площадь 1/n. В адаптивном режиме у каждого образца своя ширина по третьему другому соседу. Интеграл на конечном интервале приблизителен.',
         r'\hat p(x)=\sum_iK((x-x_i)/h_i)/(nh_i)',
         {'Площадь на экране':trapezoid(f.sum(0),u),'Ширина выбранного':widths[t]},['x','h','Вклад при x = 0'],zip(x,widths,f[:,240]),active=t,
-        lines=[curve('Оценка',u,f.sum(0)),curve('Вклад',u,f[t]),curve('Эталонная плотность',u,7/12*norm.pdf(u,-1,.35)+5/12*norm.pdf(u,1.5,.6))],points=np.c_[x,np.zeros((len(x),2))])
+        lines=[curve('Оценка',u,f.sum(0)),curve('Вклад',u,f[t]),curve('Эталонная плотность',u,7/12*norm.pdf(u,-1,.35)+5/12*norm.pdf(u,1.5,.6))],points=np.c_[x,np.zeros((len(x),2))],dotParam='__t__')
 
 
-@register('06.08 06.09',43,mode=('Ковариации',1,['Общая LDA','Свои QDA','Диагональные']),rho=('Корреляция',.7,-1,1,.05),lam=('Добавка τ',.05,0,1,.01),out=('Выброс',0,0,6,.25),trim=('Исключить из каждого класса',0,0,3,1))
-def lda(rng,t,e,mode,rho,lam,out,trim):
+def _lda_core(rng,t,e,mode,rho,lam,out,trim,with_tau=True,title='Две модели рассеяния'):
     # The paired LDA/QDA lessons must show exactly the same observations.
     rng=np.random.default_rng(42)
     sets=[]
@@ -103,13 +103,31 @@ def lda(rng,t,e,mode,rho,lam,out,trim):
         edge=lambda u:min((np.sign(d)*span-c)/d for d,c in zip(u,center) if abs(d)>1e-12)
         lines.append(curve('Граница LDA',*np.vstack([center-edge(-v)*v,center+edge(v)*v]).T))
         lines.append(curve('Единичная нормаль',*np.vstack([center,center+w/np.linalg.norm(w)]).T))
-    return scene('Две модели рассеяния',('Кольца отмечают исключённые при второй оценке точки. ' if trim else '')+('Матрица вырождена. Увеличьте добавку τ или ослабьте корреляцию.' if bad else 'Эллипсы соответствуют единичному расстоянию Махаланобиса. Классам приписаны равные априорные вероятности. Матрица соответствует классу выбранной точки. На валидации 200 новых точек каждого класса без внесённого выброса.'),
+    summary=(('Кольца отмечают исключённые при второй оценке точки. ' if trim else '')+
+             ('Матрица вырождена. Увеличьте добавку τ или ослабьте корреляцию.' if bad else
+              'Нажмите на любую точку на графике для просмотра её оценок и матрицы класса. Эллипсы соответствуют единичному расстоянию Махаланобиса. На валидации 200 новых точек каждого класса.'))
+    return scene(title,summary,
         r'g_c=\ln\pi_c-\tfrac12\ln|\Sigma_c|-\tfrac12D_c^2',
         {'g(A)':None if bad else pair[0],'g(B)':None if bad else pair[1],'Прогноз':None if bad else 'AB'[pair.argmax()],'Минимальное λᵢ':vals.min(),'κ(A)':np.linalg.cond(cov[0]) if not bad else None,'κ(B)':np.linalg.cond(cov[1]) if not bad else None,
          'Обучение':accuracy(sets),'Валидация':accuracy(check),'Класс точки':'AB'[selected],'Исключено':int(removed.sum())},
         ['Класс','μ₁','μ₂','Σ₁₁','Σ₁₂','Σ₂₂'],[['AB'[i],*m,s[0,0],s[0,1],s[1,1]] for i,(m,s) in enumerate(zip(mu,cov))],
-        points=np.c_[x,np.repeat([0,1],22)],lines=lines,centers=mu,heat=None if bad else field(lambda z:score(z).argmax(0),(-span,span,-span,span)),matrix=cov[selected],emphasis=removed.ravel().astype(int),activeRow=selected,active=t,
-        comparison=_tau_curve(kept,sets,check,mode,lam))
+        points=np.c_[x,np.repeat([0,1],22)],lines=lines,centers=mu,heat=None if bad else field(lambda z:score(z).argmax(0),(-span,span,-span,span)),
+        matrix=cov[selected],emphasis=removed.ravel().astype(int),activeRow=selected,active=t,dotParam='__t__',
+        comparison=_tau_curve(kept,sets,check,mode,lam) if with_tau else None)
+
+
+@register('06.08',43,mode=('Ковариации',0,['Общая LDA','Свои QDA','Диагональные']),rho=('Корреляция',.7,-1,1,.05))
+def lda_qda(rng,t,e,mode,rho):
+    s=_lda_core(rng,t,e,mode,rho,lam=.05,out=0,trim=0,with_tau=False,title='Линейный и квадратичный дискриминанты')
+    m=s['metrics']
+    s['metrics']={k:m[k] for k in ('g(A)','g(B)','Прогноз','Обучение','Валидация','Класс точки')}
+    s['caption']=['Изучаем дискриминант',f'Точка {t+1} (класс {m["Класс точки"]}): прогноз {m["Прогноз"] or "—"}. Обучение {m["Обучение"]:.2f}, валидация {m["Валидация"]:.2f}.' if m['Прогноз'] else 'Вырожденная матрица.']
+    return s
+
+
+@register('06.09',43,lam=('Добавка τ',.05,0,1,.01),rho=('Корреляция',.95,-1,1,.05),mode=('Ковариации',1,['Общая LDA','Свои QDA','Диагональные']),out=('Выброс',0,0,6,.25),trim=('Исключить из каждого класса',0,0,3,1))
+def lda(rng,t,e,lam,rho,mode,out,trim):
+    return _lda_core(rng,t,e,mode,rho,lam,out,trim,with_tau=True,title='Регуляризация ковариации и выбросы')
 
 
 TAUS=np.r_[0,10**np.linspace(-3,0,10)]
@@ -127,7 +145,7 @@ def _tau_curve(kept,sets,check,mode,lam):
         return np.mean(g.argmax(0)==np.repeat([0,1],len(samples[0])))
     tr=[acc(base+tau*np.eye(2),sets) for tau in TAUS];va=[acc(base+tau*np.eye(2),check) for tau in TAUS]
     lg=np.log10(np.maximum(TAUS,1e-4))
-    return dict(title='Доля верных ответов от добавки τ (τ = 0 слева)',axes=['lg τ','Доля верных'],cursor=float(np.log10(max(lam,1e-4))),
+    return dict(title='Доля верных ответов от добавки τ (τ = 0 слева)',axes=['lg τ','Доля верных'],cursor=float(np.log10(max(lam,1e-4))),cursorParam={'param':'lam','log10':True},
                 lines=[curve('Обучение',lg,np.nan_to_num(tr)),curve('Валидация',lg,np.nan_to_num(va))])
 
 
@@ -205,7 +223,7 @@ def parzen_bayes(rng,t,e,kind,window,k):
         {'h':None if window else h,'k':kk or None,'LOO':err,'Лучшая h по LOO':None if window else best},
         ['h','LOO'],list(zip(H_GRID,loo)),activeRow=t,
         points=np.c_[x,y],heat=field(lambda z:(margin(z)>0).astype(int),(-4,4,-4,4)),
-        comparison=dict(title='Ошибка скользящего контроля LOO(h)',axes=['lg h','LOO'],cursor=float(np.log10(h)),lines=[curve('LOO',np.log10(H_GRID),loo)]),
+        comparison=dict(title='Ошибка скользящего контроля LOO(h)',axes=['lg h','LOO'],cursor=float(np.log10(h)),cursorParam={'param':'__t__','values':[float(v) for v in np.log10(H_GRID)]},lines=[curve('LOO',np.log10(H_GRID),loo)]),
         caption=['Меняем ширину окна',_ru(f'Окно по {kk} соседям: ширина своя в каждой точке, LOO = {err:.3f}.' if window else f'h = {h:g}: LOO = {err:.3f}. '+('Узкое окно: решение определяет ближайший объект.' if t<3 else 'Широкое окно: побеждает более многочисленный класс.' if t>8 else 'Минимум LOO при h = '+f'{best:g}.'))])
 
 

@@ -35,7 +35,7 @@ def robot(rng,t,e,front,left,limit):
     return scene('Развилка у стены','Крест — текущий запрос (впереди, слева). Точки — 90 записей журнала с командами оператора. Фон и синий пунктир — области и вопросы дерева, оранжевая линия — порог вашего правила. Вдоль горизонтали отложено расстояние впереди, вдоль вертикали — слева. Контроль составляют последние 1 956 наблюдений.',
             r'f(x)=\operatorname{tree}(x_1,x_2)',{'Глубина':model.get_depth(),'Ваше правило':actions[rule],'Дерево':actions[names[pred]],'Правило на контроле':np.mean(y.iloc[3500:].to_numpy()==np.where(X[3500:,0]<=limit,'Sharp-Right-Turn','Move-Forward')),'Дерево на контроле':model.score(X[3500:],codes[3500:])},
             ['Метка','Решение','Объектов'],[(j,actions[n],sum(codes==j)) for j,n in enumerate(names)],
-            splits=splits,depth=depth,classNames=[actions[n] for n in names],points=np.c_[X[i],codes[i]],focus=[front,left],heat=field(model.predict,(0,3,0,2)),lines=[dict(curve('Порог правила',[limit,limit],[0,2]),color=4)])
+            splits=splits,depth=depth,classNames=[actions[n] for n in names],points=np.c_[X[i],codes[i]],focus=[front,left],focusParam=['front','left'],heat=field(model.predict,(0,3,0,2)),lines=[dict(curve('Порог правила',[limit,limit],[0,2]),color=4)])
 
 
 @register('01.09',4, data=('Задача',0,['Отказ станка','Состояние прибора','Мощность','Направление движения']), features=('Число признаков',2,1,6,1))
@@ -142,7 +142,7 @@ def memorize(rng,t,e,mode,q):
         {'MSE на известных точках':np.mean((predict(x)-y)**2),'MSE на новых точках':new,'Ответ в x':float(predict(q))},
         ['№','x','Измерение','Ответ','Квадрат ошибки'],rows,activeRow=max(0,t-1),
         classNames=['Известные','Новые'],points=np.r_[np.c_[x,y,np.zeros(10)],np.c_[shown,v[:t],np.ones(t)]],
-        focus=[q,float(predict(q))],lines=[dict(curve(['Ломаная','Ближайшая точка','Кубический полином'][mode],grid,predict(grid)),color=2)],
+        focus=[q,float(predict(q))],focusParam='q',lines=[dict(curve(['Ломаная','Ближайшая точка','Кубический полином'][mode],grid,predict(grid)),color=2)],
         axes=['x','y'])
 
 
@@ -190,16 +190,25 @@ def tasks(rng,t,e,kind,theta,k):
             {'MAE':np.mean(abs(r)),'MSE':np.mean(r**2),'R²':1-np.sum(r**2)/np.sum((y-y.mean())**2)},
             ['x','y','Прогноз','Остаток'],zip(x,y,p,r),points=np.c_[x,y,np.zeros(60)],
             links=[[[a,b],[a,v]] for a,b,v in zip(x,y,p)],lines=[curve('Модель',grid,wb[0]*grid+wb[1])],axes=['Признак x','Ответ y'],stepLimit=0)
-    from sklearn.cluster import KMeans
-    model=KMeans(k,n_init=1,max_iter=max(1,t),init=X[[0,25,45,55][:k]],random_state=0).fit(X)
-    lab=model.predict(X)
+    from scipy.spatial.distance import cdist
+    centers=X[[0,25,45,55][:k]].copy()
+    done=False
+    it=0
+    for it in range(t+1):
+        lab=cdist(X,centers).argmin(1)
+        next_c=np.array([X[lab==j].mean(0) if (lab==j).any() else centers[j] for j in range(k)])
+        done=np.allclose(next_c,centers,rtol=0,atol=1e-10)
+        if it==t or done:break
+        centers=next_c
+    inertia=float(np.sum((X-centers[lab])**2))
     return scene('Кластеризация','Меток нет: цвет точки выдан алгоритмом, а не учителем. Шаг выполняет одну итерацию k-средних (лекция 07). Сравните разбиения на 2, 3 и 4 группы: какое «правильное», данные сами не говорят.',
-        r'\sum_{i}\|x_i-\mu_{a(x_i)}\|^2\to\min',{'Групп':k,'Сумма квадратов':model.inertia_,'Итераций':max(1,t)},
+        r'\sum_{i}\|x_i-\mu_{a(x_i)}\|^2\to\min',{'Групп':k,'Сумма квадратов':inertia,'Итераций':it},
         ['x₁','x₂','Группа'],[[*p,int(g)+1] for p,g in zip(X,lab)],classNames=[f'Группа {j+1}' for j in range(k)],
-        points=np.c_[X,lab],centers=model.cluster_centers_,heat=field(model.predict))
+        points=np.c_[X,lab],centers=centers,heat=field(lambda u:((u[:,None]-centers)**2).sum(2).argmin(1)),
+        stepLimit=it if done else 6)
 
 
-@register('01.04',5, view=('Представление',0,['Прямая и остатки','Признаки x, x², 1','Признаки x, sin x, 1','Классификация: отступ']),slope=('Наклон',.8,-1,2.5,.05),b=('Сдвиг',.2,-2,3,.1),noise=('Выброс',0,-4,4,.2))
+@register('01.04',5,True, view=('Представление',0,['Прямая и остатки','Признаки x, x², 1','Признаки x, sin x, 1','Классификация: отступ']),slope=('Наклон',.8,-1,2.5,.05),b=('Сдвиг',.2,-2,3,.1),noise=('Выброс',0,-4,4,.2))
 def errors(rng,t,e,view,slope,b,noise):
     if view in (1,2):
         r=np.random.default_rng(24)
@@ -215,11 +224,14 @@ def errors(rng,t,e,view,slope,b,noise):
         return scene('Одна модель — разные признаки','200 точек одной зависимости. Модель в обоих режимах линейна по параметрам: меняется только набор признаков. Коэффициенты найдены методом наименьших квадратов.',
             rf'a(x)=\theta_1x+\theta_2{name}+\theta_3,\quad \theta=({w[0]:.2f};\ {w[1]:.2f};\ {w[2]:.2f})',
             {'MSE':np.mean(res**2),'MAE':np.mean(abs(res)),'θ₁':w[0],'θ₂':w[1],'θ₃':w[2]},
-            ['x','y','Прогноз'],zip(x[::10],y[::10],(F@w)[::10]),points=np.c_[x,y,np.zeros(200)],
+            ['x','y','Прогноз'],zip(x[::10],y[::10],(F@w)[::10]),points=np.c_[x,y,np.zeros(200)],editableCount=0,
             lines=[dict(curve('Модель',grid,fit),color=2)],stepLimit=0)
     if view==3:
-        x=np.array([-2.5,-1.6,-.9,-.3,.4,.8,1.5,2.4])
-        y=np.array([-1,-1,-1,1,-1,1,1,1])
+        x0=np.array([-2.5,-1.6,-.9,-.3,.4,.8,1.5,2.4])
+        y0=np.array([0,0,0,1,0,1,1,1])
+        pts,y01,ids=points(rng,e,np.c_[x0,2*y0-1,y0])
+        x=pts[:,0]
+        y=2*y01-1
         s=slope*x+b
         m=y*s
         log=np.log1p(np.exp(-m))
@@ -228,19 +240,29 @@ def errors(rng,t,e,view,slope,b,noise):
         return scene('Отступ объекта','Модель выдаёт оценку s(x)=wx+b, класс — её знак. Отступ M=y·s(x): знак говорит, верен ли ответ, модуль — насколько он уверен. Пороговая потеря считает только ошибки, гладкая логистическая наказывает и малый положительный отступ.',
             rf'M_{{{k+1}}}=y\,s(x)={y[k]:+d}\cdot({s[k]:.2f})={m[k]:.2f}',
             {'Ошибок [M<0]':int(np.sum(m<0)),'Средняя логистическая потеря':np.mean(log),'Отступ выбранного':m[k]},
-            ['x','y','s(x)','M','[M<0]','ln(1+e⁻ᴹ)'],zip(x,y,s,m,(m<0).astype(int),log),active=k,
-            points=np.c_[x,y,(y>0).astype(int)],classNames=['−1','+1'],
-            lines=[curve('Оценка s(x)',grid,slope*grid+b),curve('Ноль',[-3,3],[0,0])],axes=['Признак x','Ответ и оценка'])
-    x=np.arange(6)
-    y=x*.75+.5+rng.normal(0,.27,6)
-    y[4]+=noise
+            ['x','y','s(x)','M','[M<0]','ln(1+e⁻ᴹ)'],zip(x,y,s,m,(m<0).astype(int),log),active=k,ids=ids,dotParam='__t__',stepLimit=len(x)-1,
+            points=np.c_[x,y,y01],classNames=['−1','+1'],
+            lines=[curve('Оценка s(x)',grid,slope*grid+b),curve('Ноль',[-3,3],[0,0])],
+            lineHandles=dict(p1=[-2.5,float(slope*-2.5+b)],p2=[2.5,float(slope*2.5+b)],kind='slope_intercept',params=['slope','b']),
+            axes=['Признак x','Ответ и оценка'])
+    x0=np.arange(6,dtype=float)
+    y0=x0*.75+.5+rng.normal(0,.27,6)
+    y0[4]+=noise
+    pts,_,ids=points(rng,e,np.c_[x0,y0,np.zeros(6)])
+    x,y=pts[:,0],pts[:,1]
+    k=min(t,len(x)-1)
     fit=x*slope+b
     r=y-fit
-    return scene('Цена отклонения','Кольцо отмечает выбранное измерение. Ползунок «Выброс» сдвигает только пятую точку. Удвоение остатка увеличивает его квадрат в четыре раза.',
-        rf'r_{{{t+1}}}\approx {y[t]:.4f}-({fit[t]:.2f})\approx {r[t]:.4f}',
-        {'MAE':np.mean(abs(r)),'MSE':np.mean(r**2),'Остаток':r[t],'Доля суммы квадратов':r[t]**2/(r@r) if r@r else None},
-        ['x','y','Прогноз','|r|','r²'],zip(x,y,fit,abs(r),r*r),
-        points=np.c_[x,y,np.zeros(6)],links=[[[j,y[j]],[j,fit[j]]] for j in x],lines=[curve('Модель',x,fit),curve('Остаток',[t,t],[y[t],fit[t]])],active=t)
+    xlo,xhi=min(-.2,float(x.min())),max(5.2,float(x.max()))
+    grid=np.linspace(xlo,xhi,2)
+    return scene('Цена отклонения','Кольцо отмечает выбранное измерение. Перетащите любую точку, чтобы создать выброс, или двигайте концы прямой вручную, сравнивая MAE и MSE.',
+        rf'r_{{{k+1}}}\approx {y[k]:.4f}-({fit[k]:.2f})\approx {r[k]:.4f}',
+        {'MAE':np.mean(abs(r)),'MSE':np.mean(r**2),'Остаток':r[k],'Доля суммы квадратов':r[k]**2/(r@r) if r@r else None},
+        ['x','y','Прогноз','|r|','r²'],zip(x,y,fit,abs(r),r*r),ids=ids,regression=True,dotParam='__t__',stepLimit=len(x)-1,
+        points=np.c_[x,y,np.zeros(len(x))],links=[[[x[j],y[j]],[x[j],fit[j]]] for j in range(len(x))],
+        lines=[curve('Модель',grid,grid*slope+b),curve('Остаток',[x[k],x[k]],[y[k],fit[k]])],
+        lineHandles=dict(p1=[float(grid[0]),float(grid[0]*slope+b)],p2=[float(grid[1]),float(grid[1]*slope+b)],kind='slope_intercept',params=['slope','b']),
+        active=k)
 
 
 from functools import lru_cache
@@ -267,7 +289,7 @@ def _cardio_fits():
     return out
 
 
-@register('01.05',9,sweep='M',M=('Степень M',0,0,9,1),task=('Задача',0,['Регрессия · синус','Классификация · пульс и гемоглобин']),n=('Число примеров',10,10,100,1),noise=('Шум',.3,0,1,.05),truth=('Истинная зависимость',0,['Скрыта','Показать']),sample=('Выборка',0,['Учебная','Случайная по варианту']),final=('Итоговая проверка',0,['Скрыта','Открыть после выбора']))
+@register('01.05',9,True,sweep='M',M=('Степень M',0,0,9,1),task=('Задача',0,['Регрессия · синус','Классификация · пульс и гемоглобин']),n=('Число примеров',10,10,100,1),noise=('Шум',.3,0,1,.05),truth=('Истинная зависимость',0,['Скрыта','Показать']),sample=('Выборка',0,['Учебная','Случайная по варианту']),final=('Итоговая проверка',0,['Скрыта','Открыть после выбора']))
 def generalize(rng,t,e,M,task,n,noise,truth,sample,final):
     degrees=np.arange(10)
     if task==1:
@@ -277,27 +299,32 @@ def generalize(rng,t,e,M,task,n,noise,truth,sample,final):
         scores=[[k,a,b] for k,a,b in zip(degrees,train,valid)]
         return scene('Извилистая граница','Модель — логистическая регрессия на всех произведениях пульса и гемоглобина до степени M. При больших M граница обводит отдельные точки выборки. Ошибка на 400 новых пациентах растёт.',
             rf'a(x)=\operatorname{{sign}}\sum_{{p+q\le {M}}}w_{{pq}}\,x_1^px_2^q',{'Ошибка на выборке':train[M],'Ошибка на новых':valid[M]},
-            ['Степень','Выборка','Новые'],scores,activeRow=M,classNames=['Здоров','Миокардит'],points=np.c_[X,(y>0).astype(int)],
+            ['Степень','Выборка','Новые'],scores,activeRow=M,classNames=['Здоров','Миокардит'],points=np.c_[X,(y>0).astype(int)],editableCount=0,
             heat=field(lambda q:(fits[M][0](q)>0).astype(int),(40,130,90,180),70),axes=['Пульс, уд/мин','Гемоглобин, г/л'],
             comparison=dict(title='Доля ошибок по степени M',lines=[curve('Выборка',degrees,train),curve('Новые пациенты',degrees,valid)],
-                            bounds=[0,9,0,max(.5,max(valid))*1.06],axes=['Степень M','Доля ошибок'],cursor=M,focus=[M,valid[M]],markers=[[M,train[M]]]))
+                            bounds=[0,9,0,max(.5,max(valid))*1.06],axes=['Степень M','Доля ошибок'],cursor=M,cursorParam='M',focus=[M,valid[M]],markers=[[M,train[M]]]))
     if not sample:rng=np.random.default_rng(2)
     f=lambda x:np.sin(2*np.pi*x)
     x=np.linspace(0,1,n)
     y=f(x)+rng.normal(0,noise,n)
+    train_edits={k:v for k,v in e.items() if int(k)<1000}
+    train_pts,_,train_ids=points(rng,train_edits,np.c_[x,y,np.zeros(n)])
+    tx,ty=train_pts[:,0],train_pts[:,1]
     u=np.linspace(.0025,.9975,200)
     val=f(u)+rng.normal(0,noise,len(u))
-    fits=[np.polynomial.Polynomial.fit(x,y,k) for k in degrees]
-    scores=[[k,np.mean((y-m(x))**2),np.mean((val-m(u))**2)] for k,m in zip(degrees,fits)]
+    fits=[np.polynomial.Polynomial.fit(tx,ty,k) for k in degrees]
+    scores=[[k,np.mean((ty-m(tx))**2),np.mean((val-m(u))**2)] for k,m in zip(degrees,fits)]
     m=fits[M]
     test=np.random.default_rng(81459).uniform(0,1,200)
     train,valid=np.array(scores).T[1:]
     curve_x=np.linspace(0,1,401)
-    return scene('От константы к полиному','Шаг увеличивает степень M на единицу. Оранжевые квадраты показывают часть проверочных точек. Внизу сравните обе средние квадратичные ошибки (MSE). Рост ошибки валидации при падении ошибки обучения указывает на переобучение.',
+    all_pts=np.r_[np.c_[tx,ty,np.zeros(len(tx))],np.c_[u[::10],val[::10],np.ones(20)]]
+    all_ids=train_ids+[1000+j for j in range(20)]
+    return scene('От константы к полиному','Шаг или клик на нижнем графике меняет степень M. Синие точки можно двигать и добавлять прямо на графике; оранжевые квадраты — проверочная выборка. Рост ошибки валидации при падении ошибки обучения указывает на переобучение.',
         rf'y(x,w)=\sum_{{j=0}}^{{{M}}}w_jx^j',{'MSE обучения':scores[M][1],'MSE валидации':scores[M][2],'Контроль без шума':np.mean((m(test)-f(test))**2) if final else 'скрыт'},
-        ['Степень','Обучение','Валидация'],scores,activeRow=M,classNames=['Обучение','Валидация'],points=np.r_[np.c_[x,y,np.zeros(n)],np.c_[u[::10],val[::10],np.ones(20)]],
+        ['Степень','Обучение','Валидация'],scores,activeRow=M,classNames=['Обучение','Валидация'],points=all_pts,ids=all_ids,editableCount=len(tx),regression=True,
         comparison=dict(title='Средняя квадратичная ошибка по степени полинома',lines=[curve('Обучение',degrees,train),curve('Валидация',degrees,valid)],
-                        bounds=[0,9,0,min(max(1e-6,max(train),max(valid)),4)*1.06],axes=['Степень M','MSE'],cursor=M,focus=[M,valid[M]],markers=[[M,train[M]]]),
+                        bounds=[0,9,0,min(max(1e-6,max(train),max(valid)),4)*1.06],axes=['Степень M','MSE'],cursor=M,cursorParam='M',focus=[M,valid[M]],markers=[[M,train[M]]]),
         lines=[dict(curve('Степень '+str(M),curve_x,m(curve_x)),color=2)]+([dict(curve('sin 2πx',curve_x,f(curve_x)),color=3)] if truth else []))
 
 
@@ -334,5 +361,5 @@ def metrics(rng,t,e,p,cost,source):
         {'Accuracy':(tp+tn)/len(y),'Accuracy «всегда норма»':np.mean(~y),'Precision':prec,'Recall':recall,'F1':ratio(2*tp,2*tp+fp+fn),'Цена':fp+cost*fn},
         ['Порог','TP','FP','FN','TN','Цена'],[[k,*row,row[1]+cost*row[2]] for k,row in zip(grid,counts_all)],active=round(p*20),
         observations=None if source else list(zip(scores,y,scores>=p)),
-        cursor=p,matrix=[[tp,fn],[fp,tn]],matrixLabels=['Отказ','Норма'] if source else ['Болен','Здоров'],matrixNames=[['TP','FN'],['FP','TN']],
-        bounds=[0,1.05,0,max(prices)*1.06],lines=[curve('Цена решения',cut,np.repeat(prices,2))],focus=[p,fp+cost*fn])
+        cursor=p,cursorParam='p',matrix=[[tp,fn],[fp,tn]],matrixLabels=['Отказ','Норма'] if source else ['Болен','Здоров'],matrixNames=[['TP','FN'],['FP','TN']],
+        bounds=[0,1.05,0,max(prices)*1.06],lines=[curve('Цена решения',cut,np.repeat(prices,2))],focus=[p,fp+cost*fn],focusParam='p')

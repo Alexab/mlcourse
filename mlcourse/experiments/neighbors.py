@@ -25,7 +25,7 @@ def metric(rng,t,e,p,w):
         rf'\rho=( {w}|x_1|^{{{p}}}+|x_2|^{{{p}}})^{{1/{p}}}',
         {'Ближайший':ids[order[0]]+1,'По осям':w**(1/p)+1,'По диагонали':(w+1)**(1/p)},
         ['Объект','x₁','x₂','ρ'],[(i+1,*z,r) for i,z,r in zip(ids,x,d)],
-        **cloud(x,y,ids,focus=[0,0],stepLimit=len(x)-1,active=order[min(t,len(x)-1)],lines=[curve('ρ = 1',*v.T),curve('Сосед',*np.vstack(([0,0],x[order[min(t,len(x)-1)]])).T)]))
+        **cloud(x,y,ids,focus=[0,0],stepLimit=len(x)-1,active=order[min(t,len(x)-1)],dotParam={'param':'__t__','map':order.argsort().tolist()},lines=[curve('ρ = 1',*v.T),curve('Сосед',*np.vstack(([0,0],x[order[min(t,len(x)-1)]])).T)]))
 
 
 from functools import lru_cache
@@ -79,7 +79,7 @@ def knn(rng,t,e,k,mode,data,u,v):
         rf'\Gamma_A^{{({count})}}={partial_a:.3f},\quad\Gamma_B^{{({count})}}={partial_b:.3f}',
         {'Фактическое k':k,'Решение':{0:'A',1:'B',-1:'ничья'}[winner(s)[0]],'Перевес A':a-b,'Открыто A':partial_a,'Открыто B':partial_b},
         ['№','Класс','d','Ранг','Вес'],[(i+1,'AB'[j],r,l+1,z) for i,j,r,l,z in zip(ids,y,dist[0],idx.argsort(),w[0])],
-        **cloud(x,y,ids,focus=q,stepLimit=k,bars=[('A · открыто',partial_a),('B · открыто',partial_b)],links=[[q,x[i]] for i in idx[:count]],active=idx[count-1] if count else -1,
+        **cloud(x,y,ids,focus=q,focusParam=['u','v'],stepLimit=k,bars=[('A · открыто',partial_a),('B · открыто',partial_b)],links=[[q,x[i]] for i in idx[:count]],active=idx[count-1] if count else -1,
             heat=field(lambda a:winner(votes(cdist(a,x),y,k,mode)[1]))))
 
 
@@ -108,7 +108,7 @@ def cv(rng,t,e,k,mode,view):
             r'\operatorname{LOO}(k)=\frac1n\sum_{i=1}^n\big[a_k(x_i;X\setminus x_i)\ne y_i\big]',
             {'С собственным голосом':own[kk-1],'LOO':loo[kk-1],'Лучшее k по LOO':int(ks[np.argmin(loo)]),'Минимум LOO':loo.min()},
             ['k','С собственным голосом','LOO'],zip(ks,own,loo),activeRow=kk-1,
-            comparison=dict(title='Доля ошибок на Iris',lines=[curve('С собственным голосом',ks,own),curve('LOO',ks,loo)],bounds=[1,60,0,.12],axes=['Число соседей k','Доля ошибок'],cursor=kk,focus=[kk,loo[kk-1]]),
+            comparison=dict(title='Доля ошибок на Iris',lines=[curve('С собственным голосом',ks,own),curve('LOO',ks,loo)],bounds=[1,60,0,.12],axes=['Число соседей k','Доля ошибок'],cursor=kk,cursorParam='k',focus=[kk,loo[kk-1]]),
             caption=['Сравниваем оценки',f'k = {kk}. С собственным голосом {own[kk-1]:.4f}, LOO {loo[kk-1]:.4f}.'])
     x,y,_=points(rng,{},n=10)
     x[10]=x[0]+[.09,.06]  # similar measurements, opposite labels
@@ -123,7 +123,7 @@ def cv(rng,t,e,k,mode,view):
     return scene('Разделение объектов при проверке', 'Крестом отмечен проверяемый объект. При равном числе голосов здесь выбирается A. Идентификаторы блоков начинаются с нуля.'+(f' В текущей схеме доступно {avail} соседей (использовано k = {k_eff}).' if k>avail else ''),
         rf'E={int((pred!=y).sum())}/20',{'Ошибок':sum(pred!=y),'Ошибка':np.mean(pred!=y),'Номер блока':int(groups[t]) if mode!=2 else 'нет'},
         ['№','Блок','Класс','Прогноз'],[(i+1,g if mode!=2 else '—','AB'[a],'AB'[b]) for i,(g,a,b) in enumerate(zip(groups,y,pred))],
-        axes=['Признак 1','Признак 2'],classNames=['A','B'],points=np.c_[x,y],focus=x[t],links=[[x[t],x[i]] for i in sel],active=t,
+        axes=['Признак 1','Признак 2'],classNames=['A','B'],points=np.c_[x,y],focus=x[t],links=[[x[t],x[i]] for i in sel],active=t,dotParam='__t__',
         activeBar=k_eff-1,bars=[(f'Ошибка · k = {j+1}',np.mean(a!=y)) for j,a in enumerate(predictions)])
 
 
@@ -161,9 +161,9 @@ def parzen(rng,t,e,h,kind,adapt,data,u,v):
         rf'\sum_i w_i={a+b:.4g},\quad h={r:.4g}' if not adapt else rf'\sum_i w_i={a+b:.4g},\quad h=\rho_{{(4)}}={r:.4g}',
         {'A':a,'B':b,'Решение':('веса ниже точности' if kind==4 else 'пустое окно') if a+b==0 else {0:'A',1:'B',-1:'ничья'}[winner(votes_)[0]]},
         ['№','Класс','d/h','Вес'],[(i+1,'AB'[j],d/r,z) for i,j,d,z in zip(ids,y,cdist([q],x)[0],w[0])],
-        **cloud(x,y,ids,focus=q,stepLimit=len(x)-1,active=t%len(x),heat=field(lambda a:winner(score(a)[0])),
+        **cloud(x,y,ids,focus=q,focusParam=['u','v'],stepLimit=len(x)-1,active=t%len(x),dotParam='__t__',heat=field(lambda a:winner(score(a)[0])),
           lines=[curve('Ширина',u+r*np.cos(theta),v+r*np.sin(theta))] if r<6 else [],
-          comparison=None if adapt else dict(title='Ошибка LOO по ширине окна (ничья — ошибка)',lines=[curve('LOO',hs,loo)],bounds=[0,5,0,max(.05,loo.max())*1.06],axes=['Ширина h','Доля ошибок'],cursor=h,focus=[h,_parzen_loo(x,y,kind,0,[h])[0]])))
+          comparison=None if adapt else dict(title='Ошибка LOO по ширине окна (ничья — ошибка)',lines=[curve('LOO',hs,loo)],bounds=[0,5,0,max(.05,loo.max())*1.06],axes=['Ширина h','Доля ошибок'],cursor=h,cursorParam='h',focus=[h,_parzen_loo(x,y,kind,0,[h])[0]])))
 
 
 def kind_of(m,w,delta):
@@ -236,6 +236,7 @@ def nw(rng,t,e,h,kind,k,n,poly):
         rf'\hat y({q:.2f})=\frac{{{w[0]@y:.5g}}}{{{total[0]:.5g}}}\approx {z[0]:.5g}' if total[0] else r'\sum_i w_i=0',
         {'kNN':mean[0],'Надарая — Ватсон':z[0],'МНК':ls(q),'Сумма весов':total[0],'Ненулевых весов':np.count_nonzero(w[0])},
         ['x','y','Вес','Вклад в числитель','Вклад в прогноз'],zip(x,y,w[0],w[0]*y,w[0]*y/total[0] if total[0] else [None]*n),points=np.c_[x,y,np.zeros(n)],**({'focus':[q,z[0]]} if total[0] else {}),
+        focusParam={'param':'__t__','values':[-3+i*.6 for i in range(11)]},
         lines=[curve('Ядерная',u[1:],z[1:]),curve('kNN',u[1:],mean[1:]),curve(f'МНК, степень {poly}',u[1:],ls(u[1:]))])
 
 

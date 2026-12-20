@@ -1,11 +1,11 @@
 import {illustration,setupFigures} from './reading.js'
 import {illustrate} from './derivations.js'
 import {frame} from './steps.js'
-import {esc,num,charts,table,color,surface} from './plots.js'
+import {esc,num,charts,renderCharts,cartesian,isIsometric,table,color,surface} from './plots.js'
 import {note,enter,apiCall,changeView,leave,flush} from './journal.js'
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
-let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,sceneAbort,toastTimer,serial=0
+let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,sceneAbort,toastTimer,serial=0,renderSeq=0
 const views=new Map(),backlinks=new Map()
 // The ravine runs along x: looking across it keeps the floor and the path in view.
 const VIEW_ANGLE=64
@@ -81,6 +81,46 @@ function modal(title,html){
  $('#closeDialog').onclick=()=>dlg.close()
  if(!dlg.open)dlg.showModal()
  dlg.querySelectorAll('a[href^="#"]').forEach(a=>a.onclick=()=>dlg.close())
+}
+function uiConfirm(title,msg,okLabel='Продолжить'){
+ return new Promise(resolve=>{
+   let settled=false
+   const finish=val=>{
+     if(settled)return
+     settled=true;dlg.oncancel=null
+     if(dlg.open)dlg.close()
+     resolve(val)
+   }
+   dlg.innerHTML=`<form class="dlgForm"><h2>${esc(title)}</h2><p>${esc(msg)}</p><div class="row dlgActions"><button type="submit" class="primary" id="dlgOk">${esc(okLabel)}</button><button type="button" id="dlgCancel">Отмена</button></div></form>`
+   dlg.oncancel=e=>{e.preventDefault();finish(false)}
+   $('#dlgCancel').onclick=()=>finish(false)
+   $('.dlgForm').onsubmit=e=>{e.preventDefault();finish(true)}
+   if(!dlg.open)dlg.showModal()
+   $('#dlgOk').focus()
+ })
+}
+function uiPrompt(title,msg,defaultVal='',validator=null,okLabel='Сохранить'){
+ return new Promise(resolve=>{
+   let settled=false
+   const finish=val=>{
+     if(settled)return
+     settled=true;dlg.oncancel=null
+     if(dlg.open)dlg.close()
+     resolve(val)
+   }
+   dlg.innerHTML=`<form class="dlgForm"><h2>${esc(title)}</h2><p>${esc(msg)}</p><input id="dlgInput" value="${esc(defaultVal)}"><p id="dlgError" class="feedback bad" role="status" hidden></p><div class="row dlgActions"><button type="submit" class="primary" id="dlgOk">${esc(okLabel)}</button><button type="button" id="dlgCancel">Отмена</button></div></form>`
+   dlg.oncancel=e=>{e.preventDefault();finish(null)}
+   $('#dlgCancel').onclick=()=>finish(null)
+   $('.dlgForm').onsubmit=e=>{
+     e.preventDefault()
+     const val=$('#dlgInput').value
+     const err=validator?validator(val):''
+     if(err){$('#dlgError').textContent=err;$('#dlgError').hidden=false;$('#dlgInput').focus();return}
+     finish(val)
+   }
+   if(!dlg.open)dlg.showModal()
+   const inp=$('#dlgInput');inp.focus();inp.select()
+ })
 }
 // Annotate only prose, never formula markup, code, existing links or form labels.
 function inlineTerms(){
@@ -187,7 +227,7 @@ async function remember(c=current){
 async function navigate(){
  if(busy){toast('Остановите программу перед переходом.');history.replaceState(null,'',current.hash);return}
  let prev=current
- if(prev?.dirty&&!confirm('В редакторе есть несохранённый код. Перейти без сохранения?')){history.replaceState(null,'',prev.hash);return}
+ if(prev?.dirty&&!(await uiConfirm('Несохранённый код','В редакторе есть несохранённый код. Перейти без сохранения?','Перейти'))){history.replaceState(null,'',prev.hash);return}
  const n=++navEpoch
  stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;capture(prev)
  restoreReading=!!(lastRead===location.hash||backlinks.get(prev?.hash)===location.hash||viewsForBack)
@@ -275,8 +315,39 @@ function move(t,manual=true,delay=0){
  if(values)current.state.params[values.key]=values.values[Math.min(current.state.t,values.values.length-1)]
  updateKnobs();rerender(delay)
 }
+const locked={
+ 'P.07':['labels','compare'],'07.02':['labels','compare'],'11.09':['mode','f','output']
+}
+function renderMetrics(c,s){
+ const noStump=['adaboost','comboost'].includes(c.unit.engine)&&!s.metrics['Пней']
+ const labels=c.unit.engine==='knn'?{'Решение':'Итог по всем k','Перевес A':'Итоговый перевес A'}:
+   c.unit.id==='03.12'?{'Без штрафа':'Лучший w без штрафа','Минимум по w':'Лучший w со штрафом','Сумма':'Q при выбранном w'}:{}
+ const pinAIdx=$('#pinA')?+$('#pinA').value:-1
+ const pinBIdx=$('#pinB')?+$('#pinB').value:-1
+ const baseMetrics=(c.pins.length&&pinBIdx===-1&&c.pins[pinAIdx]?.metrics)?c.pins[pinAIdx].metrics:c.initialMetrics
+ $('#metrics').innerHTML=Object.entries(s.metrics).filter(([,v])=>!noStump||v!=null).map(([k,v])=>{
+   const baseVal=baseMetrics?.[k]
+   let deltaHtml=''
+   if(typeof v==='number'&&Number.isFinite(v)&&typeof baseVal==='number'&&Number.isFinite(baseVal)){
+     const diff=v-baseVal
+     if(Math.abs(diff)>1e-12){
+       const cls=diff>0?'up':'down',sign=diff>0?'+':'−'
+       deltaHtml=`<span class="metricDelta ${cls}">было ${num(baseVal)} · Δ ${sign}${num(Math.abs(diff))}</span>`
+     }else{
+       deltaHtml=`<span class="metricDelta flat">база ${num(baseVal)} · Δ 0</span>`
+     }
+   }
+   return `<div><small>${esc(labels[k]??k)}</small><strong>${num(v)}</strong>${deltaHtml}</div>`
+ }).join('')
+}
 function showResult(c,s){
- c.scene=s;c.state=structuredClone(s.state);c.compare?.()
+ c.scene=s;c.state=structuredClone(s.state)
+ if(c.pinScenes){
+   const sk=JSON.stringify(s.state)
+   c.pinScenes.delete(sk);c.pinScenes.set(sk,s)
+   if(c.pinScenes.size>24)c.pinScenes.delete(c.pinScenes.keys().next().value)
+ }
+ c.compare?.()
  $('#modelTitle').textContent=s.title
  const [action,detail]=s.caption||frame(c.unit.engine,s)
  $('#frameTitle').textContent=action
@@ -284,39 +355,44 @@ function showResult(c,s){
  const last=s.stepLimit??c.unit.steps
  $('#frameEnd').textContent=last===0?'Измените настройки под графиком.':s.state.t===last?'Последний шаг.':''
  const angle=$('#angle')
- $('#graphic').innerHTML=charts(s,c.unit.editable,c.unit.id,angle?+angle.value:undefined)
+ renderCharts($('#graphic'),s,c.unit.editable,c.unit.id,angle?+angle.value:undefined,++renderSeq)
  if(angle)angle.oninput=()=>{$('#graphic .mesh').innerHTML=surface(c.scene,+angle.value)}
  $('#exportPic').hidden=!$('#graphic svg')
+ if($('#editRow'))$('#editRow').hidden=!c.unit.editable||!!s.pixelEditor||!!s.pointDragParams
  all('#graphic .ribbon button[data-step]').forEach(el=>el.onclick=()=>move(+el.dataset.step))
  for(const el of all('[data-key]')){
-   const p=s.state.params,engine=c.unit.engine
-   const locked={
-     'P.07':['labels','compare'],'P.10':['kind'],'03.03':['schedule'],'03.10':['mode'],'06.08':['mode','out','trim'],'07.02':['labels','compare'],'X.16':['kind'],'11.04':['drop','train'],'11.09':['mode','f','output']
-   }
-   const hidden=(engine==='expert'&&s.state.t>0&&['a','b'].includes(el.dataset.key))||locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
-       (['noise','batch'].includes(el.dataset.key)&&![1,2,3].includes(p.mode))))||
-       (engine==='memory'&&((!p.mode&&el.dataset.key==='f')||(p.mode!==2&&el.dataset.key==='reset')||(p.mode!==1&&el.dataset.key==='output')))||
-       (engine==='deep'&&((p.kind!==3&&el.dataset.key==='slope')||(!p.train&&el.dataset.key==='drop')))||
-       (engine==='density'&&p.adapt&&el.dataset.key==='h')||
-       (engine==='multi'&&p.mode===0&&['a','b','c'].includes(el.dataset.key))||
-       (engine==='adaboost'&&p.kind!==1&&['lo','hi'].includes(el.dataset.key))||
-       (engine==='robust'&&p.mode!==2&&el.dataset.key==='q')||
-       (engine==='svm'&&p.line===0&&['angle','bias'].includes(el.dataset.key))||
-       (engine==='quadratic'&&((p.kind!==3&&el.dataset.key==='degree')||(p.kind<2&&el.dataset.key==='gamma')))||
-       (engine==='conv'&&(p.source?el.dataset.key==='pixel':el.dataset.key==='digit'))||
-       (engine==='logistic_plane'&&!p.mode&&el.dataset.key==='y')||
-       (engine==='embedding'&&(p.part?['window','target','eta']:['neg','rate']).includes(el.dataset.key))||
-       (engine==='semi'&&!p.mode&&['target','subgroup'].includes(el.dataset.key))||
-       (engine==='folds'&&p.mode===1&&el.dataset.key==='blocks')||
-       (engine==='tasks'&&((p.kind!==0&&el.dataset.key==='theta')||(p.kind!==3&&el.dataset.key==='k')))
-   el.closest('label').hidden=hidden
+   const k=el.dataset.key,p=s.state.params,engine=c.unit.engine
+   const hidden=(engine==='expert'&&s.state.t>0&&['a','b'].includes(k))||locked[c.unit.id]?.includes(k)||
+       (engine==='generalize'&&p.task===1&&['n','noise','truth','sample','final'].includes(k))||
+       (engine==='linreg'&&((p.view===0&&['rho','rank','lam'].includes(k))||(p.view===1&&['a','b','lam'].includes(k))||(p.view===2&&['a','b','rank'].includes(k))||(p.view===3&&['a','b','rank','lam'].includes(k))))||
+       (engine==='pn_plane'&&p.mode===0&&['p1','n1','p2','n2'].includes(k))||
+       (['optimize','lr_schedule'].includes(engine)&&['noise','batch'].includes(k)&&![1,2,3].includes(p.mode))||
+       (engine==='memory'&&((!p.mode&&k==='f')||(p.mode!==2&&k==='reset')||(p.mode!==1&&k==='output')))||
+       (['deep','dropout'].includes(engine)&&((p.kind!==3&&k==='slope')||(!p.train&&k==='drop')))||
+       (engine==='density'&&p.adapt&&k==='h')||
+       (engine==='multi'&&p.mode===0&&['a','b','c'].includes(k))||
+       (['adaboost','comboost'].includes(engine)&&p.kind!==1&&['lo','hi'].includes(k))||
+       (engine==='robust'&&p.mode!==2&&k==='q')||
+       (engine==='svm'&&p.line===0&&['angle','bias'].includes(k))||
+       (engine==='quadratic'&&((p.kind!==3&&k==='degree')||(p.kind<2&&k==='gamma')))||
+       (engine==='conv'&&(p.source?k==='pixel':k==='digit'))||
+       (engine==='logistic_plane'&&!p.mode&&k==='y')||
+       (engine==='embedding'&&(p.part?['window','target','eta']:['neg','rate']).includes(k))||
+       (engine==='semi'&&!p.mode&&['target','subgroup'].includes(k))||
+       (engine==='folds'&&p.mode===1&&k==='blocks')||
+       (engine==='tasks'&&((p.kind!==0&&k==='theta')||(p.kind!==3&&k==='k')))
+   el.closest('label').hidden=Boolean(hidden)
  }
- $('#settingsTitle').textContent=all('#knobs label:not([hidden])').length?'Настройки интерактива':'Результат шага'
- const noStump=c.unit.engine==='adaboost'&&!s.metrics['Пней']
- // Preserve the saved metric keys while distinguishing full results from the current step.
- const labels=c.unit.engine==='knn'?{'Решение':'Итог по всем k','Перевес A':'Итоговый перевес A'}:
-   c.unit.id==='03.12'?{'Без штрафа':'Лучший w без штрафа','Минимум по w':'Лучший w со штрафом','Сумма':'Q при выбранном w'}:{}
- $('#metrics').innerHTML=Object.entries(s.metrics).filter(([,v])=>!noStump||v!=null).map(([k,v])=>`<div><small>${esc(labels[k]??k)}</small><strong>${num(v)}</strong></div>`).join('')
+ const more=$('#moreKnobs')
+ if(more){
+   const vis=more.querySelectorAll('label:not([hidden])').length
+   more.hidden=vis===0
+   const badge=more.querySelector('summary small')
+   if(badge)badge.textContent=vis?`(${vis})`:''
+ }
+ $('#settingsTitle').textContent=all('#knobs label:not([hidden]),#moreKnobsList label:not([hidden])').length?'Настройки интерактива':'Результат шага'
+ const noStump=['adaboost','comboost'].includes(c.unit.engine)&&!s.metrics['Пней']
+ renderMetrics(c,s)
  $('#formula').innerHTML=box(s.formula)
  $('#explain').textContent=s.summary
  const count=c.unit.engine==='backprop'?Math.max(2,s.state.t):s.columns.length
@@ -342,69 +418,96 @@ function showResult(c,s){
    el.onmouseleave=()=>highlight(-1)
  }
  function highlight(i){
-   if(!s.clusterMode)all('#graphic .plot:first-child .dot').forEach((el,j)=>{el.style.strokeWidth=i===j?4:'';el.style.stroke=i===j?'#0c1826':''})
+   if(!s.clusterMode)all('#graphic [data-slot="main"] .dot').forEach((el,j)=>{el.style.strokeWidth=i===j?4:'';el.style.stroke=i===j?'#0c1826':''})
+ }
+ if(s.network?.playground){
+   all('#graphic .net-node[data-flat-id]').forEach(g=>{
+     const pick=()=>{
+       stop()
+       const id=Number(g.dataset.flatId),param=s.network.neuronParam||'neuron'
+       c.state.params[param]=c.state.params[param]===id?-1:id
+       updateKnobs();rerender(0)
+     }
+     g.onclick=pick
+     g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}}
+   })
+   all('#graphic .net-features [data-toggle-key]').forEach(btn=>{
+     btn.onclick=()=>{
+       stop()
+       const k=btn.dataset.toggleKey
+       c.state.params[k]=c.state.params[k]?0:1
+       updateKnobs();rerender(0)
+     }
+   })
+ }
+ if(s.outputBox){
+   const outMat=$('#graphic [data-output-matrix]')
+   if(outMat)outMat.querySelectorAll('tr').forEach((tr,r)=>tr.querySelectorAll('td').forEach((td,col)=>{
+     td.classList.add('output-cell');td.tabIndex=0;td.title='Выбрать это окно'
+     td.onclick=()=>{const ncols=tr.querySelectorAll('td').length;move(r*ncols+col,true,0)}
+     td.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();td.click()}}
+   }))
  }
  if(s.pixelEditor){
-    $('#editMode').hidden=true
+    if($('#editMode'))$('#editMode').hidden=true
     const tables=all('#graphic .matrix table')
-    tables.slice(0,2).forEach((el,k)=>el.querySelectorAll('td').forEach((cell,j)=>{
-       let id=k?49+j:j
-       cell.classList.add('pixel')
-       cell.tabIndex=0
-       cell.title=k?'Изменить значение ядра':'Изменить пиксель'
-       cell.onclick=()=>{
-         const input=prompt(k?'Коэффициент от −9 до 9':'Яркость от 0 до 1',cell.textContent)
-         if(!input)return
-         const value=Number(input.replace(',','.'))
-         if(!Number.isFinite(value)||value<(k?-9:0)||value>(k?9:1))return toast('Значение вне диапазона')
-         stop();c.undo.push(structuredClone(c.state));$('#undo').disabled=false
-         c.state.edits[id]=[value,0,0];rerender(0)
-       }
-       cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}
-    }))
+    if(tables[0]){
+      const t0=tables[0]
+      t0.querySelectorAll('td').forEach((cell,j)=>{
+        cell.classList.add('pixel','pixel-brush');cell.dataset.pixelId=String(j)
+        cell.tabIndex=0;cell.title='Нажмите или проведите кистью, чтобы переключить пиксель'
+        cell.onkeydown=e=>{
+          if(e.key==='Enter'||e.key===' '){
+            e.preventDefault();stop()
+            const curVal=Number(cell.textContent.replace(',','.'))||0,nextVal=curVal>0.5?0:1
+            c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+            c.state.edits[j]=[nextVal,0,0];rerender(0)
+          }
+        }
+      })
+      t0.onpointerdown=e=>{
+        const cell=e.target.closest('td.pixel-brush')
+        if(!cell)return
+        e.preventDefault();stop()
+        const curVal=Number(cell.textContent.replace(',','.'))||0,paintVal=curVal>0.5?0:1
+        const before=structuredClone(c.state)
+        const paint=td=>{
+          const id=+td.dataset.pixelId
+          if(Number.isNaN(id))return
+          c.state.edits[id]=[paintVal,0,0]
+          td.textContent=num(paintVal)
+          td.style.background=paintVal?'#69caa5c8':'#69caa514'
+        }
+        paint(cell)
+        t0.setPointerCapture(e.pointerId)
+        t0.onpointermove=ev=>{
+          const hit=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('td.pixel-brush')
+          if(hit&&t0.contains(hit))paint(hit)
+        }
+        const finish=()=>{t0.onpointermove=null;t0.onpointerup=null;t0.onpointercancel=null;c.undo.push(before);$('#undo').disabled=false;rerender(0)}
+        t0.onpointerup=finish;t0.onpointercancel=finish
+      }
+    }
+    if(tables[1]){
+      tables[1].querySelectorAll('td').forEach((cell,j)=>{
+        const id=49+j
+        cell.classList.add('pixel');cell.tabIndex=0;cell.title='Изменить значение ядра'
+        cell.onclick=async()=>{
+          const input=await uiPrompt('Коэффициент ядра','Введите коэффициент от −9 до 9',cell.textContent,val=>{
+            const v=Number(val.replace(',','.'))
+            return(!Number.isFinite(v)||v<-9||v>9)?'Введите число от −9 до 9':''
+          })
+          if(input==null)return
+          const value=Number(input.replace(',','.'))
+          stop();c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+          c.state.edits[id]=[value,0,0];rerender(0)
+        }
+        cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}
+      })
+    }
  }
- const plot=$('#graphic svg.edit')
- if(plot){
-   if(s.regression&&$('#editMode').options.length>3)$('#editMode').innerHTML='<option value="move">Двигать точки</option><option value="A">Добавить точку</option><option value="drop">Убрать точку</option>'
-   if(s.clusterMode){
-      const mode=$('#editMode'),choice=mode.value
-      mode.querySelector('[value=swap]').textContent='Сменить эталонную метку'
-      mode.querySelectorAll('[value^="center"]').forEach(el=>el.remove())
-      s.centers.forEach((v,j)=>mode.add(new Option('Задать центр '+(j+1),'center'+j)))
-      mode.value=choice;if(!mode.value)mode.value='move'
-   }
-   const bounds=JSON.parse(plot.dataset.bounds)
-   function pos(event){
-     const u=new DOMPoint(event.clientX,event.clientY).matrixTransform(plot.getScreenCTM().inverse())
-     return [bounds[0]+(bounds[1]-bounds[0])*Math.max(0,Math.min(1,(u.x-bounds[4])/bounds[5])),bounds[2]+(bounds[3]-bounds[2])*Math.max(0,Math.min(1,(bounds[6]-u.y)/bounds[7]))]
-   }
-   plot.onpointerdown=event=>{
-     stop()
-     const mode=$('#editMode').value
-     let i=event.target.dataset.point
-     let point=i!=null?s.points[i]:null
-     if(s.clusterMode&&point)point=[point[0],point[1],s.originalLabels[i]]
-     let id=point&&mode!=='A'&&mode!=='B'?s.ids[i]:1+Math.max(...s.ids,...Object.keys(c.state.edits).map(Number))
-     const before=structuredClone(c.state)
-     function apply(value){
-       c.state.edits[id]=value
-       $('#undo').disabled=false
-       c.undo.push(before)
-       rerender(0)
-     }
-     if(mode.startsWith('center')){id=-1-Number(mode.slice(6));c.state.t=0;return apply([...pos(event),0])}
-     if(mode==='drop'&&point&&s.points.length>2)return apply(null)
-     if(mode==='swap'&&point)return apply([point[0],point[1],1-point[2]])
-     if(mode==='A'||mode==='B')return apply([...pos(event),Number(mode==='B')])
-     if(mode!=='move'||!point)return
-     plot.setPointerCapture(event.pointerId)
-     const circle=document.createElementNS('http://www.w3.org/2000/svg','circle')
-     circle.setAttribute('r',7);circle.setAttribute('fill',color(point[2]));plot.append(circle)
-     plot.onpointermove=e=>{let u=new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse());circle.setAttribute('cx',u.x);circle.setAttribute('cy',u.y)}
-     plot.onpointerup=e=>{plot.onpointermove=null;plot.onpointerup=null;apply([...pos(e),point[2]])}
-   }
- }
- if(linked)all('#graphic .plot:first-child .dot').forEach((el,i)=>{
+ attachPlotGestures(c,s)
+ if(linked)all('#graphic [data-slot="main"] .dot').forEach((el,i)=>{
    const j=s.rowPoints?s.rowPoints.indexOf(i):i
    const row=$('#computation tr[data-i="'+j+'"]')
    el.onmouseenter=()=>row?.classList.add('active')
@@ -413,11 +516,223 @@ function showResult(c,s){
  clearTimeout(saveTimer)
  saveTimer=setTimeout(()=>remember(c),600)
 }
+function attachPlotGestures(c,s){
+ const quantize=(k,val)=>{
+   const spec=c.unit.controls[k]
+   if(!spec)return val
+   if(spec.length===3)return Math.min(spec[2].length-1,Math.max(0,Math.round(val)))
+   const [,,lo,hi,step]=spec
+   const v=Math.min(hi,Math.max(lo,lo+step*Math.round((val-lo)/step)))
+   return step===1?Math.round(v):+v.toFixed(9)
+ }
+ const setParam=(k,val)=>{
+   const v=quantize(k,val)
+   c.state.params[k]=v
+   if(c.unit.sweep===k){
+     const [,,lo,,step]=c.unit.controls[k]
+     const pos=Math.round((v-lo)/step)
+     c.state.t=c.unit.descending?c.unit.steps-pos:pos
+   }
+ }
+ const applyGrid=(spec,xVal,delay)=>{
+   if(typeof spec==='string'){
+     if(spec==='__t__')move(Math.round(xVal),true,delay)
+     else{setParam(spec,xVal);updateKnobs();rerender(delay)}
+   }else if(spec&&typeof spec==='object'){
+     if(spec.log10){
+       setParam(spec.param,Math.pow(10,xVal));updateKnobs();rerender(delay)
+     }else if(Array.isArray(spec.values)&&spec.values.length){
+       let best=0,bestD=Infinity
+       for(let i=0;i<spec.values.length;i++){const d=Math.abs(spec.values[i]-xVal);if(d<bestD){bestD=d;best=i}}
+       if(spec.param==='__t__')move(best,true,delay)
+       else{setParam(spec.param,spec.values[best]);updateKnobs();rerender(delay)}
+     }
+   }
+ }
+ const mainPlot=$('#graphic svg.edit')
+ if(mainPlot){
+   if(s.regression&&$('#editMode').options.length>3)$('#editMode').innerHTML='<option value="move">Двигать точки</option><option value="A">Добавить точку</option><option value="drop">Убрать точку</option>'
+   if(s.clusterMode){
+      const mode=$('#editMode'),choice=mode.value
+      mode.querySelector('[value=swap]').textContent='Сменить эталонную метку'
+      mode.querySelectorAll('[value^="center"]').forEach(el=>el.remove())
+      s.centers.forEach((v,j)=>mode.add(new Option('Задать центр '+(j+1),'center'+j)))
+      mode.value=choice;if(!mode.value)mode.value='move'
+   }
+ }
+ for(const wrap of all('#graphic .plot-wrap')){
+   const svgEl=wrap.querySelector('svg.plot'),meta=wrap._plotMeta
+   if(!svgEl||!meta)continue
+   const sub=meta.sub
+   const pos=event=>{
+     const bounds=JSON.parse(svgEl.dataset.bounds)
+     const u=new DOMPoint(event.clientX,event.clientY).matrixTransform(svgEl.getScreenCTM().inverse())
+     return [bounds[0]+(bounds[1]-bounds[0])*Math.max(0,Math.min(1,(u.x-bounds[4])/bounds[5])),bounds[2]+(bounds[3]-bounds[2])*Math.max(0,Math.min(1,(bounds[6]-u.y)/bounds[7]))]
+   }
+   const isMainEdit=wrap.dataset.slot==='main'&&svgEl.classList.contains('edit')&&!sub.pointDragParams
+   svgEl.onpointerdown=event=>{
+     const lh=event.target.closest('.line-handle')
+     const rh=event.target.closest('.radius-handle')
+     const ch=event.target.closest('.cursor-hit,.cursor-grip')
+     const fh=event.target.closest('.focus-handle')
+     const dot=event.target.closest('.dot')
+     const mode=isMainEdit?$('#editMode').value:null
+     const startDrag=(onMove,onUp)=>{
+       stop();wrap._dragging=true;wrap._hideCrosshair?.();svgEl.setPointerCapture(event.pointerId)
+       svgEl.onpointermove=onMove
+       const end=e=>{svgEl.onpointermove=null;svgEl.onpointerup=null;svgEl.onpointercancel=null;wrap._dragging=false;onUp(e)}
+       svgEl.onpointerup=end;svgEl.onpointercancel=end
+     }
+     if(lh&&sub.lineHandles){
+       const hIdx=+lh.dataset.handle,cfg=sub.lineHandles
+       const other=hIdx===0?cfg.p2:cfg.p1
+       const applyLine=(e,delay)=>{
+         const cur=pos(e),q1=hIdx===0?cur:other,q2=hIdx===0?other:cur
+         const u=new DOMPoint(e.clientX,e.clientY).matrixTransform(svgEl.getScreenCTM().inverse())
+         lh.setAttribute('cx',u.x);lh.setAttribute('cy',u.y)
+         if(cfg.kind==='normal_bias'){
+           const dx=q2[0]-q1[0],dy=q2[1]-q1[1],len=Math.hypot(dx,dy)||1
+           let wx=-dy/len,wy=dx/len
+           if(wx<0){wx=-wx;wy=-wy}
+           setParam(cfg.params[0],Math.atan2(wy,wx)*180/Math.PI)
+           setParam(cfg.params[1],-(wx*q1[0]+wy*q1[1]))
+         }else{
+           const dx=Math.abs(q2[0]-q1[0])<1e-4?(q2[0]>=q1[0]?1e-4:-1e-4):(q2[0]-q1[0])
+           const sl=(q2[1]-q1[1])/dx
+           setParam(cfg.params[0],sl);setParam(cfg.params[1],q1[1]-sl*q1[0])
+         }
+         if(cfg.activate)for(const [ak,av] of Object.entries(cfg.activate))setParam(ak,av)
+         updateKnobs();rerender(delay)
+       }
+       startDrag(e=>applyLine(e,45),e=>applyLine(e,0));return
+     }
+     if(rh&&sub.radiusParam&&sub.radiusCenter){
+       const [cx,cy]=sub.radiusCenter
+       const applyRad=(e,delay)=>{
+         const [px,py]=pos(e),r=Math.hypot(px-cx,py-cy)
+         setParam(sub.radiusParam,r);updateKnobs();rerender(delay)
+       }
+       startDrag(e=>applyRad(e,45),e=>applyRad(e,0));return
+     }
+     if(ch&&sub.cursorParam){
+       const applyCur=(e,delay)=>{
+         const u=new DOMPoint(e.clientX,e.clientY).matrixTransform(svgEl.getScreenCTM().inverse())
+         const line=svgEl.querySelector('.cursor-line')
+         if(line)line.setAttribute('d',`M${u.x} ${meta.top}V${meta.bottom}`)
+         applyGrid(sub.cursorParam,pos(e)[0],delay)
+       }
+       startDrag(e=>applyCur(e,45),e=>applyCur(e,0));return
+     }
+     if(fh&&sub.focusParam){
+       const applyFocus=(e,delay)=>{
+         const [px,py]=pos(e)
+         if(Array.isArray(sub.focusParam)){setParam(sub.focusParam[0],px);setParam(sub.focusParam[1],py);updateKnobs();rerender(delay)}
+         else applyGrid(sub.focusParam,px,delay)
+       }
+       startDrag(e=>applyFocus(e,45),e=>applyFocus(e,0));return
+     }
+     if(dot){
+       const i=+dot.dataset.point
+       if(sub.pointDragParams&&i<(sub.pointDragParams.params?.length||0)){
+         const cfg=sub.pointDragParams,[pxKey,pyKey]=cfg.params[i]
+         const applyPt=(e,delay)=>{
+           const [px,py]=pos(e)
+           setParam(pxKey,px);setParam(pyKey,py)
+           if(cfg.activate)for(const [ak,av] of Object.entries(cfg.activate))setParam(ak,av)
+           updateKnobs();rerender(delay)
+         }
+         startDrag(e=>applyPt(e,45),e=>applyPt(e,0));return
+       }
+       if(sub.dotAction==='flip'&&(!isMainEdit||mode==='move')){
+         stop()
+         const pt=sub.points[i],ids=sub.ids||sub.points.map((_,k)=>k),id=ids[i]
+         c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+         c.state.edits[id]=[pt[0],pt[1],1-pt[2]];rerender(0);return
+       }
+       if(isMainEdit){
+         stop()
+         let point=sub.points[i]
+         if(sub.clusterMode&&point)point=[point[0],point[1],sub.originalLabels[i]]
+         const ids=sub.ids||sub.points.map((_,k)=>k)
+         let id=point&&mode!=='A'&&mode!=='B'?ids[i]:1+Math.max(-1,...ids,...Object.keys(c.state.edits).map(Number))
+         const before=structuredClone(c.state)
+         const apply=value=>{c.state.edits[id]=value;$('#undo').disabled=false;c.undo.push(before);rerender(0)}
+         if(mode.startsWith('center')){id=-1-Number(mode.slice(6));c.state.t=0;return apply([...pos(event),0])}
+         if(mode==='drop'&&point){
+           if(sub.editableCount!=null&&i>=sub.editableCount)return
+           const editableTotal=sub.editableCount??sub.points.length
+           if(editableTotal>2)return apply(null)
+           return
+         }
+         if(mode==='swap'&&point)return apply([point[0],point[1],1-point[2]])
+         if(mode==='A'||mode==='B')return apply([...pos(event),Number(mode==='B')])
+         if(mode==='move'&&point){
+           if(sub.editableCount!=null&&i>=sub.editableCount){
+             if(sub.dotParam){
+               const idx=sub.dotMap?sub.dotMap[i]:i
+               if(idx!=null)applyGrid(sub.dotParam,idx,0)
+             }
+             return
+           }
+           const sx=event.clientX,sy=event.clientY;let moved=false
+           const circle=document.createElementNS('http://www.w3.org/2000/svg','circle')
+           circle.setAttribute('r',7);circle.setAttribute('fill',color(point[2]));circle.style.display='none';svgEl.append(circle)
+           startDrag(e=>{
+             if(!moved&&Math.hypot(e.clientX-sx,e.clientY-sy)>=4){moved=true;circle.style.display=''}
+             if(moved){let u=new DOMPoint(e.clientX,e.clientY).matrixTransform(svgEl.getScreenCTM().inverse());circle.setAttribute('cx',u.x);circle.setAttribute('cy',u.y)}
+           },e=>{
+             circle.remove()
+             if(!moved&&sub.dotParam){
+               const idx=sub.dotMap?sub.dotMap[i]:i
+               if(idx!=null)applyGrid(sub.dotParam,idx,0)
+               return
+             }
+             if(moved)apply([...pos(e),point[2]])
+           })
+           return
+         }
+       }else if(sub.dotParam){
+         stop()
+         const idx=sub.dotMap?sub.dotMap[i]:i
+         if(idx!=null)applyGrid(sub.dotParam,idx,0)
+         return
+       }
+     }
+     if(isMainEdit&&(mode==='A'||mode==='B'||mode.startsWith('center'))){
+       stop()
+       const ids=sub.ids||sub.points.map((_,k)=>k)
+       let id=mode.startsWith('center')?-1-Number(mode.slice(6)):1+Math.max(-1,...ids,...Object.keys(c.state.edits).map(Number))
+       if(mode.startsWith('center'))c.state.t=0
+       c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+       c.state.edits[id]=[...pos(event),mode.startsWith('center')?0:Number(mode==='B')];rerender(0);return
+     }
+     if(sub.clickStart){
+       const applyStart=(e,delay)=>{const [px,py]=pos(e);setParam(sub.clickStart[0],px);setParam(sub.clickStart[1],py);updateKnobs();rerender(delay)}
+       startDrag(e=>applyStart(e,45),e=>applyStart(e,0));return
+     }
+     if(sub.focusParam&&(!isMainEdit||mode==='move')){
+       const applyFocus=(e,delay)=>{
+         const [px,py]=pos(e)
+         if(Array.isArray(sub.focusParam)){setParam(sub.focusParam[0],px);setParam(sub.focusParam[1],py);updateKnobs();rerender(delay)}
+         else applyGrid(sub.focusParam,px,delay)
+       }
+       startDrag(e=>applyFocus(e,45),e=>applyFocus(e,0));return
+     }
+     if(wrap.dataset.slot==='comparison'&&sub.cursorParam){
+       const applyCur=(e,delay)=>applyGrid(sub.cursorParam,pos(e)[0],delay)
+       startDrag(e=>applyCur(e,45),e=>applyCur(e,0))
+     }
+   }
+ }
+}
 function controls(c){
- const u=c.unit
- $('#knobs').innerHTML=Object.entries(u.controls).map(([k,a])=>`<label>${esc(a[0])} ${a.length===3?`<select data-key="${k}">${a[2].map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>`:`<output id="val-${k}"></output><input data-key="${k}" type="range" min="${a[2]}" max="${a[3]}" step="${a[4]}">`}</label>`).join('')
- if(u.id==='03.09')$('[data-key=mode] option[value="0"]').remove()
- if(u.id==='03.03')$('[data-key=mode] option[value="4"]').remove()
+ const u=c.unit,lockedKeys=locked[u.id]||[],entries=Object.entries(u.controls)
+ const unlocked=entries.filter(([k])=>!lockedKeys.includes(k)),lockedEntries=entries.filter(([k])=>lockedKeys.includes(k))
+ const primary=unlocked.slice(0,3),secondary=[...unlocked.slice(3),...lockedEntries]
+ const mkLabel=([k,a])=>`<label>${esc(a[0])} ${a.length===3?`<select data-key="${k}">${a[2].map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>`:`<output id="val-${k}"></output><input data-key="${k}" type="range" min="${a[2]}" max="${a[3]}" step="${a[4]}">`}</label>`
+ $('#knobs').innerHTML=primary.map(mkLabel).join('')
+ $('#moreKnobsList').innerHTML=secondary.map(mkLabel).join('')
+ $('#moreKnobs').hidden=!secondary.length
  for(let el of all('[data-key]'))el.oninput=()=>{
     stop()
     if(c.scene.clusterMode&&el.dataset.key==='start')for(let j=1;j<=5;j++)delete c.state.edits[-j]
@@ -470,8 +785,10 @@ function controls(c){
    download(u.id+'.svg',copy.outerHTML,'image/svg+xml')
  }
  $('#pin').onclick=async()=>{
-   let label=prompt('Как назвать результат?',`Результат ${c.pins.length+1}`)
+   let label=await uiPrompt('Сохранить результат','Как назвать результат?',`Результат ${c.pins.length+1}`,v=>v.trim()?'':'Введите название результата')
    if(!label)return
+   label=label.trim()
+   if(c.pinScenes)c.pinScenes.set(JSON.stringify(c.scene.state),c.scene)
    if(c.demo)c.pins.unshift({label,state:structuredClone(c.scene.state),metrics:c.scene.metrics})
    else c.pins=(await call('pin',{label,state:c.scene.state})).pins
    pins(c);toast('Состояние и результаты сохранены')
@@ -484,22 +801,46 @@ function sameResult(a,b){
 function pins(c){
  const box=$('#pins')
  box.hidden=!c.pins.length
- box.innerHTML=`<h3>Сравнение</h3><div class="row"><select id="pinA" aria-label="Первый результат"></select><select id="pinB" aria-label="Второй результат"></select><button id="recover">Восстановить первый</button></div><div id="differences"></div>`
+ box.innerHTML=`<h3>Сравнение</h3><div class="row"><select id="pinA" aria-label="Первый результат"></select><select id="pinB" aria-label="Второй результат"></select><button id="recover">Восстановить первый</button></div><div id="pinCharts" class="pinCompare"></div><div id="differences"></div>`
  if(!c.pins.length)return
  const options=c.pins.map((p,i)=>`<option value="${i}">${esc(p.label)}</option>`).join('')
  $('#pinA').innerHTML=options;$('#pinB').innerHTML='<option value="-1">Текущий</option>'+options
- const compare=()=>{
-    let a=c.pins[+$('#pinA').value],b=c.pins[+$('#pinB').value]||c.scene
-    $('#differences').innerHTML=table(['Показатель',a.label,b.label||'Текущий'],[...Object.keys(a.metrics).map(k=>[k,a.metrics[k],b.metrics[k]]),...Object.keys(a.state.params).map(k=>[c.unit.controls[k][0],a.state.params[k],b.state.params[k]])])
+ let compareEpoch=0
+ const miniPlot=(sc,unitId)=>cartesian(sc,false,isIsometric(unitId))||charts(sc,false,unitId)
+ const resolveScene=async(pin,isCurrent)=>{
+   if(isCurrent)return c.scene
+   const key=JSON.stringify(pin.state)
+   if(c.pinScenes?.has(key))return c.pinScenes.get(key)
+   try{
+     const sc=await call('scene',{state:pin.state},c)
+     c.pinScenes?.set(key,sc)
+     return sc
+   }catch{return null}
+ }
+ const compare=async()=>{
+   const mine=++compareEpoch
+   let a=c.pins[+$('#pinA').value],b=c.pins[+$('#pinB').value]||c.scene,bIsCur=$('#pinB').value==='-1'
+   if(!a||!b)return
+   $('#differences').innerHTML=table(['Показатель',a.label,b.label||'Текущий'],[...Object.keys(a.metrics).map(k=>[k,a.metrics[k],b.metrics[k]]),...Object.keys(a.state.params).map(k=>[c.unit.controls[k]?.[0]??k,a.state.params[k],b.state.params[k]])])
+   if(c.scene)renderMetrics(c,c.scene)
+   const [sa,sb]=await Promise.all([resolveScene(a,false),resolveScene(b,bIsCur)])
+   if(mine!==compareEpoch||c!==current||!$('#pinCharts'))return
+   if(!sa||!sb){$('#pinCharts').innerHTML='';return}
+   let sbOverlay=sb
+   const shareAxes=!sa.diagram&&!sb.diagram&&sa.lines?.length&&sb.lines?.length&&(!sa.axes||!sb.axes||(sa.axes[0]===sb.axes[0]&&sa.axes[1]===sb.axes[1]))
+   if(shareAxes){
+     sbOverlay={...sb,lines:[...sb.lines,...sa.lines.map(l=>({...l,label:`${a.label}: ${l.label}`,dashed:true}))]}
+   }
+   $('#pinCharts').innerHTML=`<div class="pinCard"><h4>${esc(a.label)}</h4>${miniPlot(sa,c.unit.id)}</div><div class="pinCard"><h4>${esc(b.label||'Текущий')}${shareAxes?' · с пунктиром первого':''}</h4>${miniPlot(sbOverlay,c.unit.id)}</div>`
  }
  $('#pinA').onchange=$('#pinB').onchange=compare
  $('#recover').onclick=async()=>{
-    stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null
-    const n=++serial,pin=c.pins[+$('#pinA').value]
-    const result=await call('scene',{state:pin.state},c)
-    if(c!==current||n!==serial)return
-    showResult(c,result)
-    if(!sameResult(pin,result))toast('Интерактив обновлён. На графике новый расчёт, в сравнении остались сохранённые числа.')
+   stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null
+   const n=++serial,pin=c.pins[+$('#pinA').value]
+   const result=await call('scene',{state:pin.state},c)
+   if(c!==current||n!==serial)return
+   showResult(c,result)
+   if(!sameResult(pin,result))toast('Интерактив обновлён. На графике новый расчёт, в сравнении остались сохранённые числа.')
  }
  c.compare=compare;compare()
 }
@@ -507,7 +848,7 @@ function chapterText(u){
  let out='',lines=[]
  function flush(){if(lines.length)out+=paper(lines.splice(0).join('\n'))}
  for(const {kind,content} of u.blocks){
-   if(kind==='figure'){flush();out+=illustration(content)}
+   if(kind==='figure'){flush();out+=illustration(content,course.widgets)}
    if(kind==='scheme'){flush();out+='<ol class="scheme">'+content.map(step=>'<li>'+esc(step)+'</li>').join('')+'</ol>'}
    if(['heading','text','formula'].includes(kind))lines.push(content)
  }
@@ -519,7 +860,7 @@ function placeSections(c){
  if(c.demo)return
  const lab=$('.lab'),ex=$('#explanation')
  if(lab)$('#insertLab').append(lab)
- setupFigures(ex)
+ setupFigures(ex,course.widgets)
  const toc=$('#localContents')
  const headings=all('#explanation>h3,#explanation>.mini h3,#explanation>.derivation>h3,#modelTitle,#conclusion')
  headings.forEach((el,i)=>{
@@ -543,14 +884,17 @@ async function openLesson(key,demo=false,newTry=false){
  const r=await api(demo?'demo':newTry?'new':'open',{unit:key})
  if(location.hash!==expected)return
  if(r.progress)course.progress=r.progress
- const c=current={...r,demo,hash:location.hash,undo:[]},u=c.unit,a=c.attempt
+ const c=current={...r,demo,hash:location.hash,undo:[],pinScenes:new Map()},u=c.unit,a=c.attempt
 
  const interactive=u.interactive!==false
  let result
  if(interactive){
    const initial=await call('scene',{state:{seed:demo?0:a.seed}})
    c.initial=structuredClone(initial.state)
+   c.initialMetrics=structuredClone(initial.metrics)
+   c.pinScenes.set(JSON.stringify(initial.state),initial)
    result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
+   c.pinScenes.set(JSON.stringify(result.state),result)
  }
  if(current!==c)return
  const {part:m}=itinerary(c)
@@ -583,10 +927,10 @@ async function openLesson(key,demo=false,newTry=false){
  <section class="timeline"><div class="player"><button id="previous" title="Шаг назад" aria-label="Шаг назад">‹</button><button id="play" title="Воспроизвести шаги">▶ Пуск</button><button id="next" title="Шаг вперёд" aria-label="Шаг вперёд">›</button><input id="step" aria-label="Шаг интерактива" type="range" min="0" max="${u.steps}"><small id="stepNumber"></small><select id="speed" aria-label="Скорость"><option value="2400">½×</option><option value="1200" selected>1×</option><option value="600">2×</option></select></div>
  <div class="frame"><strong id="frameTitle"></strong> <span id="frameDetail"></span> <small id="frameEnd"></small></div></section>
  <div class="figure" id="graphic"></div>
- ${u.engine==='optimize'?`<label class="rotate">Повернуть поверхность<input id="angle" type="range" min="-180" max="180" value="${VIEW_ANGLE}"></label>`:''}
- <div class="row" ${u.editable?'':'hidden'}><select id="editMode" aria-label="Редактирование"><option value="move">Двигать точки</option><option value="A">Добавить A</option><option value="B">Добавить B</option><option value="swap">Сменить класс</option><option value="drop">Убрать точку</option></select><button id="undo" disabled>Отменить правку</button></div>
+ ${['optimize','lr_schedule'].includes(u.engine)||result?.surface?`<label class="rotate">Повернуть поверхность<input id="angle" type="range" min="-180" max="180" value="${VIEW_ANGLE}"></label>`:''}
+ <div class="row" id="editRow" ${u.editable?'':'hidden'}><select id="editMode" aria-label="Редактирование"><option value="move">Двигать точки</option><option value="A">Добавить A</option><option value="B">Добавить B</option><option value="swap">Сменить класс</option><option value="drop">Убрать точку</option></select><button id="undo" disabled>Отменить правку</button></div>
  <h3 id="settingsTitle" tabindex="-1">Параметры</h3>
- <div class="knobs" id="knobs"></div>
+ <div class="knobs" id="knobs"></div><details class="moreKnobs" id="moreKnobs" hidden><summary>Дополнительно <small></small></summary><div class="knobs" id="moreKnobsList"></div></details>
  <div id="formula"></div><div class="metrics" id="metrics"></div><p id="explain" class="muted"></p>
  ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict">Прогноз</button><div id="forecast"></div></div>':''}
  ${!demo&&u.bonus?.live?'<div id="liveBonus"></div>':''}
@@ -594,8 +938,8 @@ async function openLesson(key,demo=false,newTry=false){
  <div class="row"><button id="pin">Сохранить результат</button><button id="exportData">Данные ↓</button><button id="importData">Воспроизвести</button><input id="importFile" type="file" accept=".json" hidden><button id="exportPic">График ↓</button></div><div id="pins"></div>
  </div></aside>`:''}</div>`
  placeSections(c)
- if(demo)setupFigures($('#explanation'))
- illustrate(key,$('#explanation .derivation'))
+ if(demo)setupFigures($('#explanation'),course.widgets)
+ all('#explanation .derivation').forEach((section,idx)=>illustrate(key,section,idx,course.widgets))
  $('#contents').onclick=()=>contents(c)
  $('#topLesson').onclick=()=>window.scrollTo(0,0)
  function jump(target){
@@ -619,7 +963,7 @@ async function openLesson(key,demo=false,newTry=false){
  }
  tasks(c);editor(c);inlineTerms()
  if($('#predict'))$('#predict').onclick=()=>predict(c)
- if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!confirm('Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.'))return;await remember();stop();await openLesson(key,false,true)}
+ if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!(await uiConfirm('Новый вариант заданий','Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.','Начать')))return;await remember();stop();await openLesson(key,false,true)}
  all('[data-tab]').forEach(x=>x.onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(!busy)switchView(x.dataset.tab)})
  all('[data-goto]').forEach(x=>x.onclick=()=>switchView(x.dataset.goto))
  goTab(newTry?'tasks':'theory')
@@ -676,8 +1020,8 @@ function editor(c){
     $('#file').textContent=(c.dirty?'Есть изменения · ':'')+c.source.path
  }
  area.oninput=update;update()
- if(original)$('#originalCode').onclick=()=>{
-   if(!confirm('Вернуть исходный пример в редактор? При запуске или сохранении он заменит вашу программу на диске.'))return
+ if(original)$('#originalCode').onclick=async()=>{
+   if(!(await uiConfirm('Исходный пример','Вернуть исходный пример в редактор? При запуске или сохранении он заменит вашу программу на диске.','Вернуть')))return
    area.value=original;area.dispatchEvent(new Event('input',{bubbles:true}))
  }
  area.onkeydown=e=>{
@@ -693,7 +1037,7 @@ function editor(c){
  $('#folder').onclick=()=>call('folder')
  $('#outputFolder').onclick=()=>call('folder',{job:c.job})
  $('#reload').onclick=async()=>{
-    if(c.dirty&&!confirm('Заменить изменения текстом с диска?'))return
+    if(c.dirty&&!(await uiConfirm('Перечитать файл','Заменить изменения текстом с диска?','Заменить')))return
     c.source=await call('source');area.value=c.source.text;update()
  }
  const save=async()=>{
@@ -873,11 +1217,11 @@ $('#options').onclick=async()=>{
  $('#editProfile').onclick=()=>profileForm(false)
  $('#journalSave').onclick=async()=>{const r=await api('journal',{action:'export'});download('MLCourse-журнал.jsonl',r.text,'application/x-ndjson')}
  if($('#journalFolder'))$('#journalFolder').onclick=()=>api('journal',{action:'folder'})
- $('#clean').onclick=async()=>{if(confirm('Удалить копии кода и вывод перечисленных запусков?')){const r=await api('storage',{preview,delete:true});dlg.close();toast(r.deleted===undefined?'Список изменился. Откройте настройки снова.':'Очищено запусков　'+r.deleted)}}
+ $('#clean').onclick=async()=>{if(await uiConfirm('Очистить копии запусков','Удалить копии кода и вывод перечисленных запусков?','Удалить')){const r=await api('storage',{preview,delete:true});toast(r.deleted===undefined?'Список изменился. Откройте настройки снова.':'Очищено запусков　'+r.deleted)}}
  $('#clear').onclick=async()=>{
-   const confirm=prompt('Введите СБРОС, чтобы обнулить учебные результаты. Профиль и служебный журнал сохранятся.')
-   if(confirm!=='СБРОС')return
-   await remember();current=null;stop();const r=await api('reset',{confirm});course.progress={};views.clear();backlinks.clear();lastRead=null
+   const word=await uiPrompt('Сброс прогресса','Введите СБРОС, чтобы обнулить учебные результаты. Профиль и служебный журнал сохранятся.','',v=>v==='СБРОС'?'':'Для подтверждения введите СБРОС','Сбросить')
+   if(word!=='СБРОС')return
+   await remember();current=null;stop();const r=await api('reset',{confirm:word});course.progress={};views.clear();backlinks.clear();lastRead=null
    history.replaceState(null,'','#home');await navigate();toast('Копия сохранена　'+r.backup)
  }
  $('#exit').onclick=async()=>{await remember();stop();current=null;leave();await flush();await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
@@ -931,17 +1275,88 @@ async function predict(c){
  let base=c.scene,controls=c.unit.controls
  const panel=$('#forecast')
  const n=c.challenge=(c.challenge||0)+1
- const metrics=Object.keys(base.metrics).filter(k=>Number.isFinite(base.metrics[k]))
- const keys=all('#knobs label:not([hidden]) [data-key]').map(el=>el.dataset.key)
- const state=structuredClone(base.state)
+ const keys=all('#knobs label:not([hidden]) [data-key],#moreKnobsList label:not([hidden]) [data-key]').map(el=>el.dataset.key)
  const maxStep=base.stepLimit??c.unit.steps
- if(!keys.length&&!maxStep){
+ const poe=base.poe||null
+ const hasPoeOverride=Boolean(poe&&(poe.baseT!=null||poe.baseParams!=null||poe.targetT!=null))
+ if(!keys.length&&!maxStep&&!hasPoeOverride){
    panel.innerHTML='<p class="muted">Нет доступных настроек или шагов для прогноза.</p>'
    return toast('Нет доступных настроек или шагов для прогноза.')
  }
+ const syncSweepForT=(st,sceneRef,nextT)=>{
+   if(c.unit.sweep){
+     const sp=controls[c.unit.sweep],pos=c.unit.descending?c.unit.steps-nextT:nextT
+     st.params[c.unit.sweep]=+(sp[2]+pos*sp[4]).toFixed(9)
+   }
+   if(sceneRef?.sweepValues){
+     st.params[sceneRef.sweepValues.key]=sceneRef.sweepValues.values[Math.min(nextT,sceneRef.sweepValues.values.length-1)]
+   }
+ }
+ const beforeState=structuredClone(base.state)
+ if(poe){
+   if(poe.baseParams!=null){
+     for(const [pk,pv] of Object.entries(poe.baseParams)){
+       if(pk in beforeState.params)beforeState.params[pk]=pv
+     }
+     if(c.unit.sweep&&c.unit.sweep in poe.baseParams){
+       const sp=controls[c.unit.sweep],pos=Math.round((beforeState.params[c.unit.sweep]-sp[2])/sp[4])
+       beforeState.t=c.unit.descending?c.unit.steps-pos:pos
+     }
+   }
+   if(poe.baseT!=null){
+     const bt=Math.min(c.unit.steps??maxStep,Math.max(0,poe.baseT))
+     beforeState.t=bt
+     syncSweepForT(beforeState,base,bt)
+   }
+ }
+ let beforeScene=base
+ if(JSON.stringify(beforeState)!==JSON.stringify(base.state)){
+   panel.innerHTML='<p>Вычисляем сценарий…</p>'
+   beforeScene=await call('scene',{state:beforeState},c)
+   if(!panel.isConnected||n!==c.challenge)return
+ }
+ const metrics=Object.keys(beforeScene.metrics).filter(k=>Number.isFinite(beforeScene.metrics[k]))
  if(!metrics.length)return toast('Выберите исходные настройки интерактива.')
+ const state=structuredClone(beforeScene.state)
+ const afterMaxStep=beforeScene.stepLimit??c.unit.steps
  let promptText
- if(keys.length){
+ const lockedKeys=locked[c.unit.id]||[]
+ if(poe&&poe.targetParam&&controls[poe.targetParam]&&!lockedKeys.includes(poe.targetParam)){
+   const key=poe.targetParam,spec=controls[key],x=state.params[key]
+   const isMenu=spec.length===3
+   let v
+   if(poe.targetValue!=null&&poe.targetValue!==x){
+     v=poe.targetValue
+   }else if(isMenu){
+     const dir=poe.direction==='down'?-1:1
+     v=(x+dir+spec[2].length)%spec[2].length
+   }else{
+     const [,,lo,hi,step]=spec,dir=poe.direction==='down'?-1:1
+     const spanSteps=Math.max(1,Math.round((hi-lo)/step))
+     const delta=Math.max(1,Math.round(spanSteps/5))*step
+     const snap=z=>+(lo+step*Math.round((Math.min(hi,Math.max(lo,z))-lo)/step)).toFixed(9)
+     v=snap(x+dir*delta)
+     if(v===x)v=snap(x-dir*delta)
+     if(v===x)v=x===lo?hi:lo
+   }
+   state.params[key]=v
+   if(c.unit.sweep===key){
+     const [,,lo,,step]=spec,pos=Math.round((v-lo)/step)
+     state.t=c.unit.descending?c.unit.steps-pos:pos
+   }
+   if(poe.targetT!=null){
+     const tt=Math.min(c.unit.steps??afterMaxStep,Math.max(0,poe.targetT))
+     state.t=tt
+     if(c.unit.sweep!==key)syncSweepForT(state,beforeScene,tt)
+   }
+   const display=z=>isMenu?esc(spec[2][z]):num(z)
+   promptText=`Изменим «${esc(spec[0])}» с ${display(x)} на ${display(v)}.`
+ }else if((poe&&!poe.targetParam&&(poe.targetT!=null||afterMaxStep>0))||(!keys.length&&afterMaxStep>0)){
+   const nextT=poe?.targetT!=null?Math.min(c.unit.steps??afterMaxStep,Math.max(0,poe.targetT)):(state.t<afterMaxStep?state.t+1:0)
+   state.t=nextT
+   syncSweepForT(state,beforeScene,nextT)
+   promptText=`Перейдём с шага ${beforeScene.state.t} на шаг ${nextT}.`
+ }else if(keys.length){
    let pick=(n+c.attempt.seed)%keys.length,key=keys[pick],spec=controls[key],x=state.params[key]
    const isMenu=spec.length===3
    let vals=isMenu?spec[2].map((s,i)=>i):[spec[2],spec[3],spec[1]]
@@ -949,40 +1364,58 @@ async function predict(c){
    if(!others.length)return
    const v=state.params[key]=others[n%others.length]
    const display=z=>isMenu?esc(spec[2][z]):num(z)
-   promptText=`Изменим только «${esc(spec[0])}» с ${display(x)} на ${display(v)}.`
- }else{
-   const nextT=state.t<maxStep?state.t+1:0
-   state.t=nextT
-   if(c.unit.sweep){
-     const sp=controls[c.unit.sweep],pos=c.unit.descending?c.unit.steps-nextT:nextT
-     state.params[c.unit.sweep]=+(sp[2]+pos*sp[4]).toFixed(9)
-   }
-   if(base.sweepValues)state.params[base.sweepValues.key]=base.sweepValues.values[Math.min(nextT,base.sweepValues.values.length-1)]
-   promptText=`Перейдём с шага ${base.state.t} на шаг ${nextT}.`
+   promptText=`Изменим «${esc(spec[0])}» с ${display(x)} на ${display(v)}.`
  }
- panel.innerHTML='<p>Вычисляем результат…</p>'
+ panel.innerHTML='<p>Вычисляем сценарий…</p>'
  const future=await call('scene',{state},c)
  if(!panel.isConnected||n!==c.challenge)return
  const usable=metrics.filter(k=>Number.isFinite(future.metrics[k]))
- const changes=usable.filter(k=>num(base.metrics[k])!==num(future.metrics[k]))
+ const changes=usable.filter(k=>num(beforeScene.metrics[k])!==num(future.metrics[k]))
  const pool=(changes.length&&n%4!==0)?changes:usable
  if(!pool.length){panel.textContent='Измените настройки и попробуйте ещё раз.';return}
- const name=pool[n%pool.length],before=base.metrics[name],after=future.metrics[name]
+ const name=(poe?.metric&&usable.includes(poe.metric))?poe.metric:pool[n%pool.length]
+ const before=beforeScene.metrics[name],after=future.metrics[name]
  const options=['Уменьшится','Сохранится','Увеличится']
  const good=num(before)===num(after)?1:after>before?2:0
- panel.innerHTML=`<div class="note"><p>${promptText} Как изменится «${esc(name)}» относительно ${num(before)} при точности панели?</p>
- <div class="row">${options.map((v,i)=>`<button data-v="${i}">${v}</button>`).join('')}</div><div id="judgement"></div></div>`
- panel.querySelectorAll('button').forEach(el=>el.onclick=()=>{
+ const questionText=(poe?.question&&name===poe.metric)?esc(poe.question):`Как изменится «${esc(name)}» относительно ${num(before)}?`
+ panel.innerHTML=`<div class="note" id="poeCard"><div class="poeStep">Шаг 1 из 3 · Прогноз</div><p>${promptText} ${questionText}</p>
+ <div class="row">${options.map((v,i)=>`<button type="button" data-v="${i}">${v}</button>`).join('')}</div><div id="judgement"></div></div>`
+ panel.querySelectorAll('button[data-v]').forEach(el=>el.onclick=async()=>{
     if(base!==c.scene)return toast('Условия изменились. Запросите новый прогноз.')
-    panel.querySelectorAll('button').forEach(btn=>btn.disabled=true)
+    panel.querySelectorAll('button[data-v]').forEach(btn=>btn.disabled=true)
     const right=+el.dataset.v===good
-    if(!c.demo&&course.pilot)call('activity',{action:'prediction'})
-    $('#judgement').innerHTML=`<p><b>${right?'Верно.':'Сверьте с расчётом.'}</b> ${options[good]} при данных условиях. Было ${num(before)}, стало ${num(after)}.</p><button id="compareNow">Показать изменение</button>`
-    $('#compareNow').onclick=()=>{
-      stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;serial++
-      c.undo.push(c.state);c.pins.unshift({state:base.state,label:'До прогноза',metrics:base.metrics})
-      pins(c);showResult(c,future);$('#compareNow').disabled=true
-    }
+    stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;serial++
+    c.undo.push(base.state);$('#undo').disabled=false
+    c.pinScenes?.set(JSON.stringify(beforeScene.state),beforeScene)
+    c.pinScenes?.set(JSON.stringify(future.state),future)
+    if(c.demo)c.pins.unshift({state:structuredClone(beforeScene.state),label:'До прогноза',metrics:beforeScene.metrics})
+    else c.pins=(await call('pin',{label:'До прогноза',state:beforeScene.state},c)).pins
+    if(!panel.isConnected||n!==c.challenge)return
+    pins(c);showResult(c,future)
+    const diff=after-before,sign=diff>0?'+':diff<0?'−':''
+    const explainList=(poe?.explain?.length===3)?poe.explain:[
+      'Новое значение параметра изменило баланс модели и сдвинуло показатель.',
+      'В данной конфигурации изменение не затронуло расчёт этого показателя.',
+      'Случайный разброс перекрыл влияние настройки.'
+    ]
+    const correctExplain=(poe?.explain?.length===3&&poe.correctExplain!=null)?poe.correctExplain:(good===1?1:0)
+    const whyText=poe?.why||`Показатель «${name}» ${options[good].toLowerCase()}: с ${num(before)} до ${num(after)}.`
+    $('#judgement').innerHTML=`<div class="poeStep" style="margin-top:10px">Шаг 2 из 3 · Наблюдение</div>
+    <p><b>${right?'Прогноз совпал.':'Сверьте с расчётом.'}</b> ${options[good]}: было ${num(before)}, стало ${num(after)}${Math.abs(diff)>1e-12?` (Δ ${sign}${num(Math.abs(diff))})`:''}. Исходное состояние сохранено в «До прогноза».</p>
+    <div class="poeStep">Шаг 3 из 3 · Объяснение</div><p>Выберите точную причину такого изменения:</p>
+    <div class="poeExplain">${explainList.map((txt,idx)=>`<button type="button" data-explain="${idx}">${esc(txt)}</button>`).join('')}</div>
+    <div id="explainOutcome"></div>`
+    $('#judgement').querySelectorAll('button[data-explain]').forEach(btn=>btn.onclick=()=>{
+      const chosen=+btn.dataset.explain,explainRight=chosen===correctExplain
+      $('#judgement').querySelectorAll('button[data-explain]').forEach((b,idx)=>{
+        b.disabled=true
+        if(idx===correctExplain)b.classList.add('good')
+        else if(idx===chosen)b.classList.add('wrong')
+      })
+      if(!c.demo&&course.pilot)call('activity',{action:'prediction'})
+      note('poe',{unit:c.unit.id,predict:right,explain:explainRight})
+      $('#explainOutcome').innerHTML=`<p class="feedback ${explainRight?'':'bad'}" style="margin-top:8px">${explainRight?'✓ Верное объяснение. ':'Сверьте причину. '}${esc(whyText)}</p>`
+    })
  })
 }
 
@@ -1125,7 +1558,8 @@ function contents(c){
 function capture(c){
  if(c?.demo||!c?.state||c!==current)return
  const answers=Object.fromEntries(all('#tasks input[id^=answer]').map(el=>[el.id,el.value]))
- views.set(c.attempt.id,{positions:c.positions,picks:all('#tasks input[type=radio]:checked').map(el=>[el.name,el.value]),illustration:$('.mathExplore input')?.value,answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
+ const illustrations=all('.mathExplore input').map(el=>el.value)
+ views.set(c.attempt.id,{positions:c.positions,picks:all('#tasks input[type=radio]:checked').map(el=>[el.name,el.value]),illustration:illustrations[0],illustrations,answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
 }
 function resumeView(c){
  if(c.demo)return
@@ -1138,8 +1572,9 @@ function resumeView(c){
  if(v.job&&$('#codeStatus')){c.job=v.job;$('#codeStatus').textContent='Для проверки доступен предыдущий запуск.'}
  if(restoreReading){
    goTab(v.tab)
-   const slider=$('.mathExplore input')
-   if(slider&&v.illustration!==undefined){slider.value=v.illustration;slider.oninput()}
+   const sliders=all('.mathExplore input')
+   if(v.illustrations?.length)sliders.forEach((s,i)=>{if(v.illustrations[i]!==undefined){s.value=v.illustrations[i];s.oninput()}})
+   else if(sliders[0]&&v.illustration!==undefined){sliders[0].value=v.illustration;sliders[0].oninput()}
    all('.reading details').forEach((el,i)=>el.open=!!v.open[i])
    document.fonts.ready.then(()=>{if(c===current)window.scrollTo(0,v.y)})
  }

@@ -2,8 +2,7 @@ import numpy as np
 from scipy.special import expit, softmax
 from . import register,scene,curve,field,cloud,points,require_binary
 
-@register('03.03 03.04',32,eta=('Шаг η',.22,.01,.5,.01),mode=('Метод',0,['Полный градиент','SGD · случайный пакет','Инерция (Momentum)','Нестеров','Диагональное демпфирование']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Разброс градиента',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1),schedule=('Расписание шага',0,['Постоянный η','Убывающий η·10/(10+t)']))
-def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v,schedule=0):
+def _optimize_core(rng,t,e,eta,mode,shape,noise,batch,u,v,schedule=0,title='Спуск по поверхности потерь',cap=None):
     a=1 if shape==0 else 8
     def loss(w):
         x,y=w.T
@@ -36,7 +35,7 @@ def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v,schedule=0):
         path.append(w.copy())
     metrics={'Итерация':i,'Q':loss(w),'Норма градиента':np.linalg.norm(g)}
     compare=None
-    summary='Высота и цвет задают Q. На виде сверху крест отмечает параметры, стрелка — направление минус точного градиента. Оранжевый путь соединяет реальные шаги.'
+    summary='Высота и цвет задают Q. На виде сверху крест отмечает параметры, стрелка — направление минус точного градиента, нажатие на карту задаёт старт. Оранжевый путь соединяет реальные шаги.'
     if stochastic:
         # Staircase for the completed full updates at exactly the same example budget.
         # Q itself is diagnostic and does not enter the stochastic updates.
@@ -61,6 +60,10 @@ def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v,schedule=0):
         if np.linalg.norm(full)>10:summary+=' Полный метод вышел за радиус 10, его линия оборвана.'
     if mode in [2,3]:
         summary+=' Память β = 0,8. '+('Градиент пакета вычислен в точке упреждения.' if mode==3 else 'Градиент пакета вычислен при текущих весах.')
+    if mode==4:
+        summary+=' Диагональное демпфирование делит шаг по каждой оси на кривизну оврага.'
+    if schedule:
+        summary+=' Шаг убывает как η·10/(10+t).'
     if done:summary+=' Расчёт остановлен. '+('Точка вышла за радиус 10.' if diverged else 'Норма градиента меньше 10⁻⁶.')
     span=max(3.2,np.max(np.abs(path))*1.12)
     bounds=(-span,span,-span,span)
@@ -69,12 +72,27 @@ def optimize(rng,t,e,eta,mode,shape,noise,batch,u,v,schedule=0):
         # Distinguish the sampled direction from the accumulated velocity.
         old=.8*speed if mode in (2,3) else np.zeros(2)
         trace=dict(memory=old, gradient=sample, total=old+sample, eta=eta)
-    return scene('Спуск по поверхности потерь',summary,
+    kw=dict(caption=cap) if cap else {}
+    return scene(title,summary,
         r'Q=\tfrac14(x^2-2)^2+4y^2' if shape==2 else rf'Q=(x^2+{a}y^2)/2',
         metrics,
-        ['Шаг','x','y','∂x','∂y','Q','EMA','g₁ шага','g₂ шага'],history,active=i,focus=w,heat=field(loss,bounds,n=49),continuous=True,
+        ['Шаг','x','y','∂x','∂y','Q','EMA','g₁ шага','g₂ шага'],history,active=i,focus=w,markers=[[u,v]],clickStart=['u','v'],heat=field(loss,bounds,n=49),continuous=True,
         stepLimit=i if done else 32,surface=np.array(history)[:,[1,2,5]],comparison=compare,vectorStep=trace,
-        lines=[curve('Путь',*np.array(path).T)],links=[[w,w-g/max(1,np.linalg.norm(g))]])
+        lines=[curve('Путь',*np.array(path).T)],links=[[w,w-g/max(1,np.linalg.norm(g))]],**kw)
+
+
+@register('03.03',32,mode=('Метод',2,['Полный градиент','SGD · случайный пакет','Инерция (Momentum)','Нестеров']),eta=('Шаг η',.12,.01,.5,.01),noise=('Разброс градиента',0,0,1,.05),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
+def optimize(rng,t,e,mode,eta,noise,shape,batch,u,v):
+    return _optimize_core(rng,t,e,eta,mode,shape,noise,batch,u,v,schedule=0,title='Спуск по поверхности потерь')
+
+
+@register('03.04',32,mode=('Метод',4,['Полный градиент','SGD · случайный пакет','Инерция (Momentum)','Нестеров','Диагональное демпфирование']),eta=('Шаг η',.3,.01,.5,.01),schedule=('Расписание шага',0,['Постоянный η','Убывающий η·10/(10+t)']),shape=('Поверхность',1,['Чаша','Овраг','Две впадины']),noise=('Разброс градиента',.3,0,1,.05),batch=('Мини-пакет B',1,1,32,1),u=('Начало x',-2,-3,3,.1),v=('Начало y',2,-3,3,.1))
+def lr_schedule(rng,t,e,mode,eta,schedule,shape,noise,batch,u,v):
+    s=_optimize_core(rng,t,e,eta,mode,shape,noise,batch,u,v,schedule=schedule,title='Темп обучения и диагональное демпфирование')
+    s['axes']=('Параметр x','Параметр y')
+    q=s['metrics']['Q']
+    s['caption']=['Обновляем параметры',f'Итерация {s["metrics"]["Итерация"]}: Q = {q:.4g}. ' + ('Убывающий шаг гасит шум у минимума.' if schedule else 'Диагональное демпфирование выравнивает шаги по осям.' if mode==4 else 'Сравните траекторию с демпфированием и расписанием.')]
+    return s
 
 
 @register('03.05 X.03',11,True,a=('Вес x₁',1,-3,3,.1),b=('Вес x₂',.7,-3,3,.1),c=('Сдвиг',0,-3,3,.1))
@@ -90,36 +108,40 @@ def boundary(rng,t,e,a,b,c):
     return scene('Отступ объекта от границы решения','Круг — метка −1, квадрат — +1. Пунктир соединяет объект с его ортогональной проекцией. В последнем столбце дан ненормированный вес для выборки около границы.' if norm else 'Нулевой вектор не определяет нормаль. Расстояние не задано.',
         rf's={a}x_1+({b})x_2+({c})',{'M':m[i],'M / ‖w‖':d[i],'Ошибок и ничьих':np.sum(m<=0)},
         ['№','s','M','M / ‖w‖','exp(−|M|)'],zip(np.array(ids)+1,s,m,d,np.exp(-abs(m))),
-        **cloud(x,y,ids,stepLimit=len(x)-1,active=i,links=[[x[i],projection]],heat=field(lambda u:(u@w+c>=0).astype(int))))
+        **cloud(x,y,ids,stepLimit=len(x)-1,active=i,dotParam='__t__',links=[[x[i],projection]],heat=field(lambda u:(u@w+c>=0).astype(int))))
 
 
-@register('03.07',25,mode=('Правило',0,['Перцептрон','Pocket','ADALINE']),xor=('Данные',1,['ИЛИ','XOR']),eta=('Шаг',.2,.05,1,.05),m=('Проверить отступ',-.5,-2,2,.1))
+@register('03.07',25,True,mode=('Правило',0,['Перцептрон','Pocket','ADALINE']),xor=('Данные',1,['ИЛИ','XOR']),eta=('Шаг',.2,.05,1,.05),m=('Проверить отступ',-.5,-2,2,.1))
 def perceptron(rng,t,e,mode,xor,eta,m):
-    x=np.array([[-1,-1],[-1,1],[1,-1],[1,1]])
-    X=np.c_[x,np.ones(4)]
-    y=np.array([-1,1,1,-1 if xor else 1])
+    bx=np.array([[-1,-1],[-1,1],[1,-1],[1,1]])
+    by=np.array([0,1,1,0 if xor else 1])
+    x,y01,ids=points(rng,e,np.c_[bx,by])
+    require_binary(y01)
+    X=np.c_[x,np.ones(len(x))]
+    y=2*y01-1
     w=np.zeros(3)
     best=w.copy()
     error=lambda v:int(sum(y*(X@v)<=0))
     log=[]
     for i in range(t+1):
-        j=i%4
+        j=i%len(x)
         if error(w)<error(best):best=w.copy()
-        log.append([i,j+1,*w,error(w),error(best)])
+        log.append([i,ids[j]+1,*w,error(w),error(best)])
         if i==t:break
         val=X[j]@w
         if mode==2:w=w+eta*(y[j]-val)*X[j]
         elif y[j]*val<=0:w=w+eta*y[j]*X[j]
     if mode==1:w=best
     grid=np.linspace(-2,2,161)
-    return scene('Один объект за шаг','Нулевой отступ считаем нарушением. Pocket хранит лучший встреченный вектор. На XOR не существует прямой, правильно разделяющей все четыре вершины. Показатель «Логистическая» равен ln(1+e⁻ᴹ); на графике также показана нормированная кривая log₂(1+e⁻ᴹ) = ln(1+e⁻ᴹ)/ln 2 ≥ [M≤0].',
+    span=max(2.,float(np.max(np.abs(x)))+.4)
+    return scene('Один объект за шаг','Нулевой отступ считаем нарушением. Pocket хранит лучший встреченный вектор. Перетаскивайте точки или меняйте их классы прямо на графике, чтобы сломать или восстановить линейную разделимость. Показатель «Логистическая» равен ln(1+e⁻ᴹ).',
         rf'L_{{hinge}}({m})={max(0,1-m):.3f}',{'Нарушений':error(w),'Перцептронная':max(0,-m),'Логистическая':np.logaddexp(0,-m),'Экспоненциальная':np.exp(-m),'Квадратичная':(1-m)**2},
-        ['Шаг','Объект','w₁','w₂','b','Ошибки','Лучший'],log,activeRow=t,
-        comparison=dict(title='Потери при заданном вручную отступе M',axes=['Отступ M','Потеря'],focus=[m,max(0,1-m)],lines=[
+        ['Шаг','Объект','w₁','w₂','b','Ошибки','Лучший'],log,activeRow=t,ids=ids,
+        comparison=dict(title='Потери при заданном вручную отступе M',axes=['Отступ M','Потеря'],cursor=m,cursorParam='m',focus=[m,max(0,1-m)],lines=[
             curve('Перцептрон',grid,np.maximum(0,-grid)),curve('Hinge',grid,np.maximum(0,1-grid)),
             curve('Логистическая (ln)',grid,np.logaddexp(0,-grid)),curve('Логистическая (log₂)',grid,np.logaddexp(0,-grid)/np.log(2)),
             curve('Экспоненциальная',grid,np.exp(-grid)),curve('Квадратичная',grid,(1-grid)**2),curve('Отступ M',[m,m],[0,9])]),
-        points=np.c_[x,(y+1)//2],classNames=['−1','+1'],focus=x[j],heat=field(lambda a:np.where(a@w[:2]+w[2]==0,-1,(a@w[:2]+w[2]>0).astype(int)),(-2,2,-2,2)))
+        points=np.c_[x,y01],classNames=['−1','+1'],focus=x[j],bounds=[-span,span,-span,span],heat=field(lambda a:np.where(a@w[:2]+w[2]==0,-1,(a@w[:2]+w[2]>0).astype(int)),(-span,span,-span,span)))
 
 
 @register('X.04',12,eta=('Шаг η',.1,.01,1,.01),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
@@ -143,25 +165,50 @@ def logistic(rng,t,e,eta,y,w1,w2):
         focus=[m,L],active=t,lines=[curve('L',a,np.logaddexp(0,-a)),curve('σ(M) · вероятность верной метки',a,expit(a)),curve('dL/dM',a,-expit(-a)),curve('Касательная',m+np.array([-1,1]),L-z*np.array([-1,1]))])
 
 
-@register('03.09 03.10',10,mode=('Задача',0,['Порог и ROC','Softmax','Независимые сигмоиды']),a=('Оценка A',.4,-3,3,.1),b=('Оценка B',1,-3,3,.1),c=('Оценка C',-.5,-3,3,.1))
-def multi(rng,t,e,mode,a,b,c):
-    if mode:
-        s=np.array([a,b,c])
-        p=softmax(s) if mode==1 else expit(s)
-        return scene('Три оценки','Независимые бинарные ответы могут пересекаться. Нормировать их простым делением на сумму и применить softmax к исходным оценкам — разные операции.',
-                     r'p_j=e^{s_j}/\sum_k e^{s_k}' if mode==1 else r'p_j=\sigma(s_j)',
-                     {'Сумма':p.sum(),'Первый максимум':'ABC'[p.argmax()]},['Класс','s','exp(s)','Оценка'],zip('ABC',s,np.exp(s),p),stepLimit=0,barScale=1,bars=list(zip('ABC',p)))
+@register('03.09',0,mode=('Преобразование',0,['Softmax','Независимые сигмоиды']),a=('Оценка A',.4,-3,3,.1),b=('Оценка B',1,-3,3,.1),c=('Оценка C',-.5,-3,3,.1))
+def softmax_ovr(rng,t,e,mode,a,b,c):
+    s=np.array([a,b,c])
+    p=softmax(s) if mode==0 else expit(s)
+    return scene('Три оценки',
+        'Softmax нормирует выходы в распределение вероятностей с суммой 1. Независимые сигмоиды оценивают каждый класс отдельно, поэтому сумма может отличаться от 1.',
+        r'p_j=e^{s_j}/\sum_k e^{s_k}' if mode==0 else r'p_j=\sigma(s_j)',
+        {'Сумма':p.sum(),'Первый максимум':'ABC'[p.argmax()]},
+        ['Класс','s','exp(s)','Оценка'],zip('ABC',s,np.exp(s),p),
+        barScale=1,bars=list(zip('ABC',p)),
+        caption=['Сравниваем оценки',f'Сумма выходов {p.sum():.3f}, максимум — класс {"ABC"[p.argmax()]}.'])
+
+
+@register('03.10',10)
+def roc_auc(rng,t,e):
     from sklearn.metrics import roc_curve,roc_auc_score
     y=np.array([0,1,0,1,0,0,1,1,1,0])
     scores=np.array([.02,.16,.29,.43,.48,.53,.62,.78,.85,.67])
     order=np.argsort(-scores)
-    threshold=np.nextafter(scores.max(),np.inf) if t==0 else scores[order[t-1]]
+    thr_vals=[float(np.nextafter(scores.max(),np.inf))]+[float(scores[order[k]]) for k in range(len(scores))]
+    cursor_vals=[.92]+[float(scores[order[k]]) for k in range(len(scores))]
+    threshold=thr_vals[t]
     a=scores>=threshold
     fpr,tpr,_=roc_curve(y,scores)
-    fp=sum(a&(y==0));tp=sum(a&(y==1))
-    return scene('Движение по ROC','На каждом шаге порог снижается и включает ещё один объект в тревоги. По горизонтали доля ложных тревог среди исправных, по вертикали полнота. Площадь характеризует ранжирование по всем порогам.',
-        (rf's>{scores[order[0]]:.2f}' if t==0 else rf's\ge {scores[order[t-1]]:.2f}'),{'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),activeRow=int(order[t-1]) if t else None,
-        lines=[curve('ROC',fpr,tpr),curve('Случайная', [0,1],[0,1])],focus=[fp/5,tp/5])
+    fp=int(sum(a&(y==0)));tp=int(sum(a&(y==1)))
+    y_vis=y+.07*np.array([-1,1,0,-1,1,-1,0,1,-1,1])
+    return scene('Порог, распределение баллов и ROC',
+        'Сверху показана ROC-кривая, снизу — баллы объектов обоих классов. Двигайте вертикальный порог на нижнем графике, чтобы увидеть связь с точкой (FPR, TPR) и матрицей решений.',
+        (rf's>{scores[order[0]]:.2f}' if t==0 else rf's\ge {scores[order[t-1]]:.2f}'),
+        {'Порог s':cursor_vals[t],'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},
+        ['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),
+        activeRow=int(order[t-1]) if t else None,
+        axes=['Ложные тревоги, FPR','Полнота, TPR'],bounds=[-.04,1.04,-.04,1.04],
+        lines=[curve('ROC',fpr,tpr),curve('Случайная',[0,1],[0,1])],focus=[fp/5,tp/5],
+        observations=list(zip(scores,y,a.astype(int))),
+        comparison=dict(title='Распределение баллов по классам (перетащите порог)',
+                        axes=['Балл s(x)','Класс'],bounds=[0,1,-.3,1.3],
+                        classNames=['Норма (0)','Отказ (1)'],
+                        points=np.c_[scores,y_vis,y],
+                        active=int(order[t-1]) if t else None,
+                        cursor=cursor_vals[t],
+                        cursorParam={'param':'__t__','values':cursor_vals},
+                        lines=[]),
+        caption=['Меняем порог',f'Порог {cursor_vals[t]:.2f}: FPR = {fp/5:.1f}, TPR = {tp/5:.1f}. Каждая ступень сдвигает лишь одну ось ROC.'])
 
 
 @register('03.11',15,rho=('Сходство',.95,0,1,.01),alpha=('Доля L1',.5,0,1,.05))
@@ -179,7 +226,7 @@ def regularize(rng,t,e,rho,alpha):
     a=np.array(rows)
     return scene('Траектории коэффициентов','«Сходство» задаёт корреляцию первых двух признаков в распределении. На оси x показан десятичный логарифм λ. Крест отмечает первый вес. К половине MSE добавляем λR. Для чистого L2 учтена нормировка Ridge по числу объектов.',
       rf'R={alpha}\|w\|_1+{(1-alpha)/2:.3f}\|w\|^2',{'λ':lambdas[t],'Ненулевых':sum(abs(a[t,1:-1])>1e-6),'MSE контроля':a[t,-1]},
-      ['λ','w₁','w₂','w₃','w₄','w₅','MSE'],rows,active=t,cursor=np.log10(lambdas[t]),focus=[np.log10(lambdas[t]),a[t,1]],lines=[curve(f'w{j}',np.log10(lambdas),a[:,j]) for j in range(1,6)])
+      ['λ','w₁','w₂','w₃','w₄','w₅','MSE'],rows,active=t,cursor=np.log10(lambdas[t]),cursorParam={'param':'__t__','values':[float(v) for v in np.log10(lambdas)]},focus=[np.log10(lambdas[t]),a[t,1]],lines=[curve(f'w{j}',np.log10(lambdas),a[:,j]) for j in range(1,6)])
 
 
 LOSSES=[('Пороговая [M<0]',lambda m:(m<0).astype(float),lambda m:0*m,'—'),
@@ -203,7 +250,7 @@ def losses(rng,t,e,m):
         {'Текущая потеря':name,'Значение':rows[k][1],'Производная':rows[k][2],'Метод':method},
         ['Потеря','L(M)','L′(M)','Метод'],rows,activeRow=k,axes=['Отступ M','Потеря'],
         lines=[dict(curve(n,grid,np.minimum(g(grid),6)),color=i) for i,(n,g,d,me) in enumerate(LOSSES[:k+1])]+[curve('Отступ',[m,m],[0,6])],
-        focus=[m,min(6,rows[k][1])],
+        focus=[m,min(6,rows[k][1])],focusParam='m',cursor=m,cursorParam='m',
         caption=['Добавляем потерю',f'{name}: L({m:g}) = {rows[k][1]:.3f}, L′ = {rows[k][2]:.3f}. Ведёт к методу: {method}.'])
 
 

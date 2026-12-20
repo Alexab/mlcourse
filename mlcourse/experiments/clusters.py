@@ -84,10 +84,11 @@ def db(rng,t,e,eps,m,shape):
     z=model.labels_
     theta=np.linspace(0,2*np.pi,80)
     status=np.where(core,'ядро',np.where(z<0,'шум','граница'))
-    return scene('Плотность вокруг объекта','Радиус включает сам объект. Через ядра можно продолжать цепочку, через граничные точки — нет. Объектам шума присвоена метка −1.',
+    return scene('Плотность вокруг объекта','Нажмите на любую точку, чтобы увидеть её ε-окрестность, или потяните окружность ε, чтобы изменить радиус. Через ядра можно продолжать цепочку, через граничные точки — нет. Шуму присвоена метка −1.',
         rf'|N_\varepsilon(x_{{{t+1}}})|={near[t].sum()}',
         {'Статус':status[t],'Групп':len(set(z)-{-1}),'Шум':sum(z<0),'Ядер':sum(core)},
-        ['№','Размер','Тип','Группа'],zip(np.arange(1,len(x)+1),near.sum(1),status,z),active=t,
+        ['№','Размер','Тип','Группа'],zip(np.arange(1,len(x)+1),near.sum(1),status,z),active=t,dotParam='__t__',
+        radiusParam='eps',radiusCenter=[float(x[t,0]),float(x[t,1])],radiusValue=eps,
         axes=['Признак 1','Признак 2'],bounds=[x[:,0].min()-eps-.1,x[:,0].max()+eps+.1,x[:,1].min()-eps-.1,x[:,1].max()+eps+.1],
         points=np.c_[x,z],links=[[x[t],q] for q in x[near[t]]],emphasis=core.astype(int),
         lines=[curve('ε',x[t,0]+eps*np.cos(theta),x[t,1]+eps*np.sin(theta))])
