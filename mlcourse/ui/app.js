@@ -5,7 +5,7 @@ import {esc,num,charts,table,color,surface} from './plots.js'
 import {note,enter,apiCall,changeView,leave,flush} from './journal.js'
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
-let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
+let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,sceneAbort,toastTimer,serial=0
 const views=new Map(),backlinks=new Map()
 // The ravine runs along x: looking across it keeps the floor and the path in view.
 const VIEW_ANGLE=64
@@ -54,13 +54,16 @@ function derivation(d){
  ${selfCheck('Вопрос к разделу',d.question,d.answer)}</section>`
 }
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,5500)}
-async function api(op,b={}){
+async function api(op,b={},opts={}){
  apiCall(op)
  let res,data
  try{
-   res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'})
+   res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember',signal:opts.signal})
    data=await res.json()
- }catch(e){note('api-error',{op,msg:'Нет связи с сервисом: '+e.message});e.logged=true;throw e}
+ }catch(e){
+   if(e.name==='AbortError'){e.logged=true;throw e}
+   note('api-error',{op,msg:'Нет связи с сервисом: '+e.message});e.logged=true;throw e
+ }
  if(data.error||!res.ok){
    const e=Error(data.error||'Ошибка сервиса');e.logged=true
    note('api-error',{op,status:res.status,msg:e.message.slice(0,300)})
@@ -68,8 +71,8 @@ async function api(op,b={}){
  }
  return data
 }
-function call(op,body={},c=current){return api(op,{unit:c.unit.id,aid:c.attempt.id,...body})}
-window.addEventListener('unhandledrejection',e=>{toast(e.reason.message);console.error(e.reason)})
+function call(op,body={},c=current,opts={}){return api(op,{unit:c.unit.id,aid:c.attempt.id,...body},opts)}
+window.addEventListener('unhandledrejection',e=>{if(e.reason?.name==='AbortError')return;toast(e.reason.message);console.error(e.reason)})
 function download(name,data,type='application/json'){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
@@ -186,7 +189,7 @@ async function navigate(){
  let prev=current
  if(prev?.dirty&&!confirm('В редакторе есть несохранённый код. Перейти без сохранения?')){history.replaceState(null,'',prev.hash);return}
  const n=++navEpoch
- stop();clearTimeout(sceneTimer);capture(prev)
+ stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;capture(prev)
  restoreReading=!!(lastRead===location.hash||backlinks.get(prev?.hash)===location.hash||viewsForBack)
  viewsForBack=false
  if(prev)await remember(prev)
@@ -228,16 +231,23 @@ function playLabel(){
 }
 function stop(){clearInterval(play);play=null;playLabel()}
 function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,[data-review],#another,[data-tab],#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
-function rerender(delay=22){
+function rerender(delay=90){
  const c=current
  clearTimeout(sceneTimer)
+ sceneAbort?.abort();sceneAbort=null
  const n=++serial
  sceneTimer=setTimeout(async()=>{
+    const controller=sceneAbort=new AbortController()
     try{
-       const result=await call('scene',{state:c.state})
+       const result=await call('scene',{state:c.state},c,{signal:controller.signal})
+       if(sceneAbort===controller)sceneAbort=null
        if(serial!==n||current!==c)return
        showResult(c,result)
-    }catch(e){if(serial===n){stop();c.state=structuredClone(c.scene.state);updateKnobs();toast(e.message)}}
+    }catch(e){
+       if(sceneAbort===controller)sceneAbort=null
+       if(e.name==='AbortError')return
+       if(serial===n){stop();c.state=structuredClone(c.scene.state);updateKnobs();toast(e.message)}
+    }
  },delay)
 }
 function updateKnobs(){
@@ -253,7 +263,7 @@ function updateKnobs(){
  playLabel()
  $('#previous').disabled=s.t===0;$('#next').disabled=s.t>=last
 }
-function move(t,manual=true){
+function move(t,manual=true,delay=0){
  if(manual)stop()
  current.state.t=Math.min(current.scene.stepLimit??current.unit.steps,Math.max(0,+t))
  const {sweep:key,controls,descending,steps}=current.unit
@@ -263,7 +273,7 @@ function move(t,manual=true){
  }
  const values=current.scene.sweepValues
  if(values)current.state.params[values.key]=values.values[Math.min(current.state.t,values.values.length-1)]
- updateKnobs();rerender(0)
+ updateKnobs();rerender(delay)
 }
 function showResult(c,s){
  c.scene=s;c.state=structuredClone(s.state);c.compare?.()
@@ -281,7 +291,7 @@ function showResult(c,s){
  for(const el of all('[data-key]')){
    const p=s.state.params,engine=c.unit.engine
    const locked={
-     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.03':['schedule'],'03.10':['mode'],'06.08':['mode','out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'X.16':['kind'],'08.05':['kind'],'11.04':['drop','train','bn'],'11.09':['mode','f','output']
+     'P.07':['labels','compare'],'P.10':['kind'],'03.03':['schedule'],'03.10':['mode'],'06.08':['mode','out','trim'],'07.02':['labels','compare'],'X.16':['kind'],'11.04':['drop','train'],'11.09':['mode','f','output']
    }
    const hidden=(engine==='expert'&&s.state.t>0&&['a','b'].includes(el.dataset.key))||locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
        (['noise','batch'].includes(el.dataset.key)&&![1,2,3].includes(p.mode))))||
@@ -415,9 +425,9 @@ function controls(c){
       if(el.dataset.key==='pixel')delete c.state.edits[24]
       if(el.dataset.key==='kind')for(let i=49;i<58;i++)delete c.state.edits[i]
     }
-    c.state.params[el.dataset.key]=Number(el.value);updateKnobs();rerender()
+    c.state.params[el.dataset.key]=Number(el.value);updateKnobs();rerender(el.tagName==='SELECT'?0:90)
  }
- $('#step').oninput=e=>move(e.target.value)
+ $('#step').oninput=e=>move(e.target.value,true,90)
  $('#previous').onclick=()=>move(c.state.t-1)
  $('#next').onclick=()=>move(c.state.t+1)
  $('#play').onclick=()=>{
@@ -484,7 +494,7 @@ function pins(c){
  }
  $('#pinA').onchange=$('#pinB').onchange=compare
  $('#recover').onclick=async()=>{
-    stop();clearTimeout(sceneTimer)
+    stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null
     const n=++serial,pin=c.pins[+$('#pinA').value]
     const result=await call('scene',{state:pin.state},c)
     if(c!==current||n!==serial)return
@@ -579,6 +589,7 @@ async function openLesson(key,demo=false,newTry=false){
  <div class="knobs" id="knobs"></div>
  <div id="formula"></div><div class="metrics" id="metrics"></div><p id="explain" class="muted"></p>
  ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict">Прогноз</button><div id="forecast"></div></div>':''}
+ ${!demo&&u.bonus?.live?'<div id="liveBonus"></div>':''}
  <details id="tablePanel" open><summary>Вычисления</summary><div id="computation"></div></details>
  <div class="row"><button id="pin">Сохранить результат</button><button id="exportData">Данные ↓</button><button id="importData">Воспроизвести</button><input id="importFile" type="file" accept=".json" hidden><button id="exportPic">График ↓</button></div><div id="pins"></div>
  </div></aside>`:''}</div>`
@@ -754,8 +765,9 @@ function tasks(c){
  $('#note').oninput=e=>{a.note=e.target.value;clearTimeout(saveTimer);saveTimer=setTimeout(()=>remember(c),600)}
  if($('#reflect'))$('#reflect').onclick=async()=>{progress(c,(await call('reflection',{note:a.note})).progress);toast('Наблюдение записано')}
  if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Наблюдения сохранены')}
+ if(u.bonus?.live)bonus(c,u.bonus)
  if(!u.tasks.length)return
- if(u.bonus)bonus(c,u.bonus)
+ if(u.bonus&&!u.bonus.live)bonus(c,u.bonus)
  $('#tasks').append($('#tasks .notes'),$('.variant'))
  all('#exercises .task').forEach(el=>el.addEventListener('input',()=>{
     const feedback=el.querySelector('[id^=result],[id^=why]')
@@ -922,14 +934,32 @@ async function predict(c){
  const metrics=Object.keys(base.metrics).filter(k=>Number.isFinite(base.metrics[k]))
  const keys=all('#knobs label:not([hidden]) [data-key]').map(el=>el.dataset.key)
  const state=structuredClone(base.state)
+ const maxStep=base.stepLimit??c.unit.steps
+ if(!keys.length&&!maxStep){
+   panel.innerHTML='<p class="muted">Нет доступных настроек или шагов для прогноза.</p>'
+   return toast('Нет доступных настроек или шагов для прогноза.')
+ }
  if(!metrics.length)return toast('Выберите исходные настройки интерактива.')
- let pick=(n+c.attempt.seed)%keys.length,key=keys[pick],spec=controls[key],x=state.params[key]
- const isMenu=spec.length===3
- let vals=isMenu?spec[2].map((s,i)=>i):[spec[2],spec[3],spec[1]]
- const others=vals.filter(v=>v!==x)
- if(!others.length)return
- const v=state.params[key]=others[n%others.length]
- const display=z=>isMenu?esc(spec[2][z]):num(z)
+ let promptText
+ if(keys.length){
+   let pick=(n+c.attempt.seed)%keys.length,key=keys[pick],spec=controls[key],x=state.params[key]
+   const isMenu=spec.length===3
+   let vals=isMenu?spec[2].map((s,i)=>i):[spec[2],spec[3],spec[1]]
+   const others=vals.filter(v=>v!==x)
+   if(!others.length)return
+   const v=state.params[key]=others[n%others.length]
+   const display=z=>isMenu?esc(spec[2][z]):num(z)
+   promptText=`Изменим только «${esc(spec[0])}» с ${display(x)} на ${display(v)}.`
+ }else{
+   const nextT=state.t<maxStep?state.t+1:0
+   state.t=nextT
+   if(c.unit.sweep){
+     const sp=controls[c.unit.sweep],pos=c.unit.descending?c.unit.steps-nextT:nextT
+     state.params[c.unit.sweep]=+(sp[2]+pos*sp[4]).toFixed(9)
+   }
+   if(base.sweepValues)state.params[base.sweepValues.key]=base.sweepValues.values[Math.min(nextT,base.sweepValues.values.length-1)]
+   promptText=`Перейдём с шага ${base.state.t} на шаг ${nextT}.`
+ }
  panel.innerHTML='<p>Вычисляем результат…</p>'
  const future=await call('scene',{state},c)
  if(!panel.isConnected||n!==c.challenge)return
@@ -940,7 +970,7 @@ async function predict(c){
  const name=pool[n%pool.length],before=base.metrics[name],after=future.metrics[name]
  const options=['Уменьшится','Сохранится','Увеличится']
  const good=num(before)===num(after)?1:after>before?2:0
- panel.innerHTML=`<div class="note"><p>Изменим только «${esc(spec[0])}» с ${display(x)} на ${display(v)}. Как изменится «${esc(name)}» относительно ${num(before)} при точности панели?</p>
+ panel.innerHTML=`<div class="note"><p>${promptText} Как изменится «${esc(name)}» относительно ${num(before)} при точности панели?</p>
  <div class="row">${options.map((v,i)=>`<button data-v="${i}">${v}</button>`).join('')}</div><div id="judgement"></div></div>`
  panel.querySelectorAll('button').forEach(el=>el.onclick=()=>{
     if(base!==c.scene)return toast('Условия изменились. Запросите новый прогноз.')
@@ -949,7 +979,7 @@ async function predict(c){
     if(!c.demo&&course.pilot)call('activity',{action:'prediction'})
     $('#judgement').innerHTML=`<p><b>${right?'Верно.':'Сверьте с расчётом.'}</b> ${options[good]} при данных условиях. Было ${num(before)}, стало ${num(after)}.</p><button id="compareNow">Показать изменение</button>`
     $('#compareNow').onclick=()=>{
-      stop();clearTimeout(sceneTimer);serial++
+      stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;serial++
       c.undo.push(c.state);c.pins.unshift({state:base.state,label:'До прогноза',metrics:base.metrics})
       pins(c);showResult(c,future);$('#compareNow').disabled=true
     }
@@ -1011,7 +1041,9 @@ function bonus(c,q){
  let controls=''
  if(q.options)controls=`<div class="stack">${q.options.map((v,i)=>`<label><input name="variant" value="${i}" type="radio"> ${esc(v)}</label>`).join('')}</div>`
  if(q.count)controls=`<div class="bonusFields" style="grid-template-columns:repeat(${q.cols},1fr)">${Array.from({length:q.count},(_,i)=>`<input aria-label="Ячейка ${i+1}">`).join('')}</div>`
- $('#tasks').insertAdjacentHTML('beforeend',`<div class="note" id="bonus"><strong>Дополнительная задача</strong><p style="white-space:pre-line">${esc(q.prompt)}</p>${controls}
+ const host=q.live&&$('#liveBonus')?$('#liveBonus'):$('#tasks')
+ const heading=q.live?'Задание к интерактиву':'Дополнительная задача'
+ host.insertAdjacentHTML('beforeend',`<div class="note" id="bonus"><div class="row spread"><strong>${heading}</strong><span id="bonusDone" class="bonusDone" hidden>Выполнено ✓</span></div><p style="white-space:pre-line">${esc(q.prompt)}</p>${controls}
  <button id="tryBonus">${q.live?'Проверить настройки':'Сверить решение'}</button><p id="bonusResult" role="status"></p></div>`)
  $('#tryBonus').onclick=async()=>{
     const values=all(q.options?'#bonus input:checked':'#bonus input').map(x=>x.value)
@@ -1019,6 +1051,7 @@ function bonus(c,q){
     const target=$('#bonusResult')
     target.textContent=(result.correct?'Верно. ':'Пока не получилось. ')+result.why
     target.className=result.correct?'feedback':'feedback bad'
+    if($('#bonusDone'))$('#bonusDone').hidden=!result.correct
  }
 }
 

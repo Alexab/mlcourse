@@ -22,7 +22,7 @@ def _students():
     return x,np.repeat(np.arange(4),18)
 
 
-@register('07.01',3,scale=('Масштаб оси «вес»',1,.25,2,.05),k=('Число кластеров',2,2,6,1))
+@register('07.01',2,scale=('Масштаб оси «вес»',1,.25,2,.05),k=('Число кластеров',2,2,6,1))
 def metric_scale(rng,t,e,scale,k):
     x,y=_students()
     z=(x-x.mean(0))/[8,8]
@@ -192,11 +192,12 @@ def kohonen(rng,t,e,mode,eta):
 
 @lru_cache(None)
 def _digits():
-    from sklearn.datasets import load_digits
-    d=load_digits()
-    x=d.data-d.data.mean(0)
+    from ..datasets import xy
+    data,target=xy('digits')
+    arr=data.to_numpy(dtype=float)
+    x=arr-arr.mean(0)
     U,s,V=np.linalg.svd(x,full_matrices=False)
-    return x,d.target,s**2,U*s,V
+    return x,target.to_numpy(),s**2,U*s,V
 
 
 PCA_M=[1,2,3,5,8,10,15,20,30,40,64]

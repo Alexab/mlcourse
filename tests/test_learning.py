@@ -272,3 +272,22 @@ def test_practice_feedback_before_final_check(tmp_path):
     current=service.api('open',dict(unit=unit))['attempt']
     assert current['phase']==0 and not current['answers']
     assert service.api('check',request)['phase']==3
+
+
+def test_p0_frontend_hotfixes_and_live_transfer(tmp_path):
+    import re
+    app_js=(Path(__file__).resolve().parents[1]/'mlcourse'/'ui'/'app.js').read_text(encoding='utf8')
+    locked_match=re.search(r"const locked=\{([^}]+)\}",app_js)
+    assert locked_match
+    locked_text=locked_match.group(1)
+    assert "'11.04':['drop','train']" in locked_text and "'bn'" not in locked_text
+    for dead in ("'08.05'", "'02.05'", "'07.01'"):
+        assert dead not in locked_text
+    assert 'new AbortController()' in app_js and "e.name==='AbortError'" in app_js
+    debounce_match=re.search(r'function rerender\(delay=(\d+)\)',app_js)
+    assert debounce_match and 80<=int(debounce_match.group(1))<=100
+    assert '!keys.length&&!maxStep' in app_js and "id=\"liveBonus\"" in app_js and 'Выполнено ✓' in app_js
+    s=Service(tmp_path)
+    a=s.api('open',dict(unit='02.02'))['attempt']
+    res=s.api('transfer',dict(unit='02.02',aid=a['id'],values=[],state=dict(seed=a['seed'],t=0,params=dict(mode=2))))
+    assert res['correct'] is True

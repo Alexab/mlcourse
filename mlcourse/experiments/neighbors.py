@@ -99,7 +99,7 @@ def _iris_curves():
     return ks,np.array([err(own,k) for k in ks]),np.array([err(loo,k) for k in ks])
 
 
-@register('02.03',19,k=('Соседей',3,1,11,1),mode=('Разбиение',0,['LOO','5 блоков','Без исключения']),view=('Показать',0,['Исключение по шагам','Iris: ошибка от k']))
+@register('02.03',19,k=('Соседей',3,1,35,1),mode=('Разбиение',0,['LOO','5 блоков','Без исключения']),view=('Показать',0,['Исключение по шагам','Iris: ошибка от k']))
 def cv(rng,t,e,k,mode,view):
     if view:
         ks,own,loo=_iris_curves()
@@ -115,14 +115,16 @@ def cv(rng,t,e,k,mode,view):
     d=cdist(x,x)
     groups=np.arange(len(x))%(20 if mode==0 else 5)
     if mode!=2:d[groups[:,None]==groups[None,:]]=np.inf
-    predictions=[votes(d,y,j,0)[1].argmax(1) for j in range(1,12)]
-    pred=predictions[k-1]
-    sel=np.argsort(d[t])[:k]
-    return scene('Разделение объектов при проверке', 'Крестом отмечен проверяемый объект. При равном числе голосов здесь выбирается A. Идентификаторы блоков начинаются с нуля.',
+    avail=int(np.isfinite(d[t]).sum())
+    k_eff=min(k,avail)
+    predictions=[votes(d,y,j,0)[1].argmax(1) for j in range(1,avail+1)]
+    pred=predictions[k_eff-1]
+    sel=np.argsort(d[t])[:k_eff]
+    return scene('Разделение объектов при проверке', 'Крестом отмечен проверяемый объект. При равном числе голосов здесь выбирается A. Идентификаторы блоков начинаются с нуля.'+(f' В текущей схеме доступно {avail} соседей (использовано k = {k_eff}).' if k>avail else ''),
         rf'E={int((pred!=y).sum())}/20',{'Ошибок':sum(pred!=y),'Ошибка':np.mean(pred!=y),'Номер блока':int(groups[t]) if mode!=2 else 'нет'},
         ['№','Блок','Класс','Прогноз'],[(i+1,g if mode!=2 else '—','AB'[a],'AB'[b]) for i,(g,a,b) in enumerate(zip(groups,y,pred))],
         axes=['Признак 1','Признак 2'],classNames=['A','B'],points=np.c_[x,y],focus=x[t],links=[[x[t],x[i]] for i in sel],active=t,
-        activeBar=k-1,bars=[(f'Ошибка · k = {j+1}',np.mean(a!=y)) for j,a in enumerate(predictions)])
+        activeBar=k_eff-1,bars=[(f'Ошибка · k = {j+1}',np.mean(a!=y)) for j,a in enumerate(predictions)])
 
 
 def _parzen_loo(x,y,kind,adapt,hs):
@@ -155,8 +157,8 @@ def parzen(rng,t,e,h,kind,adapt,data,u,v):
     a,b=votes_[0]
     theta=np.linspace(0,2*np.pi,101)
     r=width[0,0]
-    return scene('Вклад каждого соседа',('Гауссовы веса разделены на максимальный вес для этого запроса. Решение сохраняется. ' if kind==4 else '')+'Окружность отмечает h. У гауссова ядра есть влияние и за её пределами. Серые области показывают ничью или отсутствие голосов.',
-        rf'\sum_i w_i={a+b:.4g},\quad h={r:.4g}',
+    return scene('Вклад каждого соседа',('Гауссовы веса разделены на максимальный вес для этого запроса. Решение сохраняется. ' if kind==4 else '')+'Окружность отмечает h. '+('При переменной ширине h равно расстоянию до 4-го соседа (k = 3 соседа строго внутри окна, а 4-й лежит на границе). ' if adapt else '')+'У гауссова ядра есть влияние и за её пределами. Серые области показывают ничью или отсутствие голосов.',
+        rf'\sum_i w_i={a+b:.4g},\quad h={r:.4g}' if not adapt else rf'\sum_i w_i={a+b:.4g},\quad h=\rho_{{(4)}}={r:.4g}',
         {'A':a,'B':b,'Решение':('веса ниже точности' if kind==4 else 'пустое окно') if a+b==0 else {0:'A',1:'B',-1:'ничья'}[winner(votes_)[0]]},
         ['№','Класс','d/h','Вес'],[(i+1,'AB'[j],d/r,z) for i,j,d,z in zip(ids,y,cdist([q],x)[0],w[0])],
         **cloud(x,y,ids,focus=q,stepLimit=len(x)-1,active=t%len(x),heat=field(lambda a:winner(score(a)[0])),
@@ -204,7 +206,7 @@ def stolp(rng,t,e,mode,h,delta,sample):
     weights,last=frames[min(t,step)]
     v=sign*weights
     return scene('Усиление голоса соседа' if mode else 'Число отобранных объектов',
-        ('Усиливаем точку с наименьшим неположительным отступом. Эталоны — точки с положительным весом.' if mode else 'Начинаем с точки с наибольшим отступом LOO в каждом классе.')+
+        ('Усиливаем точку с наименьшим неположительным отступом. Эталоны — точки с положительным весом.' if mode else 'Начинаем с точки с наибольшим отступом LOO в каждом классе. Типы П, О, Ш проявляются при перекрытии классов (в «Случайной выборке»).')+
         ' В формуле y = 0 для A и 1 для B. Текущий M — перевес своего класса с учётом весов. Отступ LOO вычислен без самой точки при единичных весах и поделён на сумму голосов.',
         rf'\Gamma_A-\Gamma_B=\sum_i \gamma_i(1-2y_i)K(d_i/{h})',
         {'Эталонов':np.count_nonzero(weights),'Ошибок и ничьих':np.sum((K@v)*sign<=0)},
@@ -237,7 +239,7 @@ def nw(rng,t,e,h,kind,k,n,poly):
         lines=[curve('Ядерная',u[1:],z[1:]),curve('kNN',u[1:],mean[1:]),curve(f'МНК, степень {poly}',u[1:],ls(u[1:]))])
 
 
-@register('02.05',12,True,order=('Порядок просмотра',0,['Порядок 1','Порядок 2','Порядок 3']),h=('Радиус h',1,.2,3,.1))
+@register('02.05',144,True,order=('Порядок просмотра',0,['Порядок 1','Порядок 2','Порядок 3']),h=('Радиус h',1,.2,3,.1))
 def potentials(rng,t,e,order,h):
     """Slide 25: start from zero charges, visit objects in random order, charge every misclassified one."""
     centers=np.repeat([[-2,-1.7],[1.5,1.3],[-1.5,1.7],[1.9,-1.6]],6,axis=0)
@@ -258,13 +260,14 @@ def potentials(rng,t,e,order,h):
             frames.append((gamma.copy(),i,m))
         if not changed:break
     total=len(frames)-1
-    g,last,m=frames[min(t*max(1,total//12),total)]
+    pos=min(t,total)
+    g,last,m=frames[pos]
     M=(K@(sign*g))*sign
-    return scene('Заряды обучающих объектов','Каждый обучающий объект излучает потенциал с зарядом γ и радиусом h. Объекты просматриваются в случайном порядке. Если объект классифицирован неверно (отступ не положителен), его заряд увеличивается на единицу. Другой порядок даёт другие заряды.',
+    return scene('Заряды обучающих объектов','Каждый обучающий объект излучает потенциал с зарядом γ и радиусом h. Объекты просматриваются по одному в случайном порядке. Если объект классифицирован неверно (отступ не положителен), его заряд увеличивается на единицу. Другой порядок даёт другие заряды.',
         r'\Gamma_y(x)=\sum_{i:\,y_i=y}\gamma_i\,K\!\left(\frac{\rho(x,x_i)}{h}\right),\qquad \gamma_i\leftarrow\gamma_i+1\ \text{при}\ M_i\le0',
-        {'Ненулевых зарядов':int(np.count_nonzero(g)),'Сумма зарядов':g.sum(),'Ошибок и ничьих':int(np.sum(M<=0)),'Просмотров':min(t*max(1,total//12),total)},
+        {'Ненулевых зарядов':int(np.count_nonzero(g)),'Сумма зарядов':g.sum(),'Ошибок и ничьих':int(np.sum(M<=0)),'Просмотров':pos},
         ['№','Класс','γ','Отступ M'],[(i+1,'AB'[c],a,b) for i,c,a,b in zip(ids,y,g,M)],
-        **cloud(x,y,ids,stepLimit=12,active=last if last is not None else -1,emphasis=g,
+        **cloud(x,y,ids,stepLimit=total,active=last if last is not None else -1,emphasis=g,
             heat=field(lambda a:winner(kernel(cdist(a,x)/h,4)@(np.eye(2)[y]*g[:,None])))),
         caption=['Просматриваем объекты',('Объект '+str(ids[last]+1)+(' получил заряд.' if m is not None and m<=0 else ' классифицирован верно, заряд не меняется.')) if last is not None else 'Все заряды равны нулю.'])
 
@@ -286,7 +289,7 @@ def _nw(x,y,u,h,kind,adapt=False,k=5):
     return np.divide(w@y,tot,out=np.full(len(u),np.nan),where=tot>0)
 
 
-@register('02.08',3,kind=('Ядро',4,KERNELS),adapt=('Ширина',0,['Фиксированная h','До k-го соседа']),k=('Соседей k',5,1,30,1))
+@register('02.08',2,kind=('Ядро',4,KERNELS),adapt=('Ширина',0,['Фиксированная h','До k-го соседа']),k=('Соседей k',5,1,30,1))
 def bandwidth(rng,t,e,kind,adapt,k):
     x,y=_wave()
     u=np.linspace(-5,5,301)
