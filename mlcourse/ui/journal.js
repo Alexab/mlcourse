@@ -19,13 +19,13 @@ let view=null,viewStart=0
 export function changeView(next){
  if(view===next)return
  const now=Date.now()
- note('tab',{view:next,fromView:view,ms:view?now-viewStart:0})
+ note('tab',{route,view:next,fromView:view,ms:view?now-viewStart:0})
  view=next;viewStart=now
 }
 export function enter(hash){
  if(route===hash)return
  leave()
- route=hash;since=Date.now()
+ route=hash;since=Date.now();lastAction=''
  note('enter',{route:hash})
 }
 export function leave(){

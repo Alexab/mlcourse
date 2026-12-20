@@ -97,13 +97,14 @@ def test_unclosed_sections_and_missing_stop(tmp_path):
     first.started('0', tmp_path, {})
     first.client('t1', [{'kind': 'enter', 'route': '#lesson/01.05'}, {'kind': 'leave', 'route': '#lesson/01.05'},
                         {'kind': 'enter', 'route': '#lesson/01.06'}, {'kind': 'click', 'target': '5 Обуч.'},
-                        {'kind': 'freeze', 'ms': 4000}])
+                        {'kind': 'beat'}, {'kind': 'freeze', 'ms': 4000}])
     second = Journal(tmp_path)
     second.started('0', tmp_path, {})
     found = [r for r in records(tmp_path) if r['kind'] == 'unclosed']
     assert {r['what'] for r in found} == {'server', 'section'}
     section = next(r for r in found if r['what'] == 'section')
     assert section['route'] == '#lesson/01.06' and section['action'] == '5 Обуч.' and section['freezes'] == 1
+    assert section['beat'] and section['beat'] <= section['last']
     # The same run is not reported twice; a run that ended with a stop record has no problems.
     second.write('stop', why='exit')
     Journal(tmp_path).started('0', tmp_path, {})

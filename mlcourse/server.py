@@ -232,7 +232,7 @@ def create_server(home,port=0):
                 size=int(self.headers.get('Content-Length','0'))
                 if size<0 or size>1_000_000:raise ValueError('Слишком большой запрос')
                 if op=='shutdown':
-                    journal.write('stop',why='shutdown')
+                    self.server.stop_reason='shutdown'
                     threading.Thread(target=self.server.shutdown,daemon=True).start()
                     return self.send({})
                 body=json.loads(self.rfile.read(size))
@@ -267,11 +267,11 @@ def serve(home,port,launch,fragment,launcher_ready=False):
         print(url,flush=True)
     if launch:webbrowser.open(url)
     try:http.serve_forever()
-    except KeyboardInterrupt:journal.write('stop',why='keyboard')
+    except KeyboardInterrupt:http.stop_reason='keyboard'
     except BaseException as exc:
         journal.crash('serve',exc)
         raise
     finally:
-        journal.write('stop',why='exit')
+        journal.write('stop',why=getattr(http,'stop_reason','exit'))
         http.service.jobs.close()
         http.server_close()

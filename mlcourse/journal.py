@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 import traceback
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
@@ -170,64 +171,71 @@ class Journal:
             return ''.join(f.read_text(encoding='utf8', errors='replace') for f in self.files())
 
     @staticmethod
-    def open_sections(records):
-        """Sections entered without a matching exit, per run and browser tab."""
-        state = {}
-        for r in records:
-            if r.get('src') != 'client' or not isinstance(r.get('tab'), str):
-                continue
-            key = (r.get('run'), r.get('tab'))
-            s = state.setdefault(key, {'route': None, 'since': None, 'last': None, 'action': None, 'freezes': 0})
-            s['last'] = r.get('t')
-            if r['kind'] == 'enter':
-                s['route'], s['since'] = r.get('route'), r.get('t')
-            elif r['kind'] == 'leave' and r.get('route') == s['route']:
-                s['route'] = None
-            elif r['kind'] in ('click', 'set'):
-                s['action'] = str(r.get('target') or r.get('key') or '') + (' = ' + str(r['value']) if 'value' in r else '')
-            elif r['kind'] in ('freeze', 'longtask'):
-                s['freezes'] += 1
-        return [dict(run=k[0], tab=k[1], **v) for k, v in state.items() if v['route']]
+    def _track(state, row):
+        if row.get('src') != 'client' or not isinstance(row.get('tab'), str):
+            return
+        tab, kind = row['tab'], row['kind']
+        if kind == 'enter':
+            state[tab] = dict(tab=tab, route=row.get('route'), since=row.get('t'),
+                              action=None, freezes=0, beat=None)
+        section = state.get(tab)
+        if not section:
+            return
+        section['last'] = row.get('t')
+        if kind == 'leave' and row.get('route') == section['route']:
+            del state[tab]
+        elif kind in ('click', 'set'):
+            section['action'] = str(row.get('target') or row.get('key') or '')
+            if 'value' in row:
+                section['action'] += ' = ' + str(row['value'])
+        elif kind == 'beat':
+            section['beat'] = row.get('t')
+        elif kind in ('freeze', 'longtask'):
+            section['freezes'] += 1
 
     def inspect_previous(self):
-        """Explain how the previous run ended: missing stop, open sections, freezes."""
-        runs, by_run, done = [], {}, set()
+        """Keep only the previous session's open sections, even for large logs."""
+        last, last_time, stopped = None, None, False
+        state = {}
         for r in self.records():
             run = r.get('run')
-            if r['kind'] == 'inspected':
-                done.add(r.get('prev'))
-            if run == self.run or not run:
+            if not run or run == self.run:
                 continue
-            if run not in by_run:
-                runs.append(run)
-                by_run[run] = []
-            by_run[run].append(r)
-        if not runs:
-            return []
-        last = runs[-1]
-        records = by_run[last]
-        if last in done:
+            if last is None or r['kind'] == 'start':
+                last, stopped = run, False
+                state.clear()
+            if run != last:
+                continue
+            last_time = r.get('t')
+            if r['kind'] == 'stop':
+                stopped = True
+            self._track(state, r)
+        if not last:
             return []
         problems = []
-        if not any(r['kind'] == 'stop' for r in records):
-            problems.append(dict(what='server', prev=last, last=records[-1].get('t'),
+        if not stopped:
+            problems.append(dict(what='server', prev=last, last=last_time,
                                  msg='Предыдущий запуск завершился без записи об остановке: сбой, закрытие окна или выключение компьютера.'))
-        for s in self.open_sections(records):
+        for s in state.values():
             problems.append(dict(what='section', prev=last, tab=s['tab'], route=s['route'], since=s['since'], last=s['last'],
-                                 action=s['action'], freezes=s['freezes'],
+                                 action=s['action'], freezes=s['freezes'], beat=s['beat'],
                                  msg='Вход в раздел без выхода. Последняя запись вкладки — время, после которого страница перестала отвечать или была закрыта без выгрузки.'))
         self.write('inspected', prev=last, problems=len(problems))
         return problems
 
     def summary(self):
-        counts, problems, last_run = {}, [], None
-        records = list(self.records())
-        for r in records:
+        counts, problems, last_run = {}, deque(maxlen=50), None
+        state = {}
+        for r in self.records():
             counts[r['kind']] = counts.get(r['kind'], 0) + 1
             if r['kind'] in ('crash', 'error', 'api-error', 'katex', 'freeze', 'longtask', 'unclosed', 'burst') or (r['kind'] == 'api' and not r.get('ok', True)):
                 problems.append(r)
             if r['kind'] == 'start':
-                last_run = r['run']
-        live = self.open_sections([r for r in records if r.get('run') == last_run]) if last_run else []
+                last_run = r.get('run')
+                state.clear()
+            if r.get('run') == last_run:
+                self._track(state, r)
+                if r['kind'] == 'stop':
+                    state.clear()
         return dict(files=[f.name for f in self.files()], bytes=self.size(), counts=counts,
-                    problems=problems[-50:], open=live)
+                    problems=list(problems), open=list(state.values()))
