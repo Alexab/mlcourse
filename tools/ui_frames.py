@@ -13,6 +13,7 @@ def check():
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         server=create_server(Path(home))
+        server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         p=browser.new_page(viewport={'width':1366,'height':825})
@@ -46,7 +47,7 @@ def check():
             p.click('#play')
             assert p.locator('.observations>div').count()==12
             p.click('#leaveDemo')
-            p.wait_for_selector('#another')
+            p.wait_for_selector('#another',state='attached')
             assert p.url.endswith('#lesson/01.04')
             for k in UNITS:
                 open_page(k)
@@ -92,7 +93,7 @@ def check():
                 if result['same'] or result['invalid'] or result['noGraphChange']:
                     print(k,result,flush=True)
                 if k in ['01.05','01.07','03.01','03.02','02.06','07.02','08.03','04.09','11.04']:
-                    p.click('#toPlot')
+                    p.locator('.lab').scroll_into_view_if_needed()
                     p.screenshot(path=out/('end-'+k+'.png'))
                 if k=='03.09':
                     p.select_option('[data-key=mode]','2')
@@ -106,7 +107,7 @@ def check():
                 p.locator('#step').evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input'))}",step)
                 p.wait_for_function("n=>document.querySelector('#stepNumber').textContent.startsWith(n+' /')&&document.querySelector('#computation .active')",arg=step)
                 p.wait_for_timeout(300)
-                p.click('#toPlot')
+                p.locator('.lab').scroll_into_view_if_needed()
                 p.wait_for_timeout(1300)
                 p.screenshot(path=out/('read-'+key+'.png'))
             print('Playback:',len(report),'pages,',sum(r['played'] for r in report.values()),'timers,',sum(r['frames'] for r in report.values()),'frames. Errors:',errors[:8])

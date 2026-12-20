@@ -12,6 +12,7 @@ def check(all_pages):
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as home,sync_playwright() as pw:
         server=create_server(Path(home))
+        server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         page=browser.new_page(viewport={'width':1440,'height':940})
@@ -59,10 +60,9 @@ def check(all_pages):
                         page.set_viewport_size(dict(width=w,height=820))
                         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(k,w)
                     page.set_viewport_size(dict(width=1440,height=940))
-                page.click('[data-tab=code]')
-                page.wait_for_selector('#source')
                 page.click('[data-tab=tasks]')
-                page.click('[data-tab=notes]')
+                if page.locator('details.python summary').count():page.click('details.python summary')
+                page.wait_for_selector('#source')
                 page.fill('#note','Сохранение наблюдения')
             if all_pages:
                 assert len(illustrations)==10,illustrations

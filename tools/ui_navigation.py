@@ -11,6 +11,7 @@ def check():
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         server=create_server(Path(home))
+        server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         p=browser.new_page(viewport={'width':1366,'height':768})
@@ -39,12 +40,20 @@ def check():
             p.wait_for_function('document.querySelector(".journey").getBoundingClientRect().top<=1')
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(p.url,width)
             assert p.is_visible('#rail')==(width>=1220)
-            for s in ('#contents','#lessonPrev','#lessonNext','#toText','#toPlot'):
+            for s in ('#contents','#lessonPrev','#lessonNext','[data-tab=theory]','[data-tab=tasks]'):
                 a=p.locator(s).bounding_box()
                 assert a and 0<=a['x'] and a['x']+a['width']<=width and 0<=a['y']<105,(s,a,width)
-            for btn,target in [('#toPlot','.lab'),('#toText','.reading')]:
-                p.click(btn)
-                assert p.locator(target).evaluate('e=>e.getBoundingClientRect().top>=document.querySelector(".journey").getBoundingClientRect().bottom-1'),width
+            # Playwright's click scrolls even a visible sticky button into view.
+            # Click at the student's viewport coordinates to test actual restoration.
+            def switch(name):
+                rect=p.locator(f'[data-tab={name}]').bounding_box()
+                p.mouse.click(rect['x']+rect['width']/2, rect['y']+rect['height']/2)
+                assert p.is_visible('#'+name),(width,name)
+            start=p.evaluate('scrollY')
+            switch('tasks')
+            assert p.locator('.intro').evaluate('e=>e.getBoundingClientRect().top>=document.querySelector(".journey").getBoundingClientRect().bottom-1'),width
+            switch('theory')
+            assert abs(p.evaluate('scrollY')-start)<3,width
 
         try:
             go('01.08')
@@ -103,7 +112,7 @@ def check():
             for size in [(1920,1080),(1366,768),(1280,720),(1024,650),(910,512),(671,620),(390,844),(360,700),(320,640)]:
                 layout(*size)
             p.set_viewport_size(dict(width=390,height=844))
-            p.click('#toPlot')
+            p.locator('.lab').scroll_into_view_if_needed()
             p.screenshot(path=out/'navigation-phone.png')
             p.set_viewport_size(dict(width=1366,height=768))
             go('00.02')
@@ -115,16 +124,11 @@ def check():
             assert p.get_attribute('#lessonNext','href')=='#home'
             go('07.08')
             assert p.locator('#graphic .plot').count()==2
-            p.click('.branch summary')
-            p.click('.branch a[href="#lesson/X.13"]')
-            lesson('X.13')
-            jump('lessonReturn','07.08')
-            assert p.locator('.branch').evaluate('e=>e.open')
             go('X.13')
             p.click('#next')
             p.wait_for_selector('#computation tr.active')
             assert p.locator('.matrix').count()==2
-            p.click('#toPlot')
+            p.locator('.lab').scroll_into_view_if_needed()
             p.screenshot(path=out/'linkage.png')
             go('X.08')
             p.select_option('[data-key=mode]','2')

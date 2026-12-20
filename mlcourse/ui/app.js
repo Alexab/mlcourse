@@ -2,27 +2,19 @@ import {illustration,setupFigures} from './reading.js'
 import {illustrate} from './derivations.js'
 import {frame} from './steps.js'
 import {esc,num,charts,table,color,surface} from './plots.js'
+import {note,enter,apiCall,changeView,leave,flush} from './journal.js'
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
 let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
-const deepening={
- '01.08':'00.01','01.02':'00.02 00.03 P.01','01.04':'X.25','01.05':'00.04 08.08','01.07':'P.01',
- '02.01':'X.01','02.02':'P.02','02.03':'P.02','02.04':'X.02','02.05':'X.03','02.07':'X.02','02.08':'X.02',
- '03.01':'X.03','03.02':'X.03 P.03','03.05':'X.03','03.07':'P.03','03.08':'X.04 P.03','03.10':'X.06','03.11':'X.19','03.13':'X.19 P.08',
- '04.01':'X.05','04.02':'X.05','04.03':'X.05','04.04':'P.04','04.05':'X.06 P.04','04.08':'04.09',
- '05.01':'X.07','05.02':'X.07','05.05':'X.08 X.10','05.06':'05.07 P.05','05.08':'08.08 P.05',
- '06.01':'X.11','06.02':'X.11','06.03':'X.12 P.06','06.04':'X.02','06.06':'X.12 X.25','06.09':'07.12 X.19',
- '07.01':'X.13','07.02':'P.07','07.03':'X.14','07.04':'X.13','07.05':'X.13','07.06':'X.13','07.07':'X.15','07.08':'X.13 P.09','07.09':'P.09','07.10':'X.04 P.09',
- '08.03':'X.16 P.10','08.04':'X.16','08.05':'P.10','08.06':'P.10',
- '11.01':'X.23','11.02':'P.11','11.03':'P.11','11.07':'P.12 X.24','11.08':'P.12','11.09':'X.23','11.11':'X.24','11.12':'X.24',
-}
 const views=new Map(),backlinks=new Map()
+// The ravine runs along x: looking across it keeps the floor and the path in view.
+const VIEW_ANGLE=64
 let lastRead,restoreReading=false,navEpoch=0
 history.scrollRestoration='manual'
 const titles=['Изучается','Первый расчёт','Практика выполнена','Освоено']
 const status=n=>n===-1?'Нужна повторная проверка':titles[n]||'Не начато'
 const pct=(n,total)=>`<div class="progress"><div style="width:${100*n/total}%"></div></div>`
-const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);return esc(s)}}
+const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);note('katex',{msg:String(e.message).slice(0,300)});return esc(s)}}
 const box=s=>`<div class="mathbox" tabindex="0" title="Прокрутите длинную формулу или нажмите для увеличения">${formula(s)}</div>`
 const inline=s=>s.split(/\$([^$\n]+)\$/g).map((part,i)=>i%2?formula(part,false):esc(part).replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')).join('')
 function paper(s){
@@ -61,9 +53,17 @@ function derivation(d){
 }
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,5500)}
 async function api(op,b={}){
- let res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'})
- let data=await res.json()
- if(data.error||!res.ok)throw Error(data.error||'Ошибка сервиса')
+ apiCall(op)
+ let res,data
+ try{
+   res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'})
+   data=await res.json()
+ }catch(e){note('api-error',{op,msg:'Нет связи с сервисом: '+e.message});e.logged=true;throw e}
+ if(data.error||!res.ok){
+   const e=Error(data.error||'Ошибка сервиса');e.logged=true
+   note('api-error',{op,status:res.status,msg:e.message.slice(0,300)})
+   throw e
+ }
  return data
 }
 function call(op,body={},c=current){return api(op,{unit:c.unit.id,aid:c.attempt.id,...body})}
@@ -80,7 +80,10 @@ function modal(title,html){
 // Annotate only prose, never formula markup, code, existing links or form labels.
 function inlineTerms(){
  const lookup=new Map(Object.keys(course.glossary).map(k=>[k.toLocaleLowerCase('ru'),k]))
+ // A term opens its definition once per page; later occurrences stay plain text.
+ const seen={theory:new Set(),tasks:new Set()}
  for(const block of all('#theory .lead,#explanation p,#tasks p')){
+   const page=block.closest('[data-page]')?.id==='tasks'?seen.tasks:seen.theory
    const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT)
    const nodes=[]
    while(walker.nextNode())if(!walker.currentNode.parentElement.closest('button,a,pre,code,.katex,strong'))nodes.push(walker.currentNode)
@@ -88,7 +91,8 @@ function inlineTerms(){
      const parts=node.data.split(/([\p{L}\d]+(?:-[\p{L}\d]+)*)/gu)
      const linked=parts.map((word,i)=>{
        const key=i%2&&lookup.get(word.toLocaleLowerCase('ru'))
-       if(!key)return word
+       if(!key||page.has(key))return word
+       page.add(key)
        const el=document.createElement('button')
        el.type='button';el.className='definition';el.textContent=word
        el.title='Открыть определение · '+key
@@ -152,7 +156,7 @@ function home(){
 }
 function chapter(m){
  const items=group(m)
- root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><h1 class="section">${items[0].module}</h1><p>${m==='P'?'Практические работы с проверкой функций. Сравнения моделей и выводы сохраняются в вашем отчёте.':items[0].route==='core'?'Откройте любое занятие. Внутри вы найдёте эксперимент, формулы, код и самостоятельную задачу.':'Эта ветка не влияет на результат основного курса.'}</p><div class="panel">${items.map(u=>line(u)).join('')}</div></div>`
+ root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><h1 class="section">${m==='P'?'Лабораторные работы':items[0].module}</h1><p>${m==='P'?'Лабораторные работы с проверкой функций. Сравнения моделей и выводы сохраняются в вашем отчёте.':items[0].route==='core'?'В каждом занятии теория с интерактивом, затем практика: задания, вопросы на понимание и Python.':'Дополнительные занятия не влияют на результат основного курса.'}</p><div class="panel annotated">${items.map(u=>line(u)+(u.lead?`<p class="annotation">${inline(u.lead)}</p>`:'')).join('')}</div></div>`
 }
 function demos(){
  root.innerHTML=`<div class="wrap"><h1>Демонстрации преподавателя</h1><p>Демонстрация начинается с исходных настроек. Расчёты и изменения не сохраняются в профиле студента.</p>${lastRead?`<a class="btn" href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<p>Выберите тему для демонстрации.</p>
@@ -160,10 +164,11 @@ function demos(){
 }
 function help(){
  root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Как заниматься</h2>
- <p>Начните с объяснения. На панели «Интерактивная модель» прочитайте, что меняется на каждом шаге. Используйте стрелки для одного шага или «Пуск» для последовательности. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Вопрос для самопроверки находится после теории.</p>
- <p>Кнопки «Назад» и «Далее» меняют занятие. Ссылки «К теории», «К модели» и «К настройкам» перемещают внутри страницы. Термины с пунктирным подчёркиванием открывают определение поверх текста. В меню «Демонстрация» открывается отдельный режим для преподавателя. В «Содержании» можно найти занятие по номеру или по теме. Раскройте «Углубление и практика по выбору» под текстом. Ссылка «Вернуться» восстановит вкладку и позицию чтения в пределах текущей страницы браузера.</p>
- <p>В «Практике» три независимых условия. Введите числа с точкой или запятой и округляйте до четырёх знаков после запятой. В занятиях с программным переносом ответом служит последнее число из запуска Python. Дополнительные занятия завершаются записью наблюдения.</p>
- <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Выйдите из сервиса через меню ⚙.</p>
+ <p>Занятие состоит из двух частей: «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее»; «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
+ <p>В теории перед интерактивом сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение; подсказка стоит у первого упоминания термина на странице.</p>
+ <p>В практике три задания с числами и два вопроса на понимание. Вводите числа с точкой или запятой и округляйте до четырёх знаков после запятой. Занятие засчитывается, когда верны все ответы. В занятиях с программным заданием ответом служит последнее число из запуска Python: редактор открыт прямо под этим заданием. В остальных занятиях пример расчёта на Python свёрнут в конце практики. «Новый вариант заданий» даёт те же задания с другими числами. В поле «Наблюдения» запишите, что вы изменили и что получилось; текст входит в отчёт. Дополнительные занятия завершаются записью наблюдения.</p>
+ <p>Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
+ <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Меню ⚙ содержит профиль, служебный журнал и выход из сервиса. Журнал записывает действия, ответы системы, ошибки и зависания страницы без текста программ и ответов; если что-то работает не так, скачайте его там и передайте преподавателю.</p>
  <h2>Словарь</h2><input id="search" placeholder="Например, отступ" aria-label="Поиск термина"><div id="terms"></div></div>
  <div class="panel"><h2>Данные и источники</h2>${Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')}<p><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a> · <a href="/notices">Уведомления</a> · <a href="/katex/LICENSE">KaTeX</a></p></div></div>`
  $('#search').oninput=()=>$('#terms').innerHTML=Object.entries(course.glossary).filter(row=>row.join(' ').toLowerCase().includes($('#search').value.toLowerCase())).map(([term,meaning])=>`<p><strong>${esc(term)}</strong>　${inline(meaning)}</p>`).join('')
@@ -187,6 +192,7 @@ async function navigate(){
  let [where,key]=location.hash.slice(1).split('/')
  current=null;serial++;dlg.close();root.className='';root.replaceChildren();window.scrollTo(0,0)
  history.replaceState({visited:true},'',location.href)
+ enter(location.hash||'#home')
  document.title='MLCourse · Машинное обучение'
  all('header nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(where==='lesson'||where==='chapter'||!where?'home':where)))
  if(where!=='demo'&&document.fullscreenElement)await document.exitFullscreen()
@@ -219,7 +225,7 @@ function playLabel(){
  el.title=play?'Приостановить':end?'Повторить с начала':'Воспроизвести шаги'
 }
 function stop(){clearInterval(play);play=null;playLabel()}
-function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,#another,.tabs button,#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
+function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,#another,[data-tab],#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
 function rerender(delay=22){
  const c=current
  clearTimeout(sceneTimer)
@@ -253,6 +259,8 @@ function move(t,manual=true){
    const spec=controls[key],pos=descending?steps-current.state.t:current.state.t
    current.state.params[key]=+(spec[2]+pos*spec[4]).toFixed(9)
  }
+ const values=current.scene.sweepValues
+ if(values)current.state.params[values.key]=values.values[Math.min(current.state.t,values.values.length-1)]
  updateKnobs();rerender(0)
 }
 function showResult(c,s){
@@ -262,11 +270,12 @@ function showResult(c,s){
  $('#frameTitle').textContent=action
  $('#frameDetail').textContent=detail
  const last=s.stepLimit??c.unit.steps
- $('#frameEnd').textContent=last===0?'Используйте настройки под моделью.':s.state.t===last?'Последний шаг.':''
+ $('#frameEnd').textContent=last===0?'Измените настройки под графиком.':s.state.t===last?'Последний шаг.':''
  const angle=$('#angle')
  $('#graphic').innerHTML=charts(s,c.unit.editable,c.unit.id,angle?+angle.value:undefined)
  if(angle)angle.oninput=()=>{$('#graphic .mesh').innerHTML=surface(c.scene,+angle.value)}
  $('#exportPic').hidden=!$('#graphic svg')
+ all('#graphic .ribbon button[data-step]').forEach(el=>el.onclick=()=>move(+el.dataset.step))
  for(const el of all('[data-key]')){
    const p=s.state.params,engine=c.unit.engine
    const locked={
@@ -285,10 +294,11 @@ function showResult(c,s){
        (engine==='conv'&&(p.source?el.dataset.key==='pixel':el.dataset.key==='digit'))||
        (engine==='logistic_plane'&&!p.mode&&el.dataset.key==='y')||
        (engine==='embedding'&&(p.part?['window','target','eta']:['neg','rate']).includes(el.dataset.key))||
-       (engine==='semi'&&!p.mode&&['target','subgroup'].includes(el.dataset.key))
+       (engine==='semi'&&!p.mode&&['target','subgroup'].includes(el.dataset.key))||
+       (engine==='tasks'&&((p.kind!==0&&el.dataset.key==='theta')||(p.kind!==3&&el.dataset.key==='k')))
    el.closest('label').hidden=hidden
  }
- $('#settingsTitle').textContent=all('#knobs label:not([hidden])').length?'Настройки модели':'Результат шага'
+ $('#settingsTitle').textContent=all('#knobs label:not([hidden])').length?'Настройки интерактива':'Результат шага'
  const noStump=c.unit.engine==='adaboost'&&!s.metrics['Пней']
  // Preserve the saved metric keys while distinguishing full results from the current step.
  const labels=c.unit.engine==='knn'?{'Решение':'Итог по всем k','Перевес A':'Итоговый перевес A'}:
@@ -417,7 +427,7 @@ function controls(c){
    play=setInterval(tick,Number($('#speed').value));playLabel()
    $('#speed').onchange=()=>{if(play){clearInterval(play);play=setInterval(tick,Number($('#speed').value))}}
  }
- $('#reset').onclick=()=>{stop();if($('#angle'))$('#angle').value=-26;c.state=structuredClone(c.initial);c.undo=[];$('#undo').disabled=true;updateKnobs();rerender(0)}
+ $('#reset').onclick=()=>{stop();if($('#angle'))$('#angle').value=VIEW_ANGLE;c.state=structuredClone(c.initial);c.undo=[];$('#undo').disabled=true;updateKnobs();rerender(0)}
  $('#undo').onclick=()=>{if(c.undo.length){c.state=c.undo.pop();rerender(0)}$('#undo').disabled=!c.undo.length}
  $('#zoom').onclick=()=>{
    const before=scrollY
@@ -476,7 +486,7 @@ function pins(c){
     const result=await call('scene',{state:pin.state},c)
     if(c!==current||n!==serial)return
     showResult(c,result)
-    if(!sameResult(pin,result))toast('Модель обновлена. На графике новый расчёт, в сравнении остались сохранённые числа.')
+    if(!sameResult(pin,result))toast('Интерактив обновлён. На графике новый расчёт, в сравнении остались сохранённые числа.')
  }
  c.compare=compare;compare()
 }
@@ -501,10 +511,19 @@ function placeSections(c){
  const headings=all('#explanation>h3,#explanation>.mini h3,#modelTitle,#conclusion')
  headings.forEach((el,i)=>{
    const button=document.createElement('button')
-   button.textContent=el.id==='modelTitle'?'Интерактивная модель':el.textContent
+   button.textContent=el.id==='modelTitle'?'Интерактив':el.textContent
    button.onclick=()=>{toc.open=false;el.scrollIntoView({block:'start'});el.tabIndex=-1;el.focus({preventScroll:true})}
    toc.append(button)
  })
+}
+// Pages of a lesson. Python lives inside the practice page; demos keep a separate code page.
+function pagesOf(c){
+ const u=c.unit
+ return c.demo?[['theory','Сценарий'],['code','Python']]:u.lab?[['theory','Задача'],['tasks','Программа']]:[['theory','Теория'],['tasks','Практика']]
+}
+function sourcesLine(u){
+ const own=course.sources['teaching_'+u.reading.ref]
+ return `<p class="sources">${own?`Источник: <a href="${own.url}" target="_blank" rel="noopener">${esc(own.title)}</a> · `:''}<a href="#help">Все источники и лицензии</a></p>`
 }
 async function openLesson(key,demo=false,newTry=false){
  const expected=location.hash
@@ -517,48 +536,43 @@ async function openLesson(key,demo=false,newTry=false){
  c.initial=structuredClone(initial.state)
  const result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
  if(current!==c)return
- const {list,at,part:m,to,custom}=itinerary(c),nextItem=list[at+1]
+ const {part:m}=itinerary(c)
  document.title=key+' · '+u.title+' — MLCourse'
  const back=backlinks.get(c.hash)
+ const interactive=u.interactive!==false
  root.className=demo?'demo':''
  root.innerHTML=`${directions(c)}<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
  <div class="row">${back?`<a id="lessonReturn" href="${esc(back)}">↩ Вернуться к ${unit(back.split('/')[1]).id}</a>`:''}
- ${custom?`<a href="#${demo?'demo':'lesson'}/${key}">Выйти из маршрута</a>`:''}${demo?`<a class="btn" id="leaveDemo" href="${esc(lastRead||'#lesson/'+key)}">← ${lastRead?'К занятию '+lastRead.split('/')[1]:'Открыть занятие '+key}</a><button id="fullscreen">На весь экран</button>`:''}</div></div>
+ ${itinerary(c).custom?`<a href="#${demo?'demo':'lesson'}/${key}">Выйти из маршрута</a>`:''}${demo?`<a class="btn" id="leaveDemo" href="${esc(lastRead||'#lesson/'+key)}">← ${lastRead?'К занятию '+lastRead.split('/')[1]:'Открыть занятие '+key}</a><button id="fullscreen">На весь экран</button>`:''}</div></div>
  <div class="row spread intro"><h1>${key}　${esc(u.title)}</h1><span class="muted" id="phase">${demo?'Демонстрация · без сохранения':status(course.progress[key])+' · '+u.minutes+' мин'}</span></div>
  <div class="study">${demo?'':`<aside id="rail" aria-label="Занятия раздела">${rail(c)}</aside>`}<div class="reading" tabindex="-1"><div class="panel">
- <div class="tabs">${(demo?[['theory','Сценарий'],['code','Python']]:[['theory',u.lab?'Работа':'Теория'],['code','Python'],['tasks',u.lab?'Проверка':'Практика'],['notes','Выводы']]).map(([k,s])=>`<button data-tab="${k}">${s}</button>`).join('')}</div>
  <div id="theory" data-page>
  ${!demo?`<details id="localContents"><summary>Разделы занятия</summary></details>`:''}
  ${!demo&&u.recap.length?`<details class="compact"><summary>Полезно вспомнить · ${u.recap.length}</summary>${u.recap.map(d=>line(unit(d.id))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
- ${u.lead?`<p class="lead">${inline(u.lead)}</p>`:''}
- ${!demo&&u.reading.example?`<div class="opening"><p>${inline(u.reading.example)}</p></div>`:''}
- ${u.lab?`<h2>Задача</h2><p>${esc(u.lab)}</p><button class="primary" data-goto="code">Открыть программу</button>`:''}
+ ${u.lab?`<p class="lead">${inline(u.lead)}</p><h2>Задача</h2><p>${esc(u.lab)}</p>`:''}
  ${demo?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка демонстрации · 3–7 мин</summary><p>Перед демонстрацией повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на обсуждение, 2–4 мин на эксперимент, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
  <div class="paper" id="explanation" ${demo?'hidden':''}>${chapterText(u)}
- ${demo?'':`<section class="studyGuide"><h3>Как читать модель</h3><p>${inline(u.reading.guide)}</p>${u.experiment?'<p>'+inline(u.experiment)+'</p>':''}</section><div id="insertLab"></div>`}
+ ${demo||!interactive?'':`<section class="studyGuide"><h3 id="guideTitle">Интерактив</h3><p><strong>На графике.</strong> ${inline(u.reading.guide)}</p>${u.experiment?'<p><strong>Задание.</strong> '+inline(u.experiment)+'</p>':''}</section><div id="insertLab"></div>`}
  ${u.details.map(derivation).join("")}
- ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}
- ${u.example?`<details class="note"><summary>Вычисление на примере</summary><p>${esc(u.example.story)} ${esc(u.example.question)}</p><pre class="script">${esc(u.example.code)}</pre><b>Ответ　${u.example.answer}</b><p>${esc(u.example.reason)}</p></details>`:''}</div>
- ${demo?`<h3>Проверьте на модели</h3><p>${inline(u.reading.guide)}</p><p>${inline(u.experiment)}</p><button class="inspectModel">Перейти к модели</button>`:`<div class="row follow"><button data-goto="code">Открыть Python</button><button class="inspectModel">Вернуться к модели ↑</button></div>`}
+ ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}</div>
+ ${demo?`<h3>Проверьте на интерактиве</h3><p>${inline(u.reading.guide)}</p><p>${inline(u.experiment)}</p><button class="inspectModel">Перейти к интерактиву</button>`:''}
  ${u.predict?`<div class="selfcheck"><strong>${demo?'Вопрос для обсуждения':'Вопрос для самопроверки'}</strong><p>${inline(u.predict)}</p></div>`:''}
- ${!demo?`<section class="takeaway"><h3 id="conclusion">Что мы выяснили</h3><p>${inline(u.reading.result)}</p></section>`:''}
- ${!demo&&deepening[key]?`<details class="branch"><summary>Углубление и практика по выбору</summary>${deepening[key].split(' ').map(id=>line(unit(id))).join('')}</details>`:''}
- <div class="row">${!demo?'<button class="primary" data-goto="tasks">К практике →</button>':''}<button id="references">Источники</button></div>
- ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict" class="section">Дополнительно · предположить результат</button><div id="forecast"></div></div>':''}
+ ${!demo?`<section class="takeaway"><h3 id="conclusion">Итоги занятия</h3><p>${inline(u.reading.result)}</p></section>${sourcesLine(u)}
+ <button class="primary toPractice" data-goto="tasks">${u.lab?'К программе →':'К практике →'}</button>`:''}
  </div>
- <div id="code" data-page hidden></div><div id="tasks" data-page hidden></div><div id="notes" data-page hidden></div></div>
- ${!demo?`<div class="row spread section"><button id="another">Новый вариант</button>${nextItem?`<a href="${to(nextItem.id)}">Далее · ${nextItem.id} →</a>`:'<a href="#home">К программе →</a>'}</div>`:''}
- </div><aside class="lab" tabindex="-1"><div class="panel">
- <div class="eyebrow">Интерактивная модель</div>
+ ${demo?'<div id="code" data-page hidden></div>':'<div id="tasks" data-page hidden></div>'}</div>
+ </div><aside class="lab" tabindex="-1" ${interactive?'':'hidden'}><div class="panel">
+ <div class="eyebrow">Интерактив</div>
  <div class="row spread"><h2 id="modelTitle"></h2><div class="row"><button id="zoom">Крупнее</button><button id="reset">Сначала</button></div></div>
- <section class="timeline"><div class="player"><button id="previous" title="Шаг назад" aria-label="Шаг назад">‹</button><button id="play" title="Воспроизвести шаги">▶ Пуск</button><button id="next" title="Шаг вперёд" aria-label="Шаг вперёд">›</button><input id="step" aria-label="Шаг модели" type="range" min="0" max="${u.steps}"><small id="stepNumber"></small><select id="speed" aria-label="Скорость"><option value="2400">½×</option><option value="1200" selected>1×</option><option value="600">2×</option></select></div>
+ <section class="timeline"><div class="player"><button id="previous" title="Шаг назад" aria-label="Шаг назад">‹</button><button id="play" title="Воспроизвести шаги">▶ Пуск</button><button id="next" title="Шаг вперёд" aria-label="Шаг вперёд">›</button><input id="step" aria-label="Шаг интерактива" type="range" min="0" max="${u.steps}"><small id="stepNumber"></small><select id="speed" aria-label="Скорость"><option value="2400">½×</option><option value="1200" selected>1×</option><option value="600">2×</option></select></div>
  <div class="frame"><strong id="frameTitle"></strong> <span id="frameDetail"></span> <small id="frameEnd"></small></div></section>
  <div class="figure" id="graphic"></div>
- ${u.engine==='optimize'?'<label class="rotate">Повернуть поверхность<input id="angle" type="range" min="-55" max="60" value="-26"></label>':''}
+ ${u.engine==='optimize'?`<label class="rotate">Повернуть поверхность<input id="angle" type="range" min="-180" max="180" value="${VIEW_ANGLE}"></label>`:''}
  <div class="row" ${u.editable?'':'hidden'}><select id="editMode" aria-label="Редактирование"><option value="move">Двигать точки</option><option value="A">Добавить A</option><option value="B">Добавить B</option><option value="swap">Сменить класс</option><option value="drop">Убрать точку</option></select><button id="undo" disabled>Отменить правку</button></div>
- <h3 id="settingsTitle" tabindex="-1">Настройки модели</h3>
+ <h3 id="settingsTitle" tabindex="-1">Параметры</h3>
  <div class="knobs" id="knobs"></div>
  <div id="formula"></div><div class="metrics" id="metrics"></div><p id="explain" class="muted"></p>
+ ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict">Прогноз: как изменится показатель?</button><div id="forecast"></div></div>':''}
  <details id="tablePanel" open><summary>Вычисления</summary><div id="computation"></div></details>
  <div class="row"><button id="pin">Сохранить результат</button><button id="exportData">Данные ↓</button><button id="importData">Воспроизвести</button><input id="importFile" type="file" accept=".json" hidden><button id="exportPic">График ↓</button></div><div id="pins"></div>
  </div></aside></div>`
@@ -573,27 +587,24 @@ async function openLesson(key,demo=false,newTry=false){
    el.getAnimations().forEach(a=>a.cancel())
    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el.animate([{outline:'3px solid #228778'},{outline:'3px solid transparent'}],{duration:1200})
  }
- $('#toText').onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(busy)return;if(tab!=='theory')switchView('theory');else jump('.reading')}
- const modelJump=target=>{if(!demo&&tab!=='theory')goTab('theory');jump(target)}
- $('#toControls').onclick=()=>modelJump('#settingsTitle')
- $('#toPlot').onclick=$('.inspectModel').onclick=()=>modelJump('.lab')
+ if($('.inspectModel'))$('.inspectModel').onclick=()=>jump('.lab')
  if(!demo)all('#theory .item').forEach(el=>el.onclick=()=>backlinks.set(el.hash,c.hash))
  alignRail()
- $('#references').onclick=()=>modal('Источники',Object.entries(course.sources).filter(([id])=>!id.startsWith('teaching_')||id==='teaching_'+u.reading.ref).sort(([a],[b])=>Number(b.startsWith('teaching_'))-Number(a.startsWith('teaching_'))).map(([,s])=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')+'<a href="#help">Словарь и лицензии</a>')
  if(demo)$('#conceal').onclick=()=>{
    const hidden=root.classList.toggle('conceal')
    $('#conceal').textContent=hidden?'Показать ответ':'Скрыть ответ'
  }
  if(demo)$('#reveal').onclick=()=>{$('#explanation').hidden=!$('#explanation').hidden;$('#reveal').textContent=$('#explanation').hidden?'Открыть объяснение':'Скрыть объяснение'}
- else $('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!confirm('Сохранить текущую попытку и начать новую? Прежние подтверждения останутся.'))return;await remember();stop();await openLesson(key,false,true)}
  c.state=result.state;c.scene=result
 
- controls(c);showResult(c,result);editor(c);tasks(c);inlineTerms()
+ controls(c);showResult(c,result);tasks(c);editor(c);inlineTerms()
  if($('#predict'))$('#predict').onclick=()=>predict(c)
- all('[data-tab]').forEach(x=>x.onclick=()=>switchView(x.dataset.tab))
+ if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!confirm('Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.'))return;await remember();stop();await openLesson(key,false,true)}
+ all('[data-tab]').forEach(x=>x.onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(!busy)switchView(x.dataset.tab)})
  all('[data-goto]').forEach(x=>x.onclick=()=>switchView(x.dataset.goto))
- goTab('theory')
- if(!newTry)resumeView(c)
+ goTab(newTry?'tasks':'theory')
+ if(newTry)$('.intro').scrollIntoView({block:'start'})
+ else resumeView(c)
 }
 function switchView(name){
  if(name===tab)return
@@ -602,13 +613,14 @@ function switchView(name){
  y[tab]=scrollY
  goTab(name)
  if(y[name]!=null)scrollTo(0,y[name])
- else $('.reading').scrollIntoView({block:'start'})
+ else $('.intro').scrollIntoView({block:'start'})
 }
 function goTab(name){
+ changeView(name)
  tab=name
  if(course.pilot&&current&&!current.demo)call('activity',{action:'view'})
  all('[data-page]').forEach(x=>x.hidden=x.id!==name)
- all('[data-tab]').forEach(x=>x.classList.toggle('current',x.dataset.tab===name))
+ all('[data-tab]').forEach(x=>{x.classList.toggle('current',x.dataset.tab===name);x.setAttribute('aria-pressed',x.dataset.tab===name)})
 }
 
 
@@ -619,12 +631,18 @@ function progress(c,values){
 }
 function editor(c){
  const u=c.unit,required=u.tasks.find(q=>q.codeRequired)
- $('#code').innerHTML=`<h3>${esc(u.title)}</h3>${u.example&&!u.reading.code?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p>${required?'<pre class="script">'+esc(u.example.code)+'</pre>':''}<p>${esc(u.example.reason)} В примере получается ${esc(u.example.answer)}.</p>`:'<p>'+inline(u.reading.python||u.reading.guide)+'</p>'}<p>${u.lab?esc(u.lab):required?'В функции solve замените None выражением через аргументы.':'Запустите расчёт, затем измените только один из входных параметров. Объясните изменение числа в выводе.'}</p>${required?`<div class="note">${esc(required.story+' '+required.question)}<p>Запишите выражение для result через переменные. При запуске проверим ещё три набора значений.</p></div>`:''}
+ // In a lesson the editor sits inside the practice page: under the code task or in a folded sandbox.
+ const host=c.demo?$('#code'):$('#pythonBox')
+ const intro=c.demo?'<p>'+inline(u.reading.python||u.reading.guide)+'</p>':
+   u.lab?'':required?'<p>В функции solve замените None выражением через аргументы. При запуске проверим ещё три набора значений.</p>':
+   u.example&&!u.reading.code?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p><p>${esc(u.example.reason)} В примере получается ${esc(u.example.answer)}.</p><p>Запустите расчёт, затем измените один входной параметр и объясните изменение числа в выводе.</p>`:
+   '<p>'+inline(u.reading.python||'Запустите расчёт, затем измените один входной параметр и объясните изменение числа в выводе.')+'</p>'
+ host.innerHTML=`${intro}
  <textarea id="source" class="code" spellcheck="false" wrap="off" aria-label="Программа Python" ${c.demo?'readonly':''}></textarea>
  ${c.demo?'':`<div id="codeActions" class="row"><button id="run" class="primary">▶ Запустить</button>${u.lab?'<button id="assess">Проверить функцию</button>':''}<button id="halt" disabled>Стоп</button><button id="save">Сохранить</button><button id="reload">Перечитать</button><button id="folder">Папка</button><button id="selectEdit">К правке</button></div>
  <small id="file"></small><p class="compact">Программа выполняется с вашими правами на этом компьютере. Запускайте только знакомый код. Лимит ${u.lab?60:20} с.</p>
  <pre class="script" id="console" role="status">Здесь появится результат запуска.</pre>
- <p>${inline(u.reading.result)}</p><div class="row"><button id="outputFolder" hidden>Файлы запуска</button><button data-goto="tasks">К проверке →</button></div>`}`
+ <div class="row"><button id="outputFolder" hidden>Файлы запуска</button></div>`}`
  const area=$('#source')
  area.value=c.source.text
  if(c.demo)return
@@ -681,24 +699,31 @@ function editor(c){
 }
 function tasks(c){
  if(c.demo)return
- const u=c.unit,a=c.attempt
- $('#notes').innerHTML=`<p>${inline(c.unit.reading.result)}</p><h3>Что вы заметили?</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="9" aria-label="Выводы"></textarea>
- ${u.route==='extra'?'<button class="primary" id="reflect">Завершить занятие</button>':'<button id="writeNote">Сохранить выводы</button>'}`
+ const u=c.unit,a=c.attempt,{list,at,to}=itinerary(c),next=list[at+1]
+ const required=u.tasks.find(q=>q.codeRequired)
+ const notes=`<section class="notes"><h3>Наблюдения</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="7" aria-label="Наблюдения"></textarea>
+ ${u.route==='extra'?'<button class="primary" id="reflect">Завершить занятие</button>':'<button id="writeNote">Сохранить наблюдения</button>'}</section>`
+ const sandbox=required||u.lab?'':'<details class="python"><summary>Python: пример расчёта</summary><div id="pythonBox"></div></details>'
+ if(!u.tasks.length){
+   $('#tasks').innerHTML=u.lab?`<h3>Программа</h3><p>${esc(u.lab)}</p><p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><div id="pythonBox"></div><p>${inline(u.reading.result)}</p>${notes}`:
+     `<p>${inline(u.experiment)}</p><p>Сохраните два результата интерактива и сравните показатели. Чтобы закончить занятие, запишите наблюдение и его причину.</p>${sandbox}${notes}`
+ }else{
+   $('#tasks').innerHTML=`<div class="variant row"><button id="another">Новый вариант заданий</button><small>Те же задания с другими числами. Статус занятия и прежние ответы в отчёте сохранятся.</small></div>
+   ${u.example?`<details class="note"><summary>Разобранный пример</summary><p>${esc(u.example.story)} ${esc(u.example.question)}</p><pre class="script">${esc(u.example.code)}</pre><b>Ответ　${u.example.answer}</b><p>${esc(u.example.reason)}</p></details>`:''}
+   <p>У каждого пункта свои числа. Округляйте до четырёх знаков после запятой.</p>`+u.tasks.map((q,i)=>`<div class="task">
+   <h3>${['1 · Расчёт','2 · Объяснение результата','3 · Перенос'][i]}</h3>
+   <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong>${i===1?' После расчёта объясните своими словами, почему получился такой результат. Объяснение можно записать в наблюдениях.':''}</p>
+   ${q.codeRequired?'<div id="pythonBox"></div>':''}<div class="row">
+   ${q.codeRequired?'<small id="codeStatus">Запустите программу для этого варианта.</small>':`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
+   <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+
+   (u.choices||[]).map((q,i)=>`<div class="task choice"><h3>${4+i} · Понимание</h3><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}> ${inline(o)}</label>`).join('')}</div><div id="why${i}" role="status"></div></div>`).join('')+
+   `<button class="primary" id="submit">Проверить ответы</button><div id="afterCheck" role="status"></div>${sandbox}${notes}`
+ }
  $('#note').value=a.note
  $('#note').oninput=e=>{a.note=e.target.value;clearTimeout(saveTimer);saveTimer=setTimeout(()=>remember(c),600)}
  if($('#reflect'))$('#reflect').onclick=async()=>{progress(c,(await call('reflection',{note:a.note})).progress);toast('Наблюдение записано')}
- if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Выводы сохранены')}
- if(!u.tasks.length){
-   $('#tasks').innerHTML=u.lab?'<h3>Два этапа</h3><p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><p>'+inline(u.reading.result)+'</p><p>Запишите в выводах условия сравнения, численный результат и его объяснение.</p><button data-goto="code">К программе</button> <button data-goto="notes">Записать вывод</button>':`<p>${inline(u.experiment)}</p><p>Сохраните два эксперимента, сравните показатели. Чтобы закончить занятие, запишите наблюдение и его причину.</p><button data-goto="notes">Записать вывод</button>`
-   return
- }
- $('#tasks').innerHTML=`<p>У каждого пункта свои числа. Округляйте до четырёх знаков после запятой.</p>`+u.tasks.map((q,i)=>`<div class="task">
- <h3>${['1 · Расчёт','2 · Объяснение результата','3 · Перенос'][i]}</h3>
- <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong>${i===1?' После расчёта объясните своими словами, почему получился такой результат. Объяснение можно записать в «Выводах».':''}</p><div class="row">
- ${q.codeRequired?'<button data-goto="code">Решить в Python</button><small id="codeStatus">Запустите программу для этого варианта.</small>':`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
- <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+
- (u.choices||[]).map((q,i)=>`<div class="task choice"><h3>${4+i} · Понимание</h3><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}> ${inline(o)}</label>`).join('')}</div><div id="why${i}" role="status"></div></div>`).join('')+
- '<button class="primary" id="submit">Проверить ответы</button>'
+ if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Наблюдения сохранены')}
+ if(!u.tasks.length)return
  if(u.bonus)bonus(c,u.bonus)
  all('[data-hint]').forEach(x=>x.onclick=async()=>{
    let i=x.dataset.hint,h=await call('hint',{stage:i})
@@ -715,13 +740,16 @@ function tasks(c){
       el.textContent=v?'✓ Верно':u.tasks[i].codeRequired?'Запустите исправленный код и проверьте снова.':answers[i]?'Проверьте вычисление. Можно открыть подсказку.':'Введите ответ.'
    })
    progress(c,r.progress)
-   if(r.verdict.every(Boolean)&&(r.choices||[]).every(Boolean))toast('Все ответы верны. Занятие освоено.')
+   const done=r.verdict.every(Boolean)&&(r.choices||[]).every(Boolean)
+   $('#afterCheck').innerHTML=done?`<p class="feedback">Все ответы верны. Занятие освоено.</p>${next?`<a class="btn primary" href="${to(next.id)}">Следующее занятие · ${next.id} →</a>`:'<a class="btn primary" href="#home">К программе курса →</a>'}`:''
+   if(done)toast('Все ответы верны. Занятие освоено.')
  }
 }
 function reportBody(data){
  let n=core().filter(u=>data.progress[u.id]===3).length
  const date=t=>new Date(t*1000).toLocaleString('ru-RU')
- return `<h1>Машинное обучение · отчёт</h1><p>MLCourse ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>
+ const who=data.profile?.name?`<p><strong>Обучающийся:</strong> ${esc(data.profile.name)}${data.profile.email?' · '+esc(data.profile.email):''}</p>`:''
+ return `<h1>Машинное обучение · отчёт</h1>${who}<p>MLCourse ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>
  <div class="panel"><h2>Прогресс</h2>${table(['Занятие','Тема','Результат'],course.units.filter(i=>i.route==='core'||i.id in data.progress).map(i=>[i.id,i.title,status(data.progress[i.id])]))}</div>
  <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p><p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
  <h2 class="section">Сохранённые результаты</h2>${data.pins.map(p=>`<section class="panel"><h3>${p.unit} · ${esc(p.label)}</h3><p>${date(p.created)} · шаг ${p.state.t} · вариант ${p.state.seed}</p><p>${esc(Object.entries(p.state.params).map(([k,v])=>k+' = '+num(v)).join(', '))}</p>${table(['Показатель','Значение'],Object.entries(p.metrics))}${p.figure?`<div class="shot">${p.figure}</div>`:''}</section>`).join('')}`
@@ -747,11 +775,11 @@ async function report(){
       if(epoch!==mine||!preview.isConnected)return
       try{
         const s=await api('scene',{unit:p.unit,state:p.state})
-        p.figure=sameResult(p,s)?charts(s,false,p.unit):'Модель изменилась. Сохранены исходные числа без повторно рассчитанного графика.'
+        p.figure=sameResult(p,s)?charts(s,false,p.unit):'Интерактив изменился. Сохранены исходные числа без повторно рассчитанного графика.'
       }catch{p.figure='Состояние создано в другой версии.'}
     }
     if(epoch!==mine||!preview.isConnected)return
-    data={progress,attempts,pins,date:new Date().toISOString()}
+    data={profile:raw.profile,progress,attempts,pins,date:new Date().toISOString()}
     body=reportBody(data);preview.innerHTML=body
     buttons.forEach(el=>el.disabled=false)
  }
@@ -764,21 +792,30 @@ async function report(){
 }
 $('#options').onclick=async()=>{
  if(busy||current?.dirty)return toast('Закончите запуск и сохраните программу.')
- const {preview}=await api('storage')
- modal('MLCourse　'+course.version,`${course.tray?'<p><strong>MLCourse работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
+ const {preview}=await api('storage'),log=await api('journal',{action:'info'}),me=course.profile||{}
+ modal('MLCourse　'+course.version,`<h3>Профиль</h3><p>${esc(me.name||'Не указан')}${me.email?' · '+esc(me.email):''}　<button id="editProfile">Изменить</button></p>
+ <h3>Служебный журнал · ${num(Math.round(log.bytes/1024))} КБ</h3><p>Журнал записывает переходы по курсу, действия, ответы системы, ошибки и зависания страницы. Текст программ, выводов и ответов в него не попадает. Перед отправкой проверьте содержимое файла. В нём есть имя, почта, если она указана, и локальные пути.</p>
+ <div class="row"><button id="journalSave">Скачать журнал</button>${log.canOpen?'<button id="journalFolder">Открыть папку</button>':''}</div><small>${esc(log.folder)}</small>
+ <h3>Данные курса</h3>${course.tray?'<p><strong>MLCourse работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
  <details><summary>Предыдущие запуски · ${preview.length} · ${num(preview.reduce((s,p)=>s+p[2],0)/1024)} КБ</summary>
  ${table(['Занятие','Запуск','Байт'],preview)}<button id="clean">Очистить перечисленные журналы и копии</button></details>
  <div class="row section"><button id="clear">Сбросить прогресс</button><button id="exit">Завершить сервис</button></div>`)
+ $('#editProfile').onclick=()=>profileForm(false)
+ $('#journalSave').onclick=async()=>{const r=await api('journal',{action:'export'});download('MLCourse-журнал.jsonl',r.text,'application/x-ndjson')}
+ if($('#journalFolder'))$('#journalFolder').onclick=()=>api('journal',{action:'folder'})
  $('#clean').onclick=async()=>{if(confirm('Удалить копии кода и вывод перечисленных запусков?')){const r=await api('storage',{preview,delete:true});dlg.close();toast(r.deleted===undefined?'Список изменился. Откройте настройки снова.':'Очищено запусков　'+r.deleted)}}
  $('#clear').onclick=async()=>{
-   const confirm=prompt('Введите СБРОС, чтобы обнулить результаты и журнал.')
+   const confirm=prompt('Введите СБРОС, чтобы обнулить учебные результаты. Профиль и служебный журнал сохранятся.')
    if(confirm!=='СБРОС')return
    await remember();current=null;stop();const r=await api('reset',{confirm});course.progress={};views.clear();backlinks.clear();lastRead=null
    history.replaceState(null,'','#home');await navigate();toast('Копия сохранена　'+r.backup)
  }
- $('#exit').onclick=async()=>{await remember();stop();current=null;await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
+ $('#exit').onclick=async()=>{await remember();stop();current=null;leave();await flush();await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
 }
 course=await api('course')
+showLearner()
+$('#learner').onclick=()=>profileForm(false)
+if(!course.profile?.name)await profileForm(true)
 let lastInput=Date.now(),tick=Date.now()
 for(const event of ['pointerdown','keydown','scroll','input','pointermove'])window.addEventListener(event,()=>lastInput=Date.now(),{passive:true})
 if(course.pilot){
@@ -792,6 +829,33 @@ if(course.pilot){
 await navigate()
 
 
+function showLearner(){
+ const p=course.profile||{},el=$('#learner')
+ el.textContent=p.name||'';el.hidden=!p.name
+}
+// The first start asks for a name; the e-mail is optional. Both stay on this computer.
+function profileForm(first){
+ const p=course.profile||{}
+ return new Promise(done=>{
+   dlg.innerHTML=`<form id="profileForm" class="profile"><h2>${first?'Знакомство':'Профиль'}</h2>
+   <p>${first?'Представьтесь, чтобы курс подписывал ваш отчёт. ':''}Имя и почта хранятся только на этом компьютере и попадают в отчёт и служебный журнал.</p>
+   <label>Имя<input id="learnerName" required maxlength="80" autocomplete="name" value="${esc(p.name||'')}"></label>
+   <label>Электронная почта · необязательно<input id="learnerEmail" type="email" maxlength="120" autocomplete="email" value="${esc(p.email||'')}"></label>
+   <p id="profileError" class="feedback bad" role="status" hidden></p>
+   <div class="row"><button class="primary">${first?'Начать':'Сохранить'}</button>${first?'':'<button type="button" id="profileCancel">Отмена</button>'}</div></form>`
+   dlg.oncancel=e=>{if(first)e.preventDefault()}
+   if(!first)$('#profileCancel').onclick=()=>{dlg.close();done()}
+   $('#profileForm').onsubmit=async e=>{
+     e.preventDefault()
+     try{
+       const r=await api('profile',{name:$('#learnerName').value,email:$('#learnerEmail').value})
+       course.profile=r.profile;showLearner();dlg.oncancel=null;dlg.close();done()
+     }catch(err){$('#profileError').textContent=err.message;$('#profileError').hidden=false}
+   }
+   if(!dlg.open)dlg.showModal()
+   $('#learnerName').focus()
+ })
+}
 async function predict(c){
  stop()
  let base=c.scene,controls=c.unit.controls
@@ -800,7 +864,7 @@ async function predict(c){
  const metrics=Object.keys(base.metrics).filter(k=>Number.isFinite(base.metrics[k]))
  const keys=all('#knobs label:not([hidden]) [data-key]').map(el=>el.dataset.key)
  const state=structuredClone(base.state)
- if(!metrics.length)return toast('Выберите исходные настройки модели.')
+ if(!metrics.length)return toast('Выберите исходные настройки интерактива.')
  let pick=(n+c.attempt.seed)%keys.length,key=keys[pick],spec=controls[key],x=state.params[key]
  const isMenu=spec.length===3
  let vals=isMenu?spec[2].map((s,i)=>i):[spec[2],spec[3],spec[1]]
@@ -907,7 +971,7 @@ function itinerary(c){
  const pair=Object.entries(course.routes)[Number(slug)],custom=pair?.[1].split(' ').includes(k)
  const list=custom?pair[1].split(' ').map(unit):c.unit.route==='core'?core():group(part)
  const at=list.findIndex(i=>i.id===k),to=id=>'#'+(c.demo?'demo':'lesson')+'/'+id+(custom?'/'+slug:'')
- const title=c.demo?'Демонстрация':custom?pair[0]:c.unit.route==='core'?'Основной курс':part==='P'?'Практикум':part==='X'?'Углубление':'Дополнение '+part
+ const title=c.demo?'Демонстрация':custom?pair[0]:c.unit.route==='core'?'Основной курс':part==='P'?'Лабораторные работы':part==='X'?'Углубление':'Дополнение '+part
  return {list,at,part,custom,title,to}
 }
 function directions(c){
@@ -917,29 +981,19 @@ function directions(c){
    if(!u)return dir<0?'':`<a id="lessonNext" class="btn primary" href="${c.demo?'#demo':part==='P'&&!custom?'#labs':'#home'}">К списку ↑</a>`
    return `<a id="${id}" class="btn ${dir>0?'primary':''}" aria-label="${esc(caption)}" title="${esc(caption)}" href="${to(u.id)}">${dir<0?'← Назад':''}<span>${u.id}</span>${dir>0?'Далее →':''}</a>`
  }
+ const place=c.demo?title:part==='X'||part==='P'||custom?title:'Лекция '+part
  return `<div class="journey noprint" role="navigation" aria-label="Навигация по занятиям">
  <button id="contents" aria-haspopup="dialog">☰ Содержание</button>
- <button id="topLesson" title="К заголовку занятия"><strong>${esc(title)}</strong><span>${at+1} из ${list.length}</span><b>${c.unit.id}</b></button>
- <div class="jumps" role="group" aria-label="Перейти внутри занятия"><button id="toText" title="Перейти к объяснению">${c.demo?'К сценарию':c.unit.lab?'К задаче':'К теории'}</button><button id="toPlot" title="Перейти к интерактивной модели">К модели</button><button id="toControls" title="Прокрутить к настройкам модели">К настройкам</button></div>
+ <button id="topLesson" title="К заголовку занятия"><strong>${esc(place)}</strong><span>${at+1} из ${list.length}</span><b>${c.unit.id}</b></button>
+ <div class="switch" role="group" aria-label="Часть занятия">${pagesOf(c).map(([k,name])=>`<button data-tab="${k}" aria-pressed="false">${name}</button>`).join('')}</div>
  ${link(-1,'lessonPrev','Предыдущее')}${link(1,'lessonNext','Следующее')}</div>`
 }
-function quickSections(c){
- if(c.demo)return ''
- return '<div class="quickSections">'+[['theory','Чтение'],['code','Python'],['tasks','Практика'],['notes','Выводы']].map(([key,title])=>'<button data-quick="'+key+'">'+title+'</button>').join('')+'</div>'
-}
-document.addEventListener('click',e=>{
- const target=e.target.closest('button[data-quick]')
- if(!target||!current||busy)return
- if(dlg.open)dlg.close()
- if(root.classList.contains('full'))$('#zoom').click()
- switchView(target.dataset.quick)
-})
 function rail(c){
  const {list,at,title,to,custom,part}=itinerary(c),section=custom?list:group(part)
  const n=section.filter(u=>course.progress[u.id]===3).length
  const name=custom?title:part==='X'||part==='P'?title:'Лекция '+part
  return `<div class="sidehead"><b>${esc(name)}</b> <small>${n} / ${section.length}</small></div>${pct(n,section.length)}
- ${quickSections(c)}<div class="outline">${section.map(u=>`<a href="${to(u.id)}" ${u.id===list[at].id?'aria-current="page"':''}><b>${course.progress[u.id]===3?'✓ ':''}${u.id}</b>${esc(u.title)}</a>`).join('')}</div>
+ <div class="outline">${section.map(u=>`<a href="${to(u.id)}" ${u.id===list[at].id?'aria-current="page"':''}><b>${course.progress[u.id]===3?'✓ ':''}${u.id}</b>${esc(u.title)}</a>`).join('')}</div>
  <div class="sidelinks">${custom?`<a href="#lesson/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Словарь и источники</a><a href="#home">Все лекции</a></div>`
 }
 function alignRail(){
@@ -949,7 +1003,7 @@ function alignRail(){
 function contents(c){
  const {list,to,part,custom,title}=itinerary(c),mode=c.demo?'demo':'lesson'
  const sections=[...new Set(course.units.map(u=>u.id.split('.')[0]))]
- modal('Содержание курса',`${quickSections(c)}<input type="search" id="findLesson" placeholder="Тема, занятие или слайд 07/24" aria-label="Поиск занятия">
+ modal('Содержание курса',`<input type="search" id="findLesson" placeholder="Тема, занятие или слайд 07/24" aria-label="Поиск занятия">
  <div class="row spread compact"><a href="#${c.demo?'demo':'home'}">${c.demo?'Все демонстрации':'Программа курса'}</a>${custom?`<a href="#${mode}/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Справочник</a></div><div id="found"></div>`)
  const input=$('#findLesson')
  input.oninput=()=>{
@@ -980,7 +1034,7 @@ function contents(c){
 function capture(c){
  if(c?.demo||!c?.state||c!==current)return
  const answers=Object.fromEntries(all('#tasks input[id^=answer]').map(el=>[el.id,el.value]))
- views.set(c.attempt.id,{illustration:$('.mathExplore input')?.value,answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
+ views.set(c.attempt.id,{positions:c.positions,picks:all('#tasks input[type=radio]:checked').map(el=>[el.name,el.value]),illustration:$('.mathExplore input')?.value,answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
 }
 function resumeView(c){
  if(c.demo)return
@@ -988,6 +1042,8 @@ function resumeView(c){
  lastRead=c.hash
  if(!v)return
  for(const [id,value] of Object.entries(v.answers))if($('#'+id))$('#'+id).value=value
+ c.positions=v.positions
+ for(const [name,value] of v.picks){const el=all('#tasks input[type=radio]').find(el=>el.name===name&&el.value===value);if(el)el.checked=true}
  if(v.job&&$('#codeStatus')){c.job=v.job;$('#codeStatus').textContent='Для проверки доступен предыдущий запуск.'}
  if(restoreReading){
    goTab(v.tab)

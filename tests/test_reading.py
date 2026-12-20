@@ -43,17 +43,21 @@ def test_reader_code(k,monkeypatch,tmp_path,capsys):
 @pytest.mark.parametrize('i,n',list(enumerate([2,3,4,6,12])))
 def test_folds(i,n):
     x=np.linspace(-1,1,12)
-    y=x**2+.15*np.sin(17*x)
+    y=x**2+.12*np.random.default_rng(6).standard_normal(12)
     residuals=[]
     m=model('01.06')
     for t in range(n):
         result=m.evaluate({'t':t,'params':{'blocks':i}})
         test=np.arange(12)//(12//n)==t
         assert [s=='Проверка' for s in result['ribbon']]==test.tolist()
-        mat=np.vander(x,3)
+        assert result['state']['params']['degree']==3
+        assert result['ribbonSteps']==(np.arange(12)//(12//n)).tolist()
+        assert len(result['links'])==sum(test)
+        assert len(result['lines'])==t+1 and all(line['faint'] for line in result['lines'][:-1])
+        mat=np.vander(x,4)
         w=np.linalg.lstsq(mat[~test],y[~test],rcond=None)[0]
         residuals.extend((mat[test]@w-y[test])**2)
-        assert result['metrics']['Средняя MSE']==pytest.approx(np.mean(residuals))
+        assert result['metrics']['Средняя MSE']==pytest.approx(np.mean(residuals),abs=5e-9)  # API rounds to 8 decimals
     assert len(residuals)==12
 
 
@@ -106,18 +110,6 @@ def test_width_and_depth():
     assert run(kind=0,width=2,depth=1)['Ошибка на обучении']>.1
     assert run(kind=0,width=3,depth=1)['Ошибка на обучении']<.05
     assert run(kind=2,width=8,depth=2)['Ошибка на контроле']<run(kind=2,width=8,depth=1)['Ошибка на контроле']
-
-
-def test_deepening_targets_exist():
-    import re
-    from pathlib import Path
-    source = (Path(__file__).resolve().parents[1]/'mlcourse'/'ui'/'app.js').read_text(encoding='utf8')
-    start = source.index('const deepening={')
-    block = source[start:source.index('}', start)]
-    for key, value in re.findall(r"'([^']+)':'([^']*)'", block):
-        assert key in UNITS, key
-        for target in value.split():
-            assert target in UNITS, (key, target)
 
 
 def test_dropout_curve_cache_is_current():

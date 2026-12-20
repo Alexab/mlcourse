@@ -41,20 +41,21 @@ def check():
             if k=='05.03':
                 p.locator('[data-figure=entropy] input').press('End')
                 assert p.input_value('[data-figure=partition] input')=='1'
-            p.click('#toPlot')
+            p.evaluate("document.querySelector('.lab').scrollIntoView({block:'start'})")
             y=p.evaluate('scrollY')
             p.click('#zoom')
             assert p.locator('main.full .lab').is_visible()
             p.click('#zoom')
             assert abs(p.evaluate('scrollY')-y)<4,k
             if k=='11.10':
-                p.click('#rail [data-quick=code]')
-                p.wait_for_selector('#source')
-                p.click('#contents')
-                p.click('dialog [data-quick=theory]')
+                def switch(name):
+                    b=p.locator(f'[data-tab={name}]').bounding_box()
+                    p.mouse.click(b['x']+b['width']/2,b['y']+b['height']/2)
+                switch('tasks')
+                p.wait_for_selector('#tasks .task')
+                switch('theory')
                 assert abs(p.evaluate('scrollY')-y)<4
-                p.click('#references')
-                assert p.locator('dialog a[href*="lstm.html"]').count()==1
+                assert p.locator('#theory .sources a').count()>=1
         assert not errors,errors[:5]
     print(count,'in-text illustrations, endpoints, zoom and table of contents OK')
 

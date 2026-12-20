@@ -34,9 +34,6 @@ main{width:min(94%,1560px);margin:24px auto 80px}
 .breadcrumb{font-size:14px;color:var(--muted)}.crumbLink{text-decoration:none;font-weight:600}
 .study{display:grid;grid-template-columns:minmax(350px, .87fr) minmax(490px,1.18fr);gap:19px;align-items:start}
 .reading{min-width:0}.reading .panel{padding:23px}.reading h2{margin-top:0}.paper p{font-size:16.5px;line-height:1.62}.paper strong{color:var(--green)}
-.tabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:0 0 20px}
-.tabs button{border:none;border-radius:0;color:var(--muted);border-bottom:3px solid transparent;padding:8px 10px 11px}
-.tabs button.current{border-bottom-color:var(--green);color:var(--ink);font-weight:700}
 .note,.mathbox,.warn{border-radius:9px;padding:14px 16px;margin:14px 0;overflow:auto;background:#edf6f1}
 .note p:last-child,.warn p:last-child{margin-bottom:0}.warn{background:#fff3dc}.mathbox{background:#f4f5f8;color:#183852}
 .mathbox .katex-display{margin:4px 0}.katex-display>.katex{white-space:nowrap}.mathbox .katex{font-size:1.12em}
@@ -65,12 +62,12 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 @media(min-width:1200px){.demo .lab .panel{padding:22px}.reading .panel{padding:27px}}
 @media(max-width:980px){.study,.demo .study{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-template-columns:1.35fr 1fr}.hero>div{padding:24px}.reading .panel{padding:17px}nav a{font-size:14px}}
 @media(max-width:670px){.hero,.grid{display:block}.card{margin-bottom:10px}.hero svg{display:none}header{height:auto;flex-wrap:wrap;padding:9px 12px;gap:5px}nav{order:3;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:4px;width:100%;height:auto}nav a{min-height:33px}main{margin-top:14px}.panel{padding:14px}.knobs{grid-template-columns:1fr}.player{flex-wrap:wrap}.item{flex-wrap:wrap}.brand{font-size:20px}.item small{white-space:normal}.intro h1{font-size:24px}.plot{min-height:164px}}
-@media print{body{background:white}header,button,.noprint,.tabs,#toast{display:none!important}.study,.grid{display:block}.scroll{max-height:none;overflow:visible}.panel,.card{break-inside:avoid;padding:8px}.report p{overflow-wrap:anywhere}main{width:100%;margin:0}tr{break-inside:avoid}*{print-color-adjust:exact}}
+@media print{body{background:white}header,button,.noprint,#toast{display:none!important}.study,.grid{display:block}.scroll{max-height:none;overflow:visible}.panel,.card{break-inside:avoid;padding:8px}.report p{overflow-wrap:anywhere}main{width:100%;margin:0}tr{break-inside:avoid}*{print-color-adjust:exact}}
 .conceal #formula,.conceal #metrics,.conceal #explain,.conceal #tablePanel,.conceal #pins{display:none}
 #file,.report p,.paper p,#terms{overflow-wrap:anywhere}
 .report td,.report th{white-space:normal}.report .scroll{max-height:none}
 #reportOptions input{accent-color:var(--green)}.report .shot{max-width:640px;margin:auto}
-@media(max-width:670px){.study>*,.lab,.reading,.player,.knobs,.row,.panel{min-width:0}.row select,select,input{max-width:100%}.player input{min-width:50px}.katex-display{margin:.5em 0}.tabs{overflow:auto}.paper{overflow-wrap:anywhere}.tabs button{white-space:nowrap}}
+@media(max-width:670px){.study>*,.lab,.reading,.player,.knobs,.row,.panel{min-width:0}.row select,select,input{max-width:100%}.player input{min-width:50px}.katex-display{margin:.5em 0}.paper{overflow-wrap:anywhere}}
 .bonusFields{display:grid;gap:7px}.bonusFields input{min-width:0;width:100%}#tryBonus{margin-top:13px}
 .pixel{cursor:pointer}.pixel:hover,.pixel:focus{box-shadow:inset 0 0 0 2px var(--green)}
 .mathbox{cursor:zoom-in}dialog .mathbox{cursor:auto}.demo .figure{min-height:110px}
@@ -78,7 +75,7 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 .journey{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:9px 0;background:#f4f6f4;border-bottom:1px solid var(--line);margin:-15px 0 12px}
 #topLesson{font-weight:400;background:none;border-color:transparent;gap:10px;color:var(--muted)}
 #topLesson strong{color:var(--green)}#topLesson:hover{background:#e5efeb}
-.journey .jumps{display:flex;margin-left:auto;margin-right:10px}.jumps button:first-child{border-radius:8px 0 0 8px}.jumps button:last-child{border-radius:0 8px 8px 0;margin-left:-1px}
+.journey .switch{display:flex;margin-left:auto;margin-right:10px}.switch button:first-child{border-radius:8px 0 0 8px}.switch button:last-child{border-radius:0 8px 8px 0;margin-left:-1px}
 #rail{display:none}.sidehead{display:flex;justify-content:space-between;align-items:center}
 .outline{position:relative;overflow:auto;overscroll-behavior:contain;margin:10px -8px;min-height:0}
 .outline a{display:block;color:var(--muted);text-decoration:none;font-size:14px;padding:9px 10px;line-height:1.35;border-radius:8px;margin:2px 0}
@@ -96,12 +93,12 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
  #rail .progress{flex-shrink:0}.reading .panel{padding:20px}
 }
 @media(max-width:1219px){#topLesson strong{display:none}}
-@media(max-width:810px){.journey{gap:5px}.journey button,.journey a{padding:7px}.journey .jumps{margin-right:0}#topLesson{white-space:nowrap}.intro h1{max-width:100%}}
+@media(max-width:810px){.journey{gap:5px}.journey button,.journey a{padding:7px}.journey .switch{margin-right:0}#topLesson{white-space:nowrap}.intro h1{max-width:100%}}
 @media(max-width:670px){
  .journey{flex-wrap:wrap;padding:6px 0;margin-top:-8px}.journey button,.journey a{font-size:13px;min-height:33px;padding:6px}
  .journey a span{display:none}#topLesson{font-size:12px;padding:2px}
- .journey .jumps{order:6}.journey #lessonPrev,.journey #lessonNext{order:4}
- .journey #topLesson{margin-right:auto}.journey .jumps{width:100%}.jumps button{flex:1}
+ .journey .switch{order:6}.journey #lessonPrev,.journey #lessonNext{order:4}
+ .journey #topLesson{margin-right:auto}.journey .switch{width:100%}.switch button{flex:1}
  html:has(.journey),body:fullscreen{scroll-padding-top:90px}
  #dialog{padding:15px}.item small{font-size:13px}.item{gap:6px}.item>span:nth-child(2){flex:1;min-width:145px}
 }
@@ -109,12 +106,10 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 @media print{.journey,#rail{display:none}}
 
 
-.branch{margin:18px 0;padding:13px;border:1px solid var(--line);border-radius:8px;font-size:14px;color:var(--green)}
-.branch .item{display:grid;grid-template-columns:58px 1fr}.branch .item small{display:none}
-#topLesson b{display:none}.jumps button:nth-child(2){border-radius:0;margin-left:-1px}
+#topLesson b{display:none}.switch button+button{margin-left:-1px}
 .player{position:sticky;top:56px;background:white;padding:5px 0;z-index:2;border-bottom:1px solid var(--line)}
 #knobs{scroll-margin-top:54px}.matrix td,.matrix th{font-variant-numeric:tabular-nums}
-@media(min-width:811px) and (max-width:970px){.journey button,.journey a{padding:7px}.journey .jumps{margin-right:0}}
+@media(min-width:811px) and (max-width:970px){.journey button,.journey a{padding:7px}.journey .switch{margin-right:0}}
 @media(max-width:810px){.journey a span{display:none}}
 @media(max-width:670px){.player{top:84px;gap:4px}.player button{min-width:30px}.player select{font-size:12px;padding:4px}
  #topLesson span{display:none}#topLesson b{display:inline}
@@ -161,10 +156,10 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 .rotate input{flex:1}
 .bars .highlight{background:#ffefd2}
 .conceal .frame,.conceal #predictBox{display:none}
-.journey .jumps button{padding:7px 10px;white-space:nowrap}
+.journey .switch button{padding:7px 10px;white-space:nowrap}
 .journey #topLesson{min-width:0}
 @media(min-width:1220px) and (max-width:1370px){#topLesson strong{display:none}}
-@media(max-width:910px){.journey #topLesson span{display:none}.journey #topLesson b{display:inline}.journey .jumps button{padding-inline:6px}}
+@media(max-width:910px){.journey #topLesson span{display:none}.journey #topLesson b{display:inline}.journey .switch button{padding-inline:6px}}
 @media(max-width:740px){.journey #topLesson{display:none}}
 @media(max-width:670px){.timeline{top:84px}.timeline .player{gap:3px}.timeline .player button,.timeline .player select{font-size:12px;min-width:25px;padding:4px}#play{min-width:55px}#stepNumber{font-size:12px}.frame{font-size:13px;padding:8px}.timeline #step{min-width:28px}.landscape{display:block}.landscape svg{max-height:250px}#settingsTitle{scroll-margin-top:195px}}
 @media(max-height:600px){.timeline{position:static}#settingsTitle{scroll-margin-top:0}}
@@ -174,7 +169,6 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 .reading .definition{display:inline;padding:0;min-height:0;border:none;border-radius:0;font:inherit;color:inherit;background:transparent;text-underline-offset:3px;text-decoration:underline dotted #358777;cursor:help;white-space:normal}
 .reading .definition:hover,.reading .definition:focus-visible{background:#dff3ea;color:#07534c}
 .mathbox .katex-display>.katex{min-width:max-content}
-@media(min-width:1000px){.journey .jumps:before{content:'В занятии';align-self:center;color:var(--muted);font-size:13px;margin-right:10px}}
 .observations{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;font-size:13px;font-variant-numeric:tabular-nums;margin:10px 0}
 .observations div{display:grid;text-align:center;padding:3px;background:#e6f4f0;border-radius:4px;border-top:3px solid transparent}
 .observations .alarm{border-top-color:#233b62}
@@ -188,15 +182,13 @@ main:not(.demo):not(.full) .study{display:grid;grid-template-columns:minmax(0,90
 }
 main:not(.demo) .intro{max-width:1210px;margin-inline:auto}
 main:not(.demo) .reading>.panel{padding:0 clamp(16px,3.8vw,52px) 36px}
-main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
 .reading,.lab,.paper h3,#conclusion{scroll-margin-top:68px}
-.reading .paper p,.reading #theory>p,.opening p,.takeaway p{font-size:17px;line-height:1.67;margin:13px 0}
+.reading .paper p,.reading #theory>p,.takeaway p{font-size:17px;line-height:1.67;margin:13px 0}
 .reading .paper>h3,.takeaway h3,.studyGuide h3{margin:30px 0 12px;font-size:21px;line-height:1.3}
 .reading .paper>h3:first-child{margin-top:22px}
 #localContents{margin:4px 0 12px;color:var(--green)}
 #localContents button{display:block;text-align:left;background:none;border:0;border-left:2px solid #cde2dc;margin:3px 4px;border-radius:0;color:var(--green)}
 #localContents button:hover{background:#edf7f4}
-.opening{border-left:3px solid #bd6237;padding-left:17px;margin:18px 0 26px}
 .takeaway{padding:18px 22px;background:#e6f4f0;border-radius:10px;margin:20px 0}
 .takeaway h3{margin:0;font-size:18px}.takeaway p{margin-bottom:0}
 #insertLab>.lab{margin:16px -25px 24px;min-width:0}
@@ -208,7 +200,7 @@ main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
 #insertLab .frame strong{color:inherit}
 #insertLab #explain{font-size:15px}
 #insertLab .lab .panel>h3{margin-top:20px}
-.follow{margin:15px 0}.studyGuide p{font-size:16px!important}
+.studyGuide p{font-size:16px!important}
 .mini{border-radius:12px;background:#f4f8f6;padding:20px 24px;margin:23px 0;border:1px solid #d5e4de}
 .mini h3{margin:0;font-size:18px}.mini label{display:block;margin:14px 0 0;font-weight:600}
 .mini input{width:100%;margin:12px 0 2px}.mini output{color:var(--green);font-variant-numeric:tabular-nums;padding-left:10px}
@@ -218,7 +210,8 @@ main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
 .gauge{display:grid;grid-template-columns:minmax(90px,31%) 1fr 85px;gap:12px;align-items:center;font-size:14px}
 .gauge i{background:#e0eae5;border-radius:3px}.gauge i.signed{background:linear-gradient(to right,#e0eae5 49.7%,#45675f 49.7% 50.3%,#e0eae5 50.3%)}.gauge b{display:block;height:10px;border-radius:3px}.gauge strong{text-align:right;font-variant-numeric:tabular-nums}
 .ribbon,.gates{display:flex;gap:4px;margin:15px auto;justify-content:center;flex-wrap:wrap}
-.ribbon>div,.gates>div{flex:1;padding:9px 3px;text-align:center;border-radius:5px;font-size:13px;min-width:34px}
+.ribbon>div,.ribbon>button,.gates>div{flex:1;padding:9px 3px;text-align:center;border-radius:5px;font-size:13px;min-width:34px}
+.ribbon>button{border:1px solid transparent;font:inherit;font-size:13px;color:inherit;line-height:1.35;cursor:pointer}.ribbon>button:hover{border-color:var(--green)}
 .ribbon .cool,.gates>div{background:#d9eee8}
 .ribbon .warm,.gates>div:nth-child(2){background:#ffe5d4}
 .gates>div{min-width:120px}.gates span{display:block}.gates span:last-child{font-size:18px;font-weight:600}
@@ -229,8 +222,7 @@ main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
  .reading,.lab,.paper h3,#conclusion{scroll-margin-top:96px}
  .reading .paper>h3{font-size:19px}
  .mini .gauge{font-size:12px;gap:5px;grid-template-columns:92px 1fr 75px}
- main:not(.demo) .reading .tabs{gap:1px}
- .ribbon>div{font-size:11px}
+ .ribbon>div,.ribbon>button{font-size:11px}
 }
 .scheme{list-style:none;padding:0;display:flex;align-items:stretch;gap:25px;margin:18px 0}
 .scheme li{position:relative;flex:1;background:#edf6f1;border-radius:9px;color:#114c47;display:grid;place-items:center;text-align:center;padding:11px 8px;line-height:1.35;font-size:15px}
@@ -240,11 +232,6 @@ main:not(.demo) .reading .tabs{margin:0 0 18px;gap:10px;padding-top:12px}
 #insertLab .dot{scroll-margin-top:190px}
 @media(min-width:671px){#theory .paper>p .katex{font-size:1.08em}}
 @media(max-width:670px){.ribbon{overflow:auto}.paper .katex{overflow-wrap:normal}.reading p{overflow-wrap:anywhere}}
-.quickSections{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 12px}
-.quickSections button{font-size:14px;padding:5px 8px;min-height:32px;flex:1}
-#rail .quickSections{display:grid;grid-template-columns:1fr 1fr}
-#rail .quickSections button{font-size:13px;padding:4px;min-height:29px}
-@media(max-height:600px){#rail .quickSections{display:none}}
 
 .legend .swatch.line{width:20px;height:3px;border-radius:1px;vertical-align:middle}
 .legend .swatch.square{border-radius:1px}
@@ -258,3 +245,25 @@ figure.sketch{margin:14px 0 18px;text-align:center}figure.sketch img{max-width:1
 
 /* KaTeX keeps an absolutely positioned MathML copy; anchor it inside scrolling table wrappers. */
 .tablewrap,.scroll,.mathbox,.derivation p:has(.katex){position:relative}
+
+/* Learner profile in the header and the first-start form. */
+.who{display:flex;align-items:center;gap:8px}.learner{border:0;background:none;color:var(--ink);font-weight:550;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile{display:grid;gap:12px;min-width:min(420px,80vw)}.profile label{display:grid;gap:4px;font-weight:550}.profile input{font:inherit;padding:8px}
+@media(max-width:670px){.learner{display:none}}
+
+/* One switch for the two parts of a lesson, in the sticky bar. */
+.journey .switch button.current{background:var(--green);border-color:var(--green);color:white;font-weight:650}
+.toPractice{margin:18px 0 6px}.sources{font-size:14px;color:var(--muted)}
+.variant{gap:12px;align-items:center;margin:0 0 18px;padding:10px 12px;background:#f2f7f5;border-radius:8px}.variant small{color:var(--muted)}
+#afterCheck{margin:14px 0}#afterCheck .btn{margin-top:8px}
+details.python{margin:24px 0;padding:10px 14px;border:1px solid var(--line);border-radius:8px}details.python summary{font-weight:650;cursor:pointer}
+.notes{margin-top:26px;border-top:1px solid var(--line);padding-top:6px}.notes textarea{width:100%}
+.annotated .annotation{margin:-4px 0 10px 74px;color:var(--muted);font-size:14px;line-height:1.45}
+@media(max-width:670px){.annotated .annotation{margin-left:8px}}
+
+/* Keep the learner name from squeezing the navigation off screen. */
+.who{min-width:0}.learner{min-width:0}.who .icon{flex:none}
+@media(min-width:861px) and (max-width:1180px){
+ header{padding-inline:1.6vw;gap:8px}nav{gap:12px}nav a{font-size:14px}
+}
+@media(min-width:671px) and (max-width:860px){.learner{display:none}}

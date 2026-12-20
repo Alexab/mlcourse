@@ -82,16 +82,15 @@ def blocks(key,body):
     result=[]
     def add(kind,content):
         if content:result.append(dict(kind=kind,content=content))
-    add('example',info['example'])
     add('scheme',info.get('scheme'))
     figures=iter(info.get('figures',[]))
     lines=body.splitlines()
     for i,line in enumerate(lines):
         kind='heading' if line.startswith('### ') else 'formula' if line.startswith('$') else 'text'
         add(kind,line)
-        if key=='02.02' and 'будет ничья' in line:
+        if (key=='02.02' and 'будет ничья' in line) or (key=='01.05' and 'Мы этого не знаем' in line):
             add('figure',next(figures,None))
-        if i and lines[i-1].startswith('$') and kind=='text' and not (key=='03.08' and 'логитом' in line):
+        if i and lines[i-1].startswith('$') and kind=='text' and not (key=='03.08' and 'логитом' in line) and key!='01.05':
             add('figure',next(figures,None))
     for widget in figures:add('figure',widget)
     add('model',info['guide'])

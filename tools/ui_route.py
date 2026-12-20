@@ -11,7 +11,7 @@ import subprocess
 import ast
 from contextlib import closing
 from playwright.sync_api import sync_playwright
-from mlcourse import problems
+from mlcourse import problems, choices
 from mlcourse.courseware import UNITS
 
 
@@ -20,6 +20,9 @@ def check():
     latest=out/'MLCourse Класс № 3 Offline'/'MLCourse-current.txt'
     folder=Path(latest.read_text(encoding='utf-8-sig'))
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
+        # A ready profile skips the first-start form.
+        (Path(home)/'progress').mkdir(parents=True)
+        (Path(home)/'progress'/'profile.json').write_text('{"name": "Проверка маршрута", "email": ""}',encoding='utf8')
         browser=pw.chromium.launch()
         page=browser.new_page(viewport=dict(width=1440,height=900))
         page.set_default_timeout(30000)
@@ -44,7 +47,7 @@ def check():
                     with closing(sqlite3.connect(Path(home)/'progress'/'learn-v6.sqlite')) as db:
                         seed=db.execute('SELECT seed FROM attempts WHERE unit=? AND active=1',(k,)).fetchone()[0]
                     if k in problems.CODE:
-                        tab('code')
+                        tab('tasks')
                         src=page.input_value('#source')
                         page.fill('#source',src.replace('result = None','result = '+problems.BANK[k][1][2][1]))
                         start=time.perf_counter()
@@ -55,6 +58,8 @@ def check():
                     for i in range(2 if k in problems.CODE else 3):
                         answer=problems.problem(k,seed,i)[1]
                         page.fill('#answer'+str(i),f'{answer:.5f}')
+                    for i,j in choices.correct(k,seed).items():
+                        page.check(f'input[name=choice{i}][value="{j}"]')
                     page.click('#submit')
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
                     if k.endswith('.01'):print('Passed',k,flush=True)
@@ -67,7 +72,7 @@ def check():
                     page.goto(url+'lesson/'+k)
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
                     print('Extra',k,flush=True)
-                    tab('notes')
+                    tab('tasks')
                     page.fill('#note','Синтетическая запись для проверки сохранения курса '+k)
                     page.click('#reflect')
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
@@ -80,7 +85,7 @@ def check():
                     k=f'P.{i:02d}'
                     page.goto(url+'lesson/'+k)
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
-                    tab('code')
+                    tab('tasks')
                     src=page.input_value('#source')
                     page.fill('#source',src.replace('return None',body))
                     page.click('#assess')

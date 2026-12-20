@@ -9,6 +9,7 @@ from contextlib import contextmanager
 def visit():
     with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
         server=create_server(Path(h))
+        server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
         threading.Thread(target=server.serve_forever,daemon=True).start()
         b=pw.chromium.launch()
         p=b.new_page(viewport=dict(width=1366,height=768))
@@ -60,10 +61,10 @@ def audit():
                     p.set_viewport_size(dict(width=w,height=h))
                     data['width'][w]=dict(wide=wide(),overflow=p.evaluate('document.documentElement.scrollWidth>innerWidth'))
             data['frames']=collect_plots(p,folder)
-            for tab in ['code','tasks','notes']:
-                p.click('[data-tab='+tab+']')
-                if tab=='code':p.wait_for_selector('#source')
-                p.screenshot(path=folder/(tab+'.jpg'),full_page=True,quality=78)
+            p.click('[data-tab=tasks]')
+            if p.locator('details.python summary').count():p.click('details.python summary')
+            p.wait_for_selector('#source')
+            p.screenshot(path=folder/'tasks.jpg',full_page=True,quality=78)
             data['diagnostics']=errors[:]
             errors.clear()
             (folder/'check.json').write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
