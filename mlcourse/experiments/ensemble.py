@@ -40,15 +40,19 @@ def voting(rng,t,e,a,b,c,mix):
     local=weights(x)[i]
     return scene('Голоса трёх моделей','Каждый голос равен +1 или −1 вне границы. Знаки берём у x₁, x₂ и x₁ − x₂ + 0,3. В режиме смеси вес I умножаем на σ(3x₁), вес II на σ(−3x₁), вес III оставляем как есть. При нуле композиция воздерживается.',
       rf'F(x_{{{ids[i]+1}}})={result(x)[i]:.3f}',{'Ошибки или отказы':sum(result(x)*(2*y-1)<=0),'Голос':result(x)[i],**({'Вес I здесь':local[0],'Вес II здесь':local[1],'Вес III здесь':local[2],'Средний голос':result(x)[i]/sum(local) if sum(local)>0 else None} if mix else {})},['№','I','II','III','F'],[[j+1,*v,z] for j,v,z in zip(ids,votes(x),result(x))],
-      **cloud(x,y,ids,stepLimit=len(y)-1,active=i,heat=field(lambda u:np.where(result(u)==0,-1,result(u)>0))))
+      **cloud(x,y,ids,stepLimit=len(y)-1,active=i,dotParam='__t__',heat=field(lambda u:np.where(result(u)==0,-1,result(u)>0))))
 
 
-@register('08.03 08.06 X.16',14,kind=('Алгоритм',0,['AdaBoost','ComBoost · заданный интервал','ComBoost · перебор интервалов']),noise=('Шумовая метка',0,['Нет','Инвертировать']),lo=('Нижняя граница',-2,-6,0,1),hi=('Верхняя граница',1,0,6,1))
-def adaboost(rng,t,e,kind,noise,lo,hi):
-    x,y,_=points(rng,{},n=13)
+def _boost_core(rng,t,e,kind,noise,lo,hi,allow_edits=False,title='Веса объектов на очередном шаге бустинга'):
+    bx,by,_=points(rng,{},n=13)
     # Keep examples on both sides of any single axis-aligned cut.
-    x[[1,2,14,15]]=[[-1,1],[1,-1],[-1,-1],[1,1]]
-    if noise:y[0]=1-y[0]
+    bx[[1,2,14,15]]=[[-1,1],[1,-1],[-1,-1],[1,1]]
+    if noise:by[0]=1-by[0]
+    if allow_edits:
+        x,y,ids=points(rng,e,np.c_[bx,by])
+        require_binary(y)
+    else:
+        x,y,ids=bx,by,list(range(len(by)))
     target=2*y-1
     w=np.full(len(y),1/len(y));F=np.zeros(len(y))
     models=[]
@@ -114,13 +118,27 @@ def adaboost(rng,t,e,kind,noise,lo,hi):
     def classify(u):
         z=sum((a*m.predict(u) for a,m in models),start=np.zeros(len(u)))
         return np.where(abs(z)<1e-10,-1,z>0)
-    return scene('Веса объектов на очередном шаге бустинга',status+'. Более крупное кольцо означает больший вес. Для AdaBoost среднее exp(−M) равно произведению Z по шагам. Полосы показывают модуль отступа. Оранжевый цвет означает отрицательный отступ.'+(' В комитете голоса равны.' if kind else '')+(' Ползунки задают границы интервала.' if kind==1 else ''),
+    extra={'ids':ids,'dotAction':'flip'} if allow_edits else {}
+    return scene(title,status+'. Более крупное кольцо означает больший вес. '+('Нажмите на любую точку на графике, чтобы инвертировать её метку и проследить реакцию весов AdaBoost. ' if allow_edits else '')+'Для AdaBoost среднее exp(−M) равно произведению Z по шагам. Полосы показывают модуль отступа. Оранжевый цвет означает отрицательный отступ.'+(' В комитете голоса равны.' if kind else '')+(' Ползунки задают границы интервала.' if kind==1 else ''),
         rf'F_{{{len(models)}}}(x)=\sum_{{j=1}}^{{{len(models)}}} \alpha_j b_j(x)' if models else 'F_0(x)=0',
         {'Пней':len(models),'Взвешенная ошибка':rounds[-1][2] if rounds else None,'Последний α':models[-1][0] if models else None,'Ошибок и ничьих':sum(M<=0),'Средняя exp(−M)':np.exp(-M).mean(),**({'Масса ошибок пня':sum(w[target!=models[-1][1].predict(x)])} if models and not kind else {})},
-        ['№','y','F','M','Пень','Вес до','Вес далее'],zip(np.arange(1,len(x)+1),target,F,M,
+        ['№','y','F','M','Пень','Вес до','Вес далее'],zip([j+1 for j in ids],target,F,M,
             models[-1][1].predict(x) if models else [None]*len(x),previous if models else [None]*len(x),w),
         historyTable=dict(title='Обучение по раундам',columns=['Шаг','В выборке','Ошибка ε','α','Z','Среднее exp(−M)','Доля M ≤ 0'],rows=rounds),
-        stepLimit=len(models) if stop else 14,points=np.c_[x,y],emphasis=w*len(w),heat=field(classify),marginBars=True,bars=[(str(j+1),M[j]) for j in np.argsort(M)])
+        stepLimit=len(models) if stop else 14,points=np.c_[x,y],emphasis=w*len(w),heat=field(classify),marginBars=True,bars=[(str(ids[j]+1),M[j]) for j in np.argsort(M)],**extra)
+
+
+@register('08.03 X.16',14,True,noise=('Шумовая метка',0,['Нет','Инвертировать']))
+def adaboost(rng,t,e,noise):
+    return _boost_core(rng,t,e,kind=0,noise=noise,lo=-2,hi=1,allow_edits=True,title='Веса объектов на очередном шаге бустинга')
+
+
+@register('08.06',14,kind=('Алгоритм',1,['AdaBoost (для сравнения)','ComBoost · заданный интервал','ComBoost · перебор интервалов']),lo=('Нижняя граница',-2,-6,0,1),hi=('Верхняя граница',1,0,6,1),noise=('Шумовая метка',0,['Нет','Инвертировать']))
+def comboost(rng,t,e,kind,lo,hi,noise):
+    s=_boost_core(rng,t,e,kind=kind,noise=noise,lo=lo,hi=hi,allow_edits=False,title='Комитетный бустинг (ComBoost)')
+    m=s['metrics']
+    s['caption']=['Добавляем базовый классификатор',f'Пней {m["Пней"]}, ошибок и ничьих {m["Ошибок и ничьих"]}. '+(s['summary'].split('.')[0]+'.' if s['stepLimit']<14 and s['stepLimit']==t else 'Комитет голосует с равными весами.' if kind else 'Эталон AdaBoost.')]
+    return s
 
 
 @register('08.05',24,eta=('Темп',.3,.05,1,.05),depth=('Глубина',2,1,4,1),frac=('Доля подвыборки',1,.2,1,.1),kind=('Потеря',0,['Квадрат / 2','Логистическая']),search=('Длина шага',0,['α = 1','Поиск α_t']))

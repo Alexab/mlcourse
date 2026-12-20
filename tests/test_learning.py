@@ -202,15 +202,42 @@ def test_new_attempt(tmp_path):
 def test_transfer():
     from mlcourse.transfer import KEYS,check,task
     from mlcourse.courseware import model
-    settings={'02.02':(0,dict(mode=2)),'02.04':(0,dict(kind=1,u=3,v=3,h=.1)),
-              '04.01':(0,dict(line=1,angle=0,bias=0)),'05.06':(12,{}),
-              '06.02':(8,dict(cost=8)),'11.01':(0,dict(cross=-2))}
+    settings={
+        '01.01':(2,dict(sample=1)),
+        '01.04':(4,dict(view=0,noise=4,slope=.75,b=.5)),
+        '01.08':(2,dict(front=1.5,left=0.,limit=1.3)),
+        '02.02':(0,dict(mode=2)),
+        '02.04':(0,dict(kind=1,u=3,v=3,h=.1)),
+        '02.06':(15,dict(mode=1,sample=1,h=.4)),
+        '03.03':(10,dict(mode=3,shape=1,noise=0,eta=.12)),
+        '03.07':(20,dict(xor=1,mode=0),{'0':[-1.,-1.,1]}),
+        '03.10':(4,{}),
+        '04.01':(0,dict(line=1,angle=0,bias=0)),
+        '04.03':(1,dict(line=0,outlier=-3.,C=1.)),
+        '04.08':(0,dict(C=5.,epsilon=.6)),
+        '05.01':(0,dict(kind=1,u=.5,v=0.)),
+        '05.02':(0,dict(mode=1,p1=80,n1=4,p2=40,n2=1)),
+        '05.06':(12,{}),
+        '06.02':(8,dict(cost=8)),
+        '06.09':(0,dict(rho=.95,out=6,trim=1,lam=.2)),
+        '07.04':(0,dict(shape=1,m=4,eps=.85)),
+        '07.12':(7,{}),
+        '08.03':(8,dict(noise=1)),
+        '08.06':(8,dict(kind=2,noise=1)),
+        '11.01':(0,dict(cross=-2)),
+        '11.02':(6,dict(kind=0,width=2,depth=1,f_x1sq=1,f_x2sq=1)),
+        '11.04':(10,dict(kind=0,scale=2.5,bn=1)),
+    }
+    live_keys=[k for k in KEYS if task(k,0)[0].get('live')]
+    assert len(live_keys)>=18 and set(live_keys)==set(settings)
     for k in KEYS:
         for i in range(20):
             q,val,_=task(k,i)
             if q.get('live'):
-                step,params=settings[k]
-                z=model(k).evaluate(dict(seed=i,params=params,t=step))
+                cfg=settings[k]
+                step,params=cfg[:2]
+                edits=cfg[2] if len(cfg)>2 else {}
+                z=model(k).evaluate(dict(seed=i,params=params,t=step,edits=edits))
                 assert check(k,i,[],z)['correct'],(k,i)
             else:
                 assert check(k,i,val,None)['correct'] and not check(k,i,[],None)['correct']
@@ -276,18 +303,111 @@ def test_practice_feedback_before_final_check(tmp_path):
 
 def test_p0_frontend_hotfixes_and_live_transfer(tmp_path):
     import re
+    from mlcourse.courseware import model
     app_js=(Path(__file__).resolve().parents[1]/'mlcourse'/'ui'/'app.js').read_text(encoding='utf8')
     locked_match=re.search(r"const locked=\{([^}]+)\}",app_js)
     assert locked_match
     locked_text=locked_match.group(1)
-    assert "'11.04':['drop','train']" in locked_text and "'bn'" not in locked_text
+    assert "'11.04'" not in locked_text and "'bn'" not in locked_text
+    assert "'11.06'" not in locked_text
+    assert 'bn' in model('11.04').controls and 'drop' not in model('11.04').controls
+    assert {'drop','train'}<=set(model('11.06').controls)
     for dead in ("'08.05'", "'02.05'", "'07.01'"):
         assert dead not in locked_text
     assert 'new AbortController()' in app_js and "e.name==='AbortError'" in app_js
     debounce_match=re.search(r'function rerender\(delay=(\d+)\)',app_js)
     assert debounce_match and 80<=int(debounce_match.group(1))<=100
-    assert '!keys.length&&!maxStep' in app_js and "id=\"liveBonus\"" in app_js and 'Выполнено ✓' in app_js
+    assert '!keys.length&&!maxStep' in app_js and 'id="liveBonus"' in app_js and 'Выполнено ✓' in app_js
     s=Service(tmp_path)
     a=s.api('open',dict(unit='02.02'))['attempt']
     res=s.api('transfer',dict(unit='02.02',aid=a['id'],values=[],state=dict(seed=a['seed'],t=0,params=dict(mode=2))))
     assert res['correct'] is True
+
+
+def test_phase2_interactive_contracts():
+    import ast
+    import re
+    from mlcourse.courseware import WIDGETS, READING, model
+    from mlcourse.experiments import POE
+
+    ui_dir=Path(__file__).resolve().parents[1]/'mlcourse'/'ui'
+    for js_file in sorted(ui_dir.glob('*.js')):
+        txt=js_file.read_text(encoding='utf8')
+        assert not re.findall(r'(?<![.\w])(confirm|prompt)\s*\(',txt),js_file.name
+
+    app_js=(ui_dir/'app.js').read_text(encoding='utf8')
+    locked_match=re.search(r"const locked=\{([^}]+)\}",app_js)
+    assert locked_match
+    locked_map=ast.literal_eval('{'+locked_match.group(1)+'}')
+    assert 'const primary=unlocked.slice(0,3),secondary=[...unlocked.slice(3),...lockedEntries]' in app_js
+    assert "$('#moreKnobsList')" in app_js
+    for k in UNITS:
+        lk=locked_map.get(k,[])
+        unlocked=[c for c in model(k).controls if c not in lk]
+        assert len(unlocked[:3])<=3,k
+
+    interactive_core={k for k,u in UNITS.items() if u['route']=='core' and u.get('interactive',True)}
+    assert len(interactive_core)==98
+    assert interactive_core<=set(POE)
+    assert model('05.04').evaluate(model('05.04').create()).get('stepLimit',0)>0
+    import math
+    for k in sorted(interactive_core):
+        entry=POE[k]
+        assert entry['question'].strip() and entry['metric'].strip() and entry['why'].strip(),k
+        assert len(entry['explain'])==3 and all(isinstance(x,str) and x.strip() for x in entry['explain']),k
+        assert entry['correctExplain'] in (0,1,2),k
+        m=model(k)
+        base_state=m.create()
+        for pk,pv in (entry.get('baseParams') or {}).items():
+            assert pk in base_state['params'],(k,pk)
+            base_state['params'][pk]=pv
+            if m.sweep==pk:
+                lo,_,step=m.controls[pk][2:]
+                pos=round((pv-lo)/step)
+                base_state['t']=m.steps-pos if m.descending else pos
+        if entry.get('baseT') is not None:
+            base_state['t']=entry['baseT']
+            if m.sweep:
+                lo,_,step=m.controls[m.sweep][2:]
+                pos=m.steps-base_state['t'] if m.descending else base_state['t']
+                base_state['params'][m.sweep]=round(lo+pos*step,9)
+        before_sc=m.evaluate(base_state)
+        max_step=before_sc.get('stepLimit',m.steps)
+        fut_state=dict(seed=base_state['seed'],t=before_sc['state']['t'],params=dict(before_sc['state']['params']))
+        tp=entry.get('targetParam')
+        if tp:
+            assert tp in m.controls and tp not in locked_map.get(k,[]),(k,tp)
+            if entry.get('targetValue') is not None:
+                fut_state['params'][tp]=entry['targetValue']
+            if m.sweep==tp:
+                lo,_,step=m.controls[tp][2:]
+                pos=round((fut_state['params'][tp]-lo)/step)
+                fut_state['t']=m.steps-pos if m.descending else pos
+        if entry.get('targetT') is not None:
+            fut_state['t']=min(max_step,max(0,entry['targetT']))
+        elif not tp:
+            assert max_step>0,k
+            fut_state['t']=fut_state['t']+1 if fut_state['t']<max_step else 0
+        if m.sweep and m.sweep!=tp:
+            lo,_,step=m.controls[m.sweep][2:]
+            pos=m.steps-fut_state['t'] if m.descending else fut_state['t']
+            fut_state['params'][m.sweep]=round(lo+pos*step,9)
+        fut_sc=m.evaluate(fut_state)
+        met=entry['metric']
+        v0,v1=before_sc['metrics'].get(met),fut_sc['metrics'].get(met)
+        assert isinstance(v0,(int,float)) and math.isfinite(v0),(k,met,v0)
+        assert isinstance(v1,(int,float)) and math.isfinite(v1),(k,met,v1)
+
+    core_units=[k for k,u in UNITS.items() if u['route']=='core']
+    dm_keys=('focusParam','cursorParam','dotParam','lineHandles','radiusParam','pointDragParams','clickStart','pixelEditor','outputBox')
+    dm_count=0
+    for k in core_units:
+        m=model(k)
+        sc=m.evaluate(m.create())
+        cmp=sc.get('comparison') or {}
+        if m.editable or any(d in sc or d in cmp for d in dm_keys) or sc.get('network',{}).get('playground'):
+            dm_count+=1
+    assert dm_count>=45,dm_count
+
+    widget_units=set(WIDGETS.get('derivations',{}))|{k for k,r in READING.items() if r.get('figures')}
+    assert len(widget_units)>=60 and len(WIDGETS.get('derivations',{}))>=60

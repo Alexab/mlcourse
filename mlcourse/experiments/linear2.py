@@ -2,7 +2,7 @@
 against the full gradient (03.02) and logistic regression trained on a plane (03.08)."""
 import numpy as np
 from scipy.special import expit
-from . import register,scene,curve,field
+from . import register,scene,curve,field,points,require_binary
 from .ensemble2 import _ru
 from .linear import logistic
 
@@ -53,7 +53,7 @@ def two_views(rng,t,e,eta,w0,b0):
         r'Q(w,b)=\frac1n\sum_{i=1}^n(wx_i+b-y_i)^2,\qquad (w,b):=(w,b)-\eta\nabla Q',
         {'Итерация':len(rows)-1,'Q':rows[-1][5],'Наклон w':w[0],'Сдвиг b':w[1],'Норма градиента':float(np.linalg.norm(g))},
         ['Шаг','w','b','∂Q/∂w','∂Q/∂b','Q'],rows,active=len(rows)-1,
-        axes=['Наклон w','Сдвиг b'],bounds=list(BOX),heat=field(Q,BOX,n=49),continuous=True,focus=list(w),markers=[list(best)],
+        axes=['Наклон w','Сдвиг b'],bounds=list(BOX),heat=field(Q,BOX,n=49),continuous=True,focus=list(w),markers=[list(best),[w0,b0]],clickStart=['w0','b0'],
         lines=[curve('Путь',*np.array(path).T)],links=[[w,w-g/max(1,np.linalg.norm(g))]],
         comparison=dict(title='Те же параметры на данных: прямая a(x) = wx + b и остатки',axes=['x','y'],bounds=[0,6,-1,7],
                         points=np.c_[x,y,np.zeros(len(x))],links=[[[a,c],[a,f]] for a,c,f in zip(x,y,fit)],
@@ -112,13 +112,18 @@ def logistic_data():
     return np.r_[a,b],np.r_[-np.ones(20),np.ones(20)]
 
 
-@register('03.08',40,mode=('Режим',0,['Обучение на выборке','Один шаг для объекта']),eta=('Шаг η',.5,.05,2,.05),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
+@register('03.08',40,True,mode=('Режим',0,['Обучение на выборке','Один шаг для объекта']),eta=('Шаг η',.5,.05,2,.05),y=('Класс',0,['−1','+1']),w1=('Начальный w₁',.5,-2,2,.1),w2=('Начальный w₂',0,-2,2,.1))
 def logistic_plane(rng,t,e,mode,eta,y,w1,w2):
     if mode:
         s=logistic(rng,min(t,12),e,eta,y,w1,w2)
+        s['editableCount']=0
+        s['stepLimit']=12
         s['caption']=['Уточняем веса',_ru(f"Отступ {s['metrics']['Отступ']:.3f}, потеря {s['metrics']['Потеря']:.4f}.")]
         return s
-    x,yy=logistic_data()
+    bx,by=logistic_data()
+    x,y01,ids=points(rng,e,np.c_[bx,(by>0).astype(int)])
+    require_binary(y01)
+    yy=2*y01-1
     X=np.c_[x,np.ones(len(x))]
     w=np.array([w1,w2,0.])
     rows=[];hist=[]
@@ -130,14 +135,15 @@ def logistic_plane(rng,t,e,mode,eta,y,w1,w2):
         w=w+eta*(X*(yy*expit(-m))[:,None]).mean(0)
     m=yy*(X@w);weight=expit(-m)
     order=np.argsort(-weight)[:8]
-    rows=[[int(j)+1,int(yy[j]),float(m[j]),float(weight[j])] for j in order]
+    rows=[[int(ids[j])+1,int(yy[j]),float(m[j]),float(weight[j])] for j in order]
     h=np.array(hist)
-    return scene('Логистическая регрессия на плоскости','40 объектов двух классов. Полный градиентный шаг — среднее по объектам, вес объекта σ(−Mᵢ). Обводка отмечает объекты с весом больше 0,1 и тем шире, чем больше вес: модель учится в основном на ошибках и пограничных объектах. Таблица — восемь самых весомых объектов.',
+    span=max(4.,float(np.max(np.abs(x)))+.4)
+    return scene('Логистическая регрессия на плоскости','Объекты двух классов можно перетаскивать, добавлять или удалять: сделайте выборку линейно разделимой и проследите за ростом весов. Обводка отмечает объекты с весом больше 0,1.',
         r'w:=w+\eta\frac1n\sum_{i=1}^ny_ix_i\,\sigma(-M_i),\qquad M_i=y_i\langle w,x_i\rangle',
-        {'Итерация':t,'Q':hist[-1][1],'Доля ошибок':hist[-1][2],'Наибольший вес':float(weight.max())},
-        ['Объект','y','Отступ M','Вес σ(−M)'],rows,activeRow=0,
-        points=np.c_[x,(yy>0).astype(int)],emphasis=list(np.round(np.where(weight>.1,16*weight,0),3)),classNames=['y = −1','y = +1'],axes=['x₁','x₂'],bounds=[-4,4,-4,4],
-        heat=field(lambda z:(np.c_[z,np.ones(len(z))]@w>0).astype(int),(-4,4,-4,4)),
-        comparison=dict(title='Логистическая потеря Q и доля ошибок по итерациям',axes=['Итерация','Значение'],cursor=t,
+        {'Итерация':t,'Q':hist[-1][1],'Доля ошибок':hist[-1][2],'Наибольший вес':float(weight.max()),'‖w‖':float(np.linalg.norm(w[:2]))},
+        ['Объект','y','Отступ M','Вес σ(−M)'],rows,activeRow=0,ids=ids,
+        points=np.c_[x,y01],emphasis=list(np.round(np.where(weight>.1,16*weight,0),3)),classNames=['y = −1','y = +1'],axes=['x₁','x₂'],bounds=[-span,span,-span,span],
+        heat=field(lambda z:(np.c_[z,np.ones(len(z))]@w>0).astype(int),(-span,span,-span,span)),
+        comparison=dict(title='Логистическая потеря Q и доля ошибок по итерациям',axes=['Итерация','Значение'],cursor=t,cursorParam='__t__',
                         lines=[curve('Q',h[:,0],h[:,1]),curve('Доля ошибок',h[:,0],h[:,2])]),
-        caption=['Обучаем модель',_ru(f'Итерация {t}: Q = {hist[-1][1]:.4f}, ошибок {int(round(hist[-1][2]*40))} из 40. Самый весомый объект — № {rows[0][0]} с весом {rows[0][3]:.3f}.')])
+        caption=['Обучаем модель',_ru(f'Итерация {t}: Q = {hist[-1][1]:.4f}, ошибок {int(round(hist[-1][2]*len(x)))} из {len(x)}. Самый весомый объект — № {rows[0][0]} с весом {rows[0][3]:.3f}.')])

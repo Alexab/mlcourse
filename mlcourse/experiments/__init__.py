@@ -1,13 +1,17 @@
 """Deterministic educational experiments. Replaying a prefix restores all states."""
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
 REGISTRY = {}
+_POE_PATH = Path(__file__).resolve().parents[1] / 'course' / 'poe.json'
+POE = json.loads(_POE_PATH.read_text(encoding='utf8')) if _POE_PATH.exists() else {}
 
 # Axis meanings are part of the exported figure, also in the offline report.
 AXES = {
@@ -120,14 +124,8 @@ class Experiment:
         if self.unit=='11.03':
             for key in ('½Hⱼⱼwⱼ²','С линейным членом','ΔL при удалении'):
                 model['metrics'].pop(key,None)
-        if self.unit=='04.01':
-            # Defer the dual coefficients and KKT constraints until 04.03.
-            model['title']='Ширина разделяющей полосы'
-            model['summary']='Синее кольцо отмечает выбранную точку. Отступ M меньше единицы означает нарушение ξ = 1 − M. В режиме «Своя» длина нормали равна единице.'
-            model['metrics']={k:x for k,x in model['metrics'].items() if k in ('Ширина','Функционал','M','ξ')}
-            model['columns']=model['columns'][:4]
-            model['rows']=[row[:4] for row in model['rows']]
-            model['emphasis']=[row[2] for row in model['rows']]
+        if self.unit in POE and 'poe' not in model:
+            model['poe']=POE[self.unit]
         if 'stepLimit' in model:
             model['stepLimit']=min(self.steps,max(0,int(model['stepLimit'])))
             if s['t']>model['stepLimit']:
@@ -138,12 +136,10 @@ class Experiment:
 # Shared calculation engines should still open on the topic of the lesson.
 PRESETS = {
     '04.05':dict(kind=2),
-    '02.05':dict(mode=1),'03.03':dict(mode=2,noise=0,eta=.12),'03.04':dict(mode=4,eta=.3),
-    '03.09':dict(mode=1),'06.08':dict(mode=0),
-    '11.04':dict(drop=0,train=0),'11.06':dict(drop=.5,train=1),
+    '02.05':dict(mode=1),
     '11.09':dict(mode=0),
-    '05.01':dict(kind=0), '06.02':dict(cost=5), '06.09':dict(rho=.95),
-    '07.02':dict(shape=0,start=1), '07.08':dict(labels=8,compare=1), '08.06':dict(kind=1),
+    '05.01':dict(kind=0), '06.02':dict(cost=5),
+    '07.02':dict(shape=0,start=1), '07.08':dict(labels=8,compare=1),
     '05.07':dict(n=1,m=2,boot=0,depth=10),
     'X.02':dict(kind=0), 'X.07':dict(kind=0), 'X.10':dict(right=1), 'X.12':dict(obs=1), 'X.13':dict(kind=0),
 }
