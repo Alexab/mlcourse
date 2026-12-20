@@ -3,12 +3,17 @@
 Settings live in mlcourse/course/lint.toml. Each problem is reported as
 `lesson · check · detail`; the exit code is 1 when there are problems.
 """
+import ast
+from difflib import SequenceMatcher
 import re
 import sys
 import tomllib
 from pathlib import Path
 
-from mlcourse.courseware import UNITS, LESSONS
+if __package__ in ('', None):
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+
+from mlcourse.courseware import UNITS, LESSONS, LEADS, DETAILS, READING
 
 ROOT = Path(__file__).resolve().parents[1]
 SETTINGS = tomllib.loads((ROOT/'mlcourse'/'course'/'lint.toml').read_text(encoding='utf8'))
@@ -47,6 +52,8 @@ def check(key):
     # 1. Structure: question, formula, task, pitfall.
     lines = text.splitlines()
     for mark, name in [('? ', 'вопрос'), ('$$', 'формула'), ('! ', 'задание'), ('~ ', 'ловушка')]:
+        if mark == '! ' and not unit.get('interactive', True):
+            continue
         if not any(l.startswith(mark) for l in lines):
             out.append(('структура', f'нет блока «{name}»'))
     if not lines[0].startswith('? '):
@@ -104,18 +111,67 @@ def check(key):
             if m:
                 out.append(('обозначения', f'ℓ как объём выборки: {m.group(0)} (в курсе n)'))
                 break
+    return out + presentation(key)
+
+
+QUESTION = re.compile(
+    r'^(?:(?:в|на|к|с|от|из|о|для|за|при|по|у|перед|среди)\s+)?'
+    r'(?:как(?:о[йем]|ого|ому|ая|ую|ие|их|им|ими|ов[аоы]?)?|что|где|чем|чему|чего|чём|кто|кого|кем|кому|чей|чья|чьё|почему|зачем|когда|'
+    r'сколько|откуда|куда|насколько|можно ли|стоит ли|нужно ли|верно ли)\b',re.I)
+
+
+def questioning(title):
+    title=title.strip()
+    return title.endswith('?') or bool(QUESTION.match(title))
+
+
+def presentation(key):
+    info=READING[key]
+    lines=LESSONS.get(key,'').splitlines()
+    titles=[UNITS[key]['title'],LEADS[key]]
+    titles.extend(l[4:] for l in lines if l.startswith('### '))
+    titles.extend(d['title'] for d in DETAILS.get(key,[]))
+    out=[('заголовок',t) for t in titles if questioning(t)]
+    if 'example' in info:
+        out.append(('врезка','лишнее поле example в reading.json'))
+    if UNITS[key].get('interactive',True):
+        guide=info.get('guide','')
+        task=next((l[2:] for l in lines if l.startswith('! ')),'')
+        if not guide.strip():
+            out.append(('структура','нет пояснения к интерактиву'))
+        if guide and task:
+            norm=lambda s:' '.join(s.casefold().split())
+            similarity=SequenceMatcher(None,norm(guide),norm(task),autojunk=False).ratio()
+            if similarity>.45:
+                out.append(('повтор задания',f'сходство с пояснением {similarity:.1%}'))
     return out
 
 
+def scene_titles():
+    """Check all literal branches without running heavy calculations during lint."""
+    for path in sorted((ROOT/'mlcourse/experiments').glob('*.py')):
+        for node in ast.walk(ast.parse(path.read_text(encoding='utf8'))):
+            if isinstance(node,ast.Call) and getattr(node.func,'id',None)=='scene' and node.args:
+                for part in ast.walk(node.args[0]):
+                    if isinstance(part,ast.Constant) and isinstance(part.value,str):
+                        yield f'{path.name}:{part.lineno}',part.value
+    widgets=(ROOT/'mlcourse/ui/reading.js').read_text(encoding='utf8')
+    for name,title in re.findall(r"^\s*(\w+):\['([^']+)'",widgets,re.M):
+        yield 'reading.js/'+name,title
+
+
 def problems():
-    return [(k, c, d) for k in core() for c, d in check(k)]
+    out=[(k,c,d) for k,u in UNITS.items()
+         for c,d in (check(k) if u['route']=='core' else presentation(k))]
+    out.extend((where,'заголовок сцены',t) for where,t in scene_titles() if questioning(t))
+    return out
 
 
 def main():
     found = problems()
     for k, c, d in found:
         print(f'{k} · {c} · {d}')
-    print(f'{len(found)} замечаний в {len({k for k, _, _ in found})} занятиях из {len(core())}')
+    print(f'{len(found)} замечаний по курсу из {len(UNITS)} занятий')
     return 1 if found else 0
 
 

@@ -75,7 +75,8 @@ def verify_package(py,folder,target):
                 req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLCourse':session})
                 return json.load(urllib.request.urlopen(req,timeout=40))
             items=api('course')['units']
-            assert len(items)==119
+            from mlcourse.courseware import UNITS
+            assert [u['id'] for u in items]==list(UNITS)
             assert api('case',name='iot',kind='forest')['metrics']['Контроль']==.56
             assert api('case',name='meter',kind='qda')['lowRank']
             for u in items:
@@ -88,7 +89,7 @@ def verify_package(py,folder,target):
                 time.sleep(.2)
                 j=api('job',job=j['id'],**b)
             assert j['status']=='ok',j
-            print('119 scenes, Python:',j['output'][-90:])
+            print(len(items),'scenes, Python:',j['output'][-90:])
             api('shutdown')
             assert app.wait(timeout=12)==0
         finally:

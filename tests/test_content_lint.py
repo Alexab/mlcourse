@@ -19,3 +19,21 @@ def test_lint_catches_violations(monkeypatch):
 def test_lesson_matrix_document_is_current():
     from tools import methods_doc
     assert methods_doc.DOC.read_text(encoding='utf8') == methods_doc.build(), 'python -m tools.methods_doc'
+
+
+def test_presentation_guards(monkeypatch):
+    key='01.01'
+    task=next(l[2:] for l in content_lint.LESSONS[key].splitlines() if l.startswith('! '))
+    monkeypatch.setitem(content_lint.READING,key,dict(guide=task,example='лишний пример'))
+    monkeypatch.setitem(content_lint.LEADS,key,'Как выбрать модель')
+    kinds={c for c,_ in content_lint.check(key)}
+    assert {'заголовок','повтор задания','врезка'} <= kinds
+    assert content_lint.questioning('Среди кого считаем долю?')
+    assert not content_lint.questioning('Качество классификации')
+
+
+def test_static_lesson_does_not_require_a_player(monkeypatch):
+    key='01.09'
+    assert not content_lint.check(key)
+    monkeypatch.setitem(content_lint.UNITS,key,dict(content_lint.UNITS[key],interactive=True))
+    assert ('структура','нет блока «задание»') in content_lint.check(key)

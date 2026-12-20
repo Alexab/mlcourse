@@ -5,7 +5,7 @@ reading.json, sources.toml and the lesson texts, so they never drift from the co
 """
 from pathlib import Path
 
-from mlcourse.courseware import UNITS, READING, SOURCES, LESSONS
+from mlcourse.courseware import UNITS, READING, SOURCES, LESSONS, LEADS
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT/'docs'/'METHODS.ru.md'
@@ -42,13 +42,13 @@ def summary_row(name, units):
 
 
 def table(units):
-    rows = ['| Занятие и опора | Ориентир и его логика | Мотивация | Проверка понимания | Минуты |',
+    rows = ['| Занятие и опора | Ориентир и его логика | Аннотация | Проверка понимания | Минуты |',
             '|---|---|---|---|---|']
     for k in units:
         u = UNITS[k]
         after = ', '.join(u['requires']) or 'начало курса'
         t = READING[k]['timing']
-        rows.append(f'| **{k}** {cell(u["title"])}<br>После {after} | {source(k)} | {cell(READING[k].get("example") or "—")} | '
+        rows.append(f'| **{k}** {cell(u["title"])}<br>После {after} | {source(k)} | {cell(LEADS.get(k) or "—")} | '
                     f'{cell(question(k) or "—")} | {" + ".join(map(str, t))} = {u["minutes"]} |')
     return rows
 
@@ -59,9 +59,9 @@ def build():
     extra = [k for k, u in UNITS.items() if u['route'] == 'extra']
     labs = [k for k, u in UNITS.items() if u['route'] == 'lab']
     lectures = sorted({k[:2] for k in core})
-    out = [MARK + ' Чтение | Математика | Модель | Программа и задания | Всего |',
+    out = [MARK + ' Чтение | Математика | Иллюстрации и интерактив | Программа и задания | Всего |',
            '|---|---:|---:|---:|---:|---:|---:|',
-           summary_row('Основная программа', core), summary_row('Дополнения', extra), summary_row('Практикум', labs)]
+           summary_row('Основная программа', core), summary_row('Дополнения', extra), summary_row('Лабораторные работы', labs)]
     out += [summary_row(f'Лекция {n}', [k for k in core if k[:2] == n]) for n in lectures]
     for prefix in ('00', 'X'):
         units = [k for k in extra if k.split('.')[0] == prefix]

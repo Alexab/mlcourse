@@ -5,6 +5,7 @@ import warnings
 import pytest
 
 from mlcourse.courseware import UNITS, model
+from tools.content_lint import questioning
 
 
 def _modes(m):
@@ -29,6 +30,7 @@ def test_steps_change_scene(key):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             first = m.evaluate(m.apply(base, {'t': 0}))
+            assert not questioning(first["title"]), (key, first["title"])
             limit = first.get('stepLimit', m.steps)
             if limit == 0:
                 continue
