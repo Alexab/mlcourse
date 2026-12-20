@@ -1,6 +1,6 @@
 """Conceptual multiple-choice questions with an explanation for every option.
 
-The bank lives in course/choices/NN.toml, one file per lecture. Options are
+The bank lives in course/choices/*.toml (core modules 01..08, 11 and extra modules 00, X). Options are
 shuffled per attempt; the correct option and the explanations stay on the server until an answer arrives.
 """
 import hashlib
@@ -52,10 +52,17 @@ def correct(key, seed):
 def check(key, seed, answers):
     """Verdicts and the explanation of every chosen option."""
     verdict, why = [], []
+    answers = answers if isinstance(answers, dict) else {}
     for i, (_, options) in enumerate(BANK.get(key, [])):
         order = _order(key, seed, i)
+        val = answers.get(str(i))
         try:
-            picked = options[order[int(answers.get(str(i)))]]
+            if isinstance(val, bool):
+                raise TypeError
+            pos = int(val)
+            if pos < 0:
+                raise IndexError
+            picked = options[order[pos]]
         except (TypeError, ValueError, IndexError):
             verdict.append(False)
             why.append('Выберите вариант ответа.')

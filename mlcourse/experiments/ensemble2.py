@@ -129,7 +129,7 @@ def _bag_runs(eps1,eps2):
     return out
 
 
-@register('08.07',6,method=('Метод',3,BAG_METHODS),eps2=('Порог ε₂ на out-of-bag',1,.2,1,.05))
+@register('08.08',6,method=('Метод',3,BAG_METHODS),eps2=('Порог ε₂ на out-of-bag',1,.2,1,.05))
 def bag_compare(rng,t,e,method,eps2):
     runs=_bag_runs(1.,round(eps2,2))
     T=BAG_T[t]

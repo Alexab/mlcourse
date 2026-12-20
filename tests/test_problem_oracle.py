@@ -262,7 +262,7 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1,
     if key=='08.04':
         q=c/b
         return q,float(q<=h),np.log((1+1/n)/(1/n))/2
-    if key=='08.08':
+    if key=='08.07':
         return np.square(a-b),np.sum([p,(a-b)**2,h]),h/n
     if key=='08.09':
         mix=np.dot([p,1-p],[a,b])
@@ -284,7 +284,7 @@ def reference(key, a=4, b=5, c=3, d=2, n=9, p=.4, h=.2, z=0, u=1,
     if key=='08.06':
         vals=np.arange(-a,b+1)
         return len(vals),sum((-a<vals)&(vals<=0)),sum((-1<vals)&(vals<=b))
-    if key=='08.07':
+    if key=='08.08':
         return len(np.eye(c)),1-np.prod([(c-1)/c]*d),math.comb(n-1,a-1)/math.comb(n,a)/c
     if key=='11.01':
         score=lambda second,bias:np.dot([1,second,1],[a,b,bias])

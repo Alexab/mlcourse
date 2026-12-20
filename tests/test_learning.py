@@ -265,7 +265,8 @@ def test_applied():
 def test_choice_bank():
     from mlcourse.choices import BANK, public, check, correct
     for key, items in BANK.items():
-        assert key in UNITS and UNITS[key]['route'] == 'core', key
+        assert key in UNITS and UNITS[key]['route'] in ('core', 'extra'), key
+        assert len({q for q, _ in items}) == len(items), key
         for question, options in items:
             assert question.strip() and len(options) >= 3, key
             assert sum(o[1] for o in options) == 1, (key, question)
@@ -278,6 +279,11 @@ def test_choice_bank():
         assert all(verdict) and all(why)
         wrong = {k: (v+1) % len(view[int(k)]['options']) for k, v in correct(key, 7).items()}
         assert not any(check(key, 7, wrong)[0])
+        assert not check(key, 7, {'0': -1})[0][0]
+        assert not check(key, 7, {'0': True})[0][0]
+    extra = {k for k, u in UNITS.items() if u['route'] == 'extra'}
+    assert {k for k in UNITS if k.startswith(('00.', 'X.'))} <= extra
+    assert {k for k in extra if len(BANK.get(k, [])) < 2} == set()
 
 
 def test_lesson_needs_conceptual_answers(tmp_path):
@@ -453,21 +459,58 @@ def test_sqlite_v1_to_v2_migration_and_case_reset(tmp_path):
         con.commit()
     store=Store(tmp_path)
     with store.db() as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0]==2
+        assert db.execute('PRAGMA user_version').fetchone()[0]==3
         cols={r[1] for r in db.execute('PRAGMA table_info(attempts)').fetchall()}
         assert 'code_pass' in cols
         tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
-        assert 'case_runs' in tables
+        assert {'case_runs','diagnostic'}<=tables
+        dcols={r[1] for r in db.execute('PRAGMA table_info(diagnostic)').fetchall()}
+        assert {'id','created','score','total','recommended','summary','breakdown','answers','completed'}<=dcols
     assert store.progress()['01.08']==3
     assert store.attempt('01.08')['note']=='Старая заметка'
+    assert store.diagnostic() is None
+    saved=store.save_diagnostic(4,6,'00.01',{'py1':0},breakdown={'python':1,'linalg':2,'prob':1},summary='Начните с 00.01')
+    assert saved['score']==4 and saved['total']==6 and saved['recommended']=='00.01'
+    assert saved['breakdown']=={'python':1,'linalg':2,'prob':1} and saved['completed'] is True
+    assert store.diagnostic()==saved
     store.record_case('compare','ai4i',kind='forest',split='random',metrics={'Контроль':0.97})
     store.record_case('check','ai4i',answers={'q1':'27','q2':'0'},verdict={'verdict':[True,True],'passed':True})
     assert len(store.case_runs('ai4i'))==2
     backup=store.reset()
-    assert store.case_runs()==[] and store.progress()=={}
+    assert store.case_runs()==[] and store.progress()=={} and store.diagnostic() is None
     with contextlib.closing(sqlite3.connect(backup)) as con:
         assert con.execute('SELECT count(*) FROM case_runs').fetchone()[0]==2
         assert con.execute('SELECT count(*) FROM snapshots').fetchone()[0]==1
+        assert con.execute('SELECT count(*) FROM diagnostic').fetchone()[0]==1
+
+    # Verify v2 -> v3 migration compatibility on a v2 database.
+    v2_home=tmp_path/'v2_home'
+    v2_prog=v2_home/'progress'
+    v2_prog.mkdir(parents=True)
+    with contextlib.closing(sqlite3.connect(v2_prog/'learn-v6.sqlite')) as con:
+        con.executescript("""
+        CREATE TABLE attempts (
+            id INTEGER PRIMARY KEY, unit TEXT, revision TEXT, seed INTEGER,
+            created INTEGER, state TEXT DEFAULT '{}', answers TEXT DEFAULT '{}',
+            hints TEXT DEFAULT '{}', note TEXT DEFAULT '', phase INTEGER DEFAULT 0,
+            job TEXT DEFAULT '', active INTEGER DEFAULT 1, code_pass TEXT DEFAULT '{}');
+        CREATE TABLE snapshots (
+            id INTEGER PRIMARY KEY, unit TEXT, created INTEGER, label TEXT, state TEXT, metrics TEXT);
+        CREATE TABLE events (
+            created INTEGER, unit TEXT, action TEXT, duration REAL);
+        CREATE TABLE case_runs (
+            id INTEGER PRIMARY KEY, created INTEGER, type TEXT DEFAULT 'compare',
+            name TEXT, kind TEXT DEFAULT '', split TEXT DEFAULT '',
+            params TEXT DEFAULT '{}', metrics TEXT DEFAULT '{}',
+            answers TEXT DEFAULT '{}', verdict TEXT DEFAULT '{}');
+        PRAGMA user_version=2;
+        """)
+        con.commit()
+    v2_store=Store(v2_home)
+    with v2_store.db() as db:
+        assert db.execute('PRAGMA user_version').fetchone()[0]==3
+        dcols={r[1] for r in db.execute('PRAGMA table_info(diagnostic)').fetchall()}
+        assert {'id','created','score','total','recommended','summary','breakdown','answers','completed'}<=dcols
 
 
 def test_code_pass_persists_across_restart(tmp_path):
@@ -591,3 +634,81 @@ def test_glossary_forms_cover_all_multiword_terms():
         ('Опорный вектор','опорными векторами'),
     ]:
         assert by_term[term].fullmatch(inflected),(term,inflected)
+
+
+def test_diagnostic_api_and_recommendations(tmp_path):
+    s=Service(tmp_path)
+    initial=s.api('diagnostic',{})
+    assert initial['diagnostic'] is None
+    assert len(initial['questions'])==6
+    assert all('correct' not in str(q) for q in initial['questions'])
+
+    # Bool answers and non-dict payloads must be rejected; python < 2 recommends 00.01.
+    with pytest.raises(ValueError):
+        s.api('diagnostic',{'answers':[]})
+    low_py=s.api('diagnostic',{'answers':{'py1':True,'py2':1,'la1':0,'la2':0,'pr1':0,'pr2':0}})
+    assert low_py['verdict']==[False,False,True,True,True,True]
+    assert low_py['diagnostic']['score']==4 and low_py['diagnostic']['total']==6
+    assert low_py['diagnostic']['breakdown']=={'python':0,'linalg':2,'prob':2}
+    assert low_py['diagnostic']['recommended']=='00.01'
+    assert 'py1' not in low_py['diagnostic']['answers']
+    assert s.api('report',{})['diagnostic']==low_py['diagnostic']
+
+    # python == 2 recommends 01.01 even if math topics need review.
+    high_py=s.api('diagnostic',{'answers':{'py1':0,'py2':0,'la1':1,'la2':0,'pr1':1,'pr2':1}})
+    assert high_py['verdict']==[True,True,False,True,False,False]
+    assert high_py['diagnostic']['breakdown']=={'python':2,'linalg':1,'prob':0}
+    assert high_py['diagnostic']['recommended']=='01.01'
+    assert s.api('report',{})['diagnostic']==high_py['diagnostic']
+    assert s.api('course',{})['diagnostic']==high_py['diagnostic']
+
+    s.api('reset',{'confirm':'СБРОС'})
+    assert s.api('diagnostic',{})['diagnostic'] is None
+    assert s.api('report',{})['diagnostic'] is None
+
+
+def test_extra_unit_reflection_gating_with_choices(tmp_path):
+    s=Service(tmp_path)
+    k='00.01'
+    opened=s.api('open',{'unit':k})
+    a=opened['attempt']
+    b=dict(unit=k,aid=a['id'])
+    seed=a['seed']
+    right=choices.correct(k,seed)
+    assert len(right)>=2
+
+    wrong0=(right['0']+1)%len(opened['unit']['choices'][0]['options'])
+    rev_bad=s.api('review',dict(b,choices={'0':wrong0,'1':right['1']}))
+    assert rev_bad['verdict']==[] and rev_bad['choices']==[False,True] and len(rev_bad['why'])==len(right)
+    rev_ok=s.api('review',dict(b,choices=right))
+    assert rev_ok['choices']==[True]*len(right) and all(rev_ok['why'])
+
+    s.api('remember',dict(b,note='Черновик наблюдения',state=a['state'],choices={'0':right['0']}))
+    reopened=s.api('open',{'unit':k})['attempt']
+    assert reopened['note']=='Черновик наблюдения'
+    assert reopened['answers']['c0']==right['0']
+
+    long_note='Пошагово проверено поведение срезов и выражений на тестовых данных.'
+    with pytest.raises(ValueError):
+        s.api('reflection',dict(b,note='Слишком коротко',choices=right))
+    with pytest.raises(ValueError):
+        s.api('reflection',dict(b,note=long_note))
+    with pytest.raises(ValueError):
+        s.api('reflection',dict(b,note=long_note,choices={'0':wrong0,'1':right['1']}))
+    assert s.store.progress().get(k,0)==0
+
+    done=s.api('reflection',dict(b,note=long_note,choices={'1':right['1']}))
+    assert done['phase']==3 and done['progress'][k]==3
+    assert done['choices']==[True]*len(right) and all(done['why'])
+    assert s.store.progress()[k]==3
+
+
+def test_08_07_and_08_08_swap_consistency():
+    from mlcourse.cases import CASES
+    assert 'смещение' in UNITS['08.07']['title'].lower() and 'разброс' in UNITS['08.07']['title'].lower()
+    assert 'бэггинг' in UNITS['08.08']['title'].lower() and 'случайный лес' in UNITS['08.08']['title'].lower()
+    assert UNITS['08.07']['requires']==['08.06']
+    assert UNITS['08.08']['requires']==['08.07']
+    assert UNITS['08.09']['requires']==['08.08']
+    assert '08.08' in CASES['ai4i'][1].split() and '08.07' not in CASES['ai4i'][1].split()
+    assert '08.08' in CASES['iot'][1].split() and '08.07' not in CASES['iot'][1].split()
