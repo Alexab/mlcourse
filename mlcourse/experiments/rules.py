@@ -348,13 +348,13 @@ def split_1d(rng,t,e):
     ks=np.arange(1,20)
     rows=[(k+.5,int(y[:k].sum()),k,int(y[k:].sum()),Q-k,gain(k,1),gain(k,0)) for k in ks]
     k=ks[t]
-    return scene('Одномерное ветвление','20 объектов на оси, 9 из них класса B (p_Q = 9/20), как на слайде 50. Шаг сдвигает порог. Нижний график — выигрыш для энтропии и неопределённости Джини 4q(1 − q).',
+    return scene('Одномерное ветвление','На оси 20 объектов. Круги обозначают класс A, квадраты — класс B. Всего 9 квадратов. Каждый шаг сдвигает порог вправо. Нижний график — выигрыш для энтропии и неопределённости Джини 4q(1 − q).',
         rf'\mathrm{{Gain}}=\Phi(U)-\tfrac{{{k}}}{{20}}\Phi(U_L)-\tfrac{{{Q-k}}}{{20}}\Phi(U_R)',
         {'Порог':k+.5,'B слева / всего слева':f'{int(y[:k].sum())} / {k}','B справа / всего справа':f'{int(y[k:].sum())} / {Q-k}',
          'Gain (энтропия)':gain(k,1),'Gain (Джини)':gain(k,0),'Лучший порог (энтропия)':ks[np.argmax([gain(j,1) for j in ks])]+.5,'Лучший порог (Джини)':ks[np.argmax([gain(j,0) for j in ks])]+.5},
         ['Порог','B слева','Слева','B справа','Справа','Gain энтропии','Gain Джини'],rows,activeRow=t,
-        points=np.c_[x,np.zeros(Q),y],lines=[curve('Порог',[k+.5]*2,[-1,1])],cursor=k+.5,cursorParam={'param':'__t__','values':[float(v) for v in ks+.5]},bounds=[0,21,-1,1],axes=['x',''],
-        comparison=dict(title='Выигрыш от порога',axes=['Порог','Gain'],cursor=k+.5,cursorParam={'param':'__t__','values':[float(v) for v in ks+.5]},lines=[curve('Энтропия',ks+.5,[gain(j,1) for j in ks]),curve('Джини 4q(1−q)',ks+.5,[gain(j,0) for j in ks])]),
+        points=np.c_[x,np.zeros(Q),y],classNames=['A','B'],lines=[curve('Порог',[k+.5]*2,[-1,1])],cursor=k+.5,cursorParam={'param':'__t__','values':[float(v) for v in ks+.5]},bounds=[0,21,-1,1],axes=['x',''],
+        comparison=dict(title='Выигрыш от порога',axes=['Порог','Выигрыш'],cursor=k+.5,cursorParam={'param':'__t__','values':[float(v) for v in ks+.5]},lines=[curve('Энтропия',ks+.5,[gain(j,1) for j in ks]),curve('Джини 4q(1−q)',ks+.5,[gain(j,0) for j in ks])]),
         caption=['Сдвигаем порог',_ru(f'Порог {k+.5}: слева {int(y[:k].sum())} из {k} класса B, справа {int(y[k:].sum())} из {Q-k}. Выигрыш энтропии {gain(k,1):.3f}, Джини {gain(k,0):.3f}.')])
 
 

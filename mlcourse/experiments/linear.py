@@ -184,16 +184,15 @@ def roc_auc(rng,t,e):
     y=np.array([0,1,0,1,0,0,1,1,1,0])
     scores=np.array([.02,.16,.29,.43,.48,.53,.62,.78,.85,.67])
     order=np.argsort(-scores)
-    thr_vals=[float(np.nextafter(scores.max(),np.inf))]+[float(scores[order[k]]) for k in range(len(scores))]
     cursor_vals=[.92]+[float(scores[order[k]]) for k in range(len(scores))]
-    threshold=thr_vals[t]
+    threshold=cursor_vals[t]
     a=scores>=threshold
     fpr,tpr,_=roc_curve(y,scores)
     fp=int(sum(a&(y==0)));tp=int(sum(a&(y==1)))
     y_vis=y+.07*np.array([-1,1,0,-1,1,-1,0,1,-1,1])
     return scene('Порог, распределение баллов и ROC',
         'Сверху показана ROC-кривая, снизу — баллы объектов обоих классов. Двигайте вертикальный порог на нижнем графике, чтобы увидеть связь с точкой (FPR, TPR) и матрицей решений.',
-        (rf's>{scores[order[0]]:.2f}' if t==0 else rf's\ge {scores[order[t-1]]:.2f}'),
+        rf's\ge {threshold:.2f}',
         {'Порог s':cursor_vals[t],'TPR':tp/5,'FPR':fp/5,'AUC':roc_auc_score(y,scores)},
         ['Балл','Факт','Прогноз'],zip(scores,y,a.astype(int)),
         activeRow=int(order[t-1]) if t else None,
@@ -244,14 +243,21 @@ def losses(rng,t,e,m):
     k=min(t,len(LOSSES)-1)
     grid=np.linspace(-3,3,241)
     name,f,df,method=LOSSES[k]
-    rows=[(n,float(g(np.array(m))),float(d(np.array(m))),me) for n,g,d,me in LOSSES]
-    return scene('Аппроксимации пороговой потери','Все кривые — функции отступа M. Аппроксимации кроме H лежат не ниже пороговой потери, но V и H имеют излом, а квадратичная Q растёт при M > 1. Шаг добавляет следующую аппроксимацию. Минимизируя её среднее, получаем метод из последнего столбца таблицы.',
-        rf'\mathscr L(M)\ge[M<0],\qquad M={m:g}',
+    def slope(i,derivative):
+        if (m==0 and i in (0,2)) or (m==1 and i==1):
+            return 'нет'
+        return float(derivative(np.array(m))) or 0.
+    rows=[(n,float(g(np.array(m))),slope(i,d),me) for i,(n,g,d,me) in enumerate(LOSSES)]
+    value=rows[k][2]
+    derivative='не существует' if value=='нет' else f'{value:.3f}'
+    formula=(r'H(M)=\max(0,-M)' if k==2 else r'\mathscr L(M)\ge[M<0]')
+    return scene('Аппроксимации пороговой потери','Все кривые — функции отступа M. Аппроксимации кроме H лежат не ниже пороговой потери, но V и H имеют излом, а квадратичная Q растёт при M > 1. Шаг добавляет следующую аппроксимацию. При изломе или скачке производной нет. На графике верхняя граница равна 6, полное значение видно в таблице. Последний столбец показывает связь с методами курса.',
+        formula+rf',\qquad M={m:g}',
         {'Текущая потеря':name,'Значение':rows[k][1],'Производная':rows[k][2],'Метод':method},
         ['Потеря','L(M)','L′(M)','Метод'],rows,activeRow=k,axes=['Отступ M','Потеря'],
         lines=[dict(curve(n,grid,np.minimum(g(grid),6)),color=i) for i,(n,g,d,me) in enumerate(LOSSES[:k+1])]+[curve('Отступ',[m,m],[0,6])],
         focus=[m,min(6,rows[k][1])],focusParam='m',cursor=m,cursorParam='m',
-        caption=['Добавляем потерю',f'{name}: L({m:g}) = {rows[k][1]:.3f}, L′ = {rows[k][2]:.3f}. Ведёт к методу: {method}.'])
+        caption=['Добавляем потерю',f'{name}: L({m:g}) = {rows[k][1]:.3f}. Производная — {derivative}. Метод — {method}.'])
 
 
 @register('03.15',3,tau=('Регуляризация τ',.01,0,1,.01))

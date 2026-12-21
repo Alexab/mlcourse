@@ -134,6 +134,9 @@ def _parzen_loo(x,y,kind,adapt,hs):
     for h in hs:
         width=np.maximum(1e-9,np.sort(d)[:,min(3,len(x)-2),None]) if adapt else h
         w=kernel(d/width,kind)
+        if kind==4:
+            logs=-2*(d/width)**2
+            w=np.exp(logs-logs.max(1,keepdims=True))
         s=w@np.eye(2)[y]
         out.append(np.mean(winner(s)!=y))
     return np.array(out)
@@ -157,7 +160,7 @@ def parzen(rng,t,e,h,kind,adapt,data,u,v):
     a,b=votes_[0]
     theta=np.linspace(0,2*np.pi,101)
     r=width[0,0]
-    return scene('Вклад каждого соседа',('Гауссовы веса разделены на максимальный вес для этого запроса. Решение сохраняется. ' if kind==4 else '')+'Окружность отмечает h. '+('При переменной ширине h равно расстоянию до 4-го соседа (k = 3 соседа строго внутри окна, а 4-й лежит на границе). ' if adapt else '')+'У гауссова ядра есть влияние и за её пределами. Серые области показывают ничью или отсутствие голосов.',
+    return scene('Вклад каждого соседа',('Гауссовы веса разделены на максимальный вес для этого запроса. Решение сохраняется. ' if kind==4 else '')+'Окружность отмечает h. '+('При переменной ширине h равно расстоянию до 4-го соседа (при разных расстояниях три соседа строго внутри, четвёртый на границе). ' if adapt else '')+'У гауссова ядра есть влияние и за её пределами. Серые области показывают ничью или отсутствие голосов.',
         rf'\sum_i w_i={a+b:.4g},\quad h={r:.4g}' if not adapt else rf'\sum_i w_i={a+b:.4g},\quad h=\rho_{{(4)}}={r:.4g}',
         {'A':a,'B':b,'Решение':('веса ниже точности' if kind==4 else 'пустое окно') if a+b==0 else {0:'A',1:'B',-1:'ничья'}[winner(votes_)[0]]},
         ['№','Класс','d/h','Вес'],[(i+1,'AB'[j],d/r,z) for i,j,d,z in zip(ids,y,cdist([q],x)[0],w[0])],
@@ -336,10 +339,20 @@ def compare_metric(rng,t,e,data):
     rows.append(('Парзен, переменная ширина','до 4-го соседа',aerr))
     names=[r[0] for r in rows]
     t=min(t,len(rows)-1)
-    return scene('Сравнение метрических методов','Все методы используют одну формулу Γ_y(x)=Σ[yᵢ=y]w(i,x) и различаются весом. Для каждого параметр подобран по ошибке скользящего контроля LOO (ничья считается ошибкой).',
+
+    def predict_grid(query):
+        distances=cdist(query,x)
+        if t<3:
+            k=(1,kb,int(np.argmin(werr))+1)[t]
+            return winner(votes(distances,y,k,2 if t==2 else 0)[1])
+        width=(hs[np.argmin(perr)] if t==3
+               else np.maximum(1e-9,np.partition(distances,3,axis=1)[:,3,None]))
+        return winner(kernel(distances/width,3)@np.eye(2)[y])
+
+    return scene('Сравнение метрических методов','Все методы используют одну формулу Γ_y(x)=Σ[yᵢ=y]w(i,x) и различаются весом. Фон показывает решение выделенного метода на всей выборке. Столбцы показывают ошибку LOO с исключением каждой проверяемой точки. Ничья считается ошибкой.',
         r'a(x)=\arg\max_y\sum_{i=1}^{n}[y_i=y]\,w(i,x)',
         {'Лучший метод':rows[int(np.argmin([r[2] for r in rows]))][0],'Ошибка лучшего':min(r[2] for r in rows)},
         ['Метод','Параметр','LOO'],rows,activeRow=t,bars=[(n,r[2]) for n,r in zip(names,rows)],activeBar=t,
         points=np.c_[x,y],classNames=['A','B'],axes=['Признак 1','Признак 2'],
-        heat=field(lambda a:winner(votes(cdist(a,x),y,kb,0)[1])),
+        heat=field(predict_grid),
         caption=['Сравниваем методы',f'{rows[t][0]}: {rows[t][1]}, ошибка LOO {rows[t][2]:.4f}.'])
