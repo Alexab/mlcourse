@@ -126,7 +126,7 @@ def build(path=None, *, local=False):
                 f'[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]\n')
     version_src.write_text(attributes+'namespace MLCourse.Setup { static class BuildVersion { public const string Text="'
         +version+'", Python="'+NAME.split('-')[1].split('+')[0]+'"; } }',encoding='utf8')
-    setup_sources=[p for p in shared if p.name!='Launcher.cs']+sorted((SRC/'windows').glob('*.cs'))+[version_src]
+    setup_sources=[p for p in shared if p.name not in ('Launcher.cs','DpiBootstrap.cs')]+sorted((SRC/'windows').glob('*.cs'))+[version_src]
     payload=CACHE/'Payload.zip'
     with tarfile.open(runtime) as tar,zipfile.ZipFile(payload,'w',zipfile.ZIP_DEFLATED,compresslevel=4) as z:
         for member in tar:

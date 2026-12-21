@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
 using System.Windows.Forms;
@@ -13,18 +14,37 @@ namespace MLCourse.Setup
     {
         public const string Title="Установка ML Course";
 
+        [DllImport("user32.dll")]
+        static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+
+        [DllImport("user32.dll")]
+        static extern bool SetProcessDPIAware();
+
+        static void ConfigureDpi()
+        {
+            // Do not reload the downloaded EXE in a second AppDomain. Framework
+            // LoadFrom rejects an Internet-zone assembly before the wizard opens.
+            try
+            {
+                var perMonitorV2 = new IntPtr(-4);
+                if (SetProcessDpiAwarenessContext(perMonitorV2)) return;
+            }
+            catch (EntryPointNotFoundException) { } // Windows before 10 version 1703
+            SetProcessDPIAware();
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
-            int? configuredExit=DpiBootstrap.Run(args);
-            if (configuredExit.HasValue) return configuredExit.Value;
-            AppContext.SetSwitch("Switch.System.IO.BlockLongPaths",false);
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
             Options options=Options.Parse(args);
-            var s=new Session(options);
+            Session s=null;
             try
             {
+                AppContext.SetSwitch("Switch.System.IO.BlockLongPaths",false);
+                s=new Session(options);
+                ConfigureDpi();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
                 if (options.Errors.Count!=0)
                 {
                     if (!options.Quiet) MessageBox.Show(options.Errors[0]=="help"?Options.Help:string.Join("\n", options.Errors),Title);
@@ -37,8 +57,17 @@ namespace MLCourse.Setup
                     throw new ArgumentException("Для /local-links требуется явный каталог /dir.");
                 using (var mutex = new Mutex(false,@"Local\MLCourse-Setup"))
                 {
-                    try { if (!mutex.WaitOne(0)) return ExitCodes.Busy; }
-                    catch (AbandonedMutexException) { }
+                    bool acquired;
+                    try { acquired=mutex.WaitOne(0); }
+                    catch (AbandonedMutexException) { acquired=true; }
+                    if (!acquired)
+                    {
+                        const string message="Установщик ML Course уже открыт. Вернитесь в его окно или дождитесь завершения установки.";
+                        s.Log.Write(message);
+                        if (!options.Quiet && !options.Passive)
+                            MessageBox.Show(message,Title,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                        return ExitCodes.Busy;
+                    }
                     if (!options.Quiet && !options.Passive)
                     {
                         using(var wizard=new WizardForm(s)) { Application.Run(wizard); return wizard.ExitCode; }
@@ -60,8 +89,10 @@ namespace MLCourse.Setup
             catch(UpdateBlocked e) { s.Log.Write(e.Message);return e.Code; }
             catch(Exception e)
             {
-                s.Log.Write(e.ToString());
-                if (!options.Quiet) MessageBox.Show(e.Message+"\n"+s.Log.Path,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);
+                if (s!=null) s.Log.Write(e.ToString());
+                string message=e.Message;
+                if (s!=null && s.Log.Path!=null) message+="\nЖурнал установки: "+s.Log.Path;
+                if (!options.Quiet) MessageBox.Show(message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);
                 return ExitCodes.Error;
             }
         }

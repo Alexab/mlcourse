@@ -9,6 +9,7 @@ import re
 import time
 import tempfile
 import hashlib
+import shutil
 
 BASE=Path(__file__).resolve().parents[1]
 OUT=BASE/'dist'
@@ -30,10 +31,20 @@ def verify(variant):
     print(variant,sha,flush=True)
     env=dict(os.environ,PYTHONUTF8='1')
     logfile=BASE/'artifacts'/('setup-'+variant+'.log')
-    rc=subprocess.run([installer,'/log='+str(logfile),'/quiet','/local-links',f'/target:{target}'],creationflags=subprocess.CREATE_NO_WINDOW,
-                      env=env,timeout=600).returncode
-    if rc!=0:
-        raise RuntimeError(f'Exit {rc} '+logfile.read_text(encoding='utf-8-sig')[-2200:])
+    # Exercise the actual entry point with the Internet-zone mark browsers set.
+    # A local build or loading the form via reflection misses startup failures.
+    logfile.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='download-',dir=logfile.parent) as tmp:
+        download=Path(tmp)/installer.name
+        shutil.copyfile(installer,download)
+        zone=Path(str(download)+':Zone.Identifier')
+        zone.write_bytes(b'[ZoneTransfer]\r\nZoneId=3\r\n')
+        rc=subprocess.run([download,'/log='+str(logfile),'/quiet','/local-links',f'/target:{target}'],
+                          creationflags=subprocess.CREATE_NO_WINDOW,env=env,timeout=600).returncode
+        if rc!=0:
+            details=logfile.read_text(encoding='utf-8-sig')[-2200:] if logfile.exists() else 'No setup log'
+            raise RuntimeError(f'Exit {rc} (0x{rc & 0xffffffff:08x}) {details}')
+        assert b'ZoneId=3' in zone.read_bytes()
     folder=Path((target/'MLCourse-current.txt').read_text(encoding='utf-8-sig'))
     if 'last' in locals():
         assert folder!=last and (last/'python'/'python.exe').is_file()
