@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import hashlib
+import json
 from email.parser import BytesParser
 import subprocess
 import sys
@@ -53,7 +54,7 @@ def course_wheel(path=None):
             for key,source in package_files().items():
                 (src/key).parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(source,src/key)
-            for key in ('pyproject.toml','README.md'):
+            for key in ('pyproject.toml','README.md','MANIFEST.in','THIRD_PARTY_NOTICES.md'):
                 shutil.copyfile(ROOT/key,src/key)
             subprocess.run([sys.executable,'-m','build','--wheel','--no-isolation'],cwd=src,check=True)
             with zipfile.ZipFile(src/'dist'/name) as z:validate_course(z)
@@ -77,11 +78,33 @@ def course_wheel(path=None):
     return target,__version__
 
 
-def build(path=None):
+def published_wheel():
+    """Fetch exactly the universal wheel shipped for this checkout, never a newer release."""
+    sys.path.insert(0,str(ROOT))
+    from mlcourse import __version__
+    name=f'mlcourse-{__version__}-py3-none-any.whl'
+    with urllib.request.urlopen(f'https://pypi.org/pypi/mlcourse/{__version__}/json',timeout=30) as response:
+        release=json.load(response)
+    files=[f for f in release['urls'] if f['filename']==name and f['packagetype']=='bdist_wheel'
+           and not f.get('yanked')]
+    if len(files)!=1 or not files[0]['url'].startswith('https://files.pythonhosted.org/packages/'):
+        raise ValueError(f'No unique active wheel for {name} on PyPI')
+    file=files[0]
+    with tempfile.TemporaryDirectory(prefix='mlcourse-pypi-') as tmp:
+        path=Path(tmp)/name
+        with urllib.request.urlopen(file['url'],timeout=90) as response, path.open('wb') as stream:
+            shutil.copyfileobj(response,stream)
+        if digest(path)!=file['digests']['sha256']:
+            raise ValueError('PyPI wheel checksum mismatch')
+        print('PyPI',name,file['digests']['sha256'])
+        return course_wheel(path)
+
+
+def build(path=None, *, local=False):
     if sys.version_info[:2]!=(3,13) or sys.platform!='win32':raise SystemExit('Required: Windows x64, Python 3.13')
     CACHE.mkdir(exist_ok=True)
     OUT.mkdir(exist_ok=True)
-    wheel,version=course_wheel(path)
+    wheel,version=course_wheel(path) if path is not None or local else published_wheel()
     runtime=CACHE/NAME
     if not runtime.exists():urllib.request.urlretrieve(URL,runtime)
     if digest(runtime)!=SHA:raise ValueError('Runtime checksum')
@@ -98,7 +121,10 @@ def build(path=None):
     launcher=CACHE/'launcher.exe'
     compile_app(launcher,shared)
     version_src=CACHE/'BuildVersion.cs'
-    version_src.write_text('namespace MLCourse.Setup { static class BuildVersion { public const string Text="'
+    attributes=(f'[assembly: System.Reflection.AssemblyVersion("{version}.0")]\n'
+                f'[assembly: System.Reflection.AssemblyFileVersion("{version}.0")]\n'
+                f'[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]\n')
+    version_src.write_text(attributes+'namespace MLCourse.Setup { static class BuildVersion { public const string Text="'
         +version+'", Python="'+NAME.split('-')[1].split('+')[0]+'"; } }',encoding='utf8')
     setup_sources=[p for p in shared if p.name!='Launcher.cs']+sorted((SRC/'windows').glob('*.cs'))+[version_src]
     payload=CACHE/'Payload.zip'
@@ -129,5 +155,8 @@ def build(path=None):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--wheel',type=Path,help='Existing local mlcourse wheel')
-    build(parser.parse_args().wheel)
+    source=parser.add_mutually_exclusive_group()
+    source.add_argument('--wheel',type=Path,help='Use an explicit wheel instead of the release from PyPI')
+    source.add_argument('--local',action='store_true',help='Build from unpublished sources instead of PyPI')
+    args=parser.parse_args()
+    build(args.wheel,local=args.local)
