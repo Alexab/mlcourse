@@ -502,3 +502,6 @@ table.plain th,table.plain td{white-space:normal;overflow-wrap:break-word}
  .dagNode.compact{max-width:100%}
  .dagNode.compact span:last-child{white-space:normal;max-width:100%;overflow-wrap:anywhere}
 }
+
+.diagLine{align-items:center;gap:12px}.diagLine span{color:var(--muted);flex:1 1 320px}
+#dagMap h1{margin:0 0 6px}

@@ -26,9 +26,11 @@ def check(all_pages):
             page.goto(url+'home')
             page.wait_for_selector('.hero')
             page.wait_for_selector('#diagCard')
+            assert not page.locator('#dagMap').count()
+            page.screenshot(path=output/'home.png')
+            page.goto(url+'map')
             page.wait_for_selector('#dagMap .dagNode')
             assert page.locator('#dagMap .dagNode').count()==len(UNITS)
-            page.screenshot(path=output/'home.png')
             illustrations=[]
             for k in UNITS if all_pages else ['01.08','02.02','03.08','05.06','06.01','07.02','11.03','X.14','P.01']:
                 if k.endswith('.01'):print(k,flush=True)

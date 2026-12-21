@@ -15,6 +15,8 @@ const draftKey=aid=>'mlcourse.draft.'+aid
 history.scrollRestoration='manual'
 const titles=['Изучается','Первый расчёт','Практика выполнена','Освоено']
 const status=n=>n===-1?'Нужна повторная проверка':titles[n]||'Не начато'
+// Durations above 90 minutes read better in hours and minutes.
+const dur=m=>{m=Math.round(m);if(m<=90)return m+' мин';const h=Math.floor(m/60),r=m%60;return h+' ч'+(r?' '+r+' мин':'')}
 const pct=(n,total)=>`<div class="progress"><div style="width:${100*n/total}%"></div></div>`
 const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);note('katex',{msg:String(e.message).slice(0,300)});return esc(s)}}
 const box=s=>`<div class="mathbox" tabindex="0" title="Прокрутите длинную формулу или нажмите для увеличения">${formula(s)}</div>`
@@ -187,7 +189,7 @@ function inlineTerms(){
 function unit(id){return course.units.find(u=>u.id===id)}
 function line(u,where='lesson',target=null,annotate=false){
  let phase=course.progress[u.id]
- return `<a class="item ${current?.unit.id===u.id?'current':''}" href="${target||'#'+where+'/'+u.id}"><span class="num">${u.id}</span><span>${esc(u.title)}${annotate&&u.lead?`<span class="synopsis">${inline(u.lead)}</span>`:''}</span><small>${phase===3?'✓ ':''}${phase!=null?status(phase)+' · ':''}${u.minutes} мин</small></a>`
+ return `<a class="item ${current?.unit.id===u.id?'current':''}" href="${target||'#'+where+'/'+u.id}"><span class="num">${u.id}</span><span>${esc(u.title)}${annotate&&u.lead?`<span class="synopsis">${inline(u.lead)}</span>`:''}</span><small>${phase===3?'✓ ':''}${phase!=null?status(phase)+' · ':''}${dur(u.minutes)}</small></a>`
 }
 const group=m=>course.units.filter(u=>u.id.split('.')[0]===m)
 function spark(i){
@@ -238,9 +240,7 @@ function diagCardHtml(){
    <div class="row diagTopics"><small>Python/NumPy: ${b.python??0}/2</small><small>Линейная алгебра: ${b.linalg??0}/2</small><small>Вероятность: ${b.prob??0}/2</small></div></div>
    <div class="row"><a class="btn primary" href="#lesson/${esc(d.recommended)}">Начать с ${esc(d.recommended)} →</a><button type="button" id="openDiagnostic">Пройти снова</button></div></div>`
  }
- return `<div class="row spread"><div><div class="eyebrow">Входная диагностика</div>
- <p class="diagSummary">6 коротких вопросов по Python/NumPy, линейной алгебре и теории вероятностей подскажут, начать с модуля 00 или сразу с 01.01.</p></div>
- <div class="row"><button type="button" class="primary" id="openDiagnostic">Пройти диагностику</button><a class="btn" href="#lesson/00.01">С модуля 00.01</a></div></div>`
+ return `<div class="row spread diagLine"><span>С чего начать: шесть вопросов по Python, линейной алгебре и вероятности подскажут, нужен ли модуль 00.</span><button type="button" id="openDiagnostic">Пройти диагностику</button></div>`
 }
 async function openDiagnosticQuiz(){
  const data=await api('diagnostic')
@@ -287,7 +287,7 @@ async function openDiagnosticQuiz(){
 }
 function renderDagSection(host){
  const chapOrder=['00','01','02','03','04','05','06','07','08','11','X','P']
- const chapNames={'00':'Python и NumPy','01':'Введение','02':'Метрические','03':'Линейные','04':'SVM','05':'Логические','06':'Байес','07':'Кластеры и SSL','08':'Композиции','11':'Нейросети','X':'Углубление','P':'Лабораторные'}
+ const chapNames={'00':'Python и NumPy','01':'Введение','02':'Метрические','03':'Линейные','04':'SVM','05':'Логические','06':'Байес','07':'Кластеризация','08':'Композиции','11':'Нейросети','X':'Углубление','P':'Лабораторные'}
  const pos={
    '00':[20,22],'01':[20,112],'02':[184,22],'03':[184,112],'P':[184,206],
    '04':[348,112],'11':[348,206],'05':[512,112],'06':[672,112],'X':[672,206],
@@ -305,8 +305,8 @@ function renderDagSection(host){
  let activeChap='all'
  const states=course.units.map(unitState)
  const doneN=states.filter(s=>s==='done').length,readyN=states.filter(s=>s==='ready').length,lockedN=states.filter(s=>s==='locked').length
- host.innerHTML=`<div class="row spread"><div><h2>Карта зависимостей и прогресса (DAG)</h2><small>Освоено ${doneN} из ${course.units.length} · Готово к изучению: ${readyN} · Ждут пререквизитов: ${lockedN}</small></div>
- <div class="dagLegend"><span class="dagChip done">✓ Освоено</span><span class="dagChip ready">● Готово</span><span class="dagChip locked">○ Нужны пререквизиты</span></div></div>
+ host.innerHTML=`<div class="row spread"><div><h1>Карта курса</h1><p class="muted">Стрелка ведёт от занятия к тем, что на него опираются. Все занятия открыты; карта подсказывает удобный порядок.</p><small>Освоено ${doneN} из ${course.units.length} · Можно начинать: ${readyN} · Сначала пройти предыдущие: ${lockedN}</small></div>
+ <div class="dagLegend"><span class="dagChip done">✓ Освоено</span><span class="dagChip ready">● Можно начинать</span><span class="dagChip locked">○ Сначала предыдущие</span></div></div>
  <div class="dagOverviewWrap"><svg id="dagOverviewSvg" class="dagOverviewSvg" viewBox="0 0 960 278" role="img" aria-label="Схема зависимостей глав курса"></svg></div>
  <div class="row dagFilters" id="dagFilters"></div>
  <div id="dagBoardWrap" class="dagBoardWrap"><div id="dagBoard" class="dagBoard"></div></div>
@@ -403,7 +403,7 @@ function renderDagSection(host){
      const missing=(u?.requires||[]).filter(d=>course.progress[d]!==3)
      const explain=()=>{
        paint(uid)
-       if($('#dagHint'))$('#dagHint').textContent=`${uid} · ${u.title} — ${unitState(u)==='done'?'освоено':unitState(u)==='ready'?'готово к изучению':'нужны пререквизиты: '+(missing.join(', ')||'—')}`
+       if($('#dagHint'))$('#dagHint').textContent=`${uid} · ${u.title} — ${unitState(u)==='done'?'освоено':unitState(u)==='ready'?'можно начинать':'сначала пройти: '+(missing.join(', ')||'—')}`
      }
      el.onmouseenter=explain
      el.onfocus=explain
@@ -424,7 +424,7 @@ function renderDagSection(host){
        const chips=items.map(u=>{
          const st=unitState(u),reqs=(u.requires||[]).join(', ')
          const missing=(u.requires||[]).filter(d=>course.progress[d]!==3)
-         const tip=`${u.id} · ${u.title}${reqs?' · требует: '+reqs:''}${missing.length?' (не пройдены: '+missing.join(', ')+')':''}`
+         const tip=`${u.id} · ${u.title}${reqs?' · опирается на: '+reqs:''}${missing.length?' (не пройдены: '+missing.join(', ')+')':''}`
          return `<a class="dagNode compact state-${st}" data-unit="${u.id}" href="#lesson/${u.id}" title="${esc(tip)}"><span class="dagDot"></span><b>${u.id}</b><span>${esc(u.title)}</span></a>`
        }).join('')
        return `<div class="dagLane"><button type="button" class="dagLaneHead" data-open-chap="${m}"><strong>${m} · ${esc(chapNames[m])}</strong><small>${n}/${items.length}</small></button><div class="dagLaneNodes">${chips}</div></div>`
@@ -451,34 +451,35 @@ function renderDagSection(host){
      board.className='dagBoard is-chap'
      board.innerHTML=`<svg class="dagBoardSvg" aria-hidden="true"></svg><div class="dagCols">${cols.map(col=>`<div class="dagCol">${col.map(u=>{
        const st=unitState(u),ext=(u.requires||[]).filter(d=>!inSet.has(d))
-       return `<div class="dagCardCell">${ext.length?`<div class="dagExtReqs">${ext.map(d=>`<a class="dagExtLink ${course.progress[d]===3?'done':''}" href="#lesson/${d}" title="Внешний пререквизит ${d}">← ${d}</a>`).join('')}</div>`:''}<a class="dagNode detailed state-${st}" data-unit="${u.id}" href="#lesson/${u.id}"><div class="row spread"><b>${u.id}</b><small>${st==='done'?'✓ Освоено':st==='ready'?'Готово':'Закрыто'}</small></div><span>${esc(u.title)}</span><small class="muted">${u.minutes} мин</small></a></div>`
+       return `<div class="dagCardCell">${ext.length?`<div class="dagExtReqs">${ext.map(d=>`<a class="dagExtLink ${course.progress[d]===3?'done':''}" href="#lesson/${d}" title="Сначала пройти ${d}">← ${d}</a>`).join('')}</div>`:''}<a class="dagNode detailed state-${st}" data-unit="${u.id}" href="#lesson/${u.id}"><div class="row spread"><b>${u.id}</b><small>${st==='done'?'✓ Освоено':st==='ready'?'Можно начинать':'Сначала предыдущие'}</small></div><span>${esc(u.title)}</span><small class="muted">${dur(u.minutes)}</small></a></div>`
      }).join('')}</div>`).join('')}</div>`
      wireEdgeOverlay(board,edges)
    }
  }
  drawOverview();drawFilters();drawBoard()
 }
-function home(scrollTarget=null){
+function home(){
  let list=core(),done=list.filter(u=>course.progress[u.id]===3).length
  let next=list.find(u=>course.progress[u.id]!==3&&u.requires.every(d=>course.progress[d]===3))||list[0]
  let modules=[...new Set(list.map(u=>u.id.slice(0,2)))]
  root.innerHTML=`<div class="wrap"><section class="hero"><div><div class="eyebrow">Интерактивный курс　 /　${modules.length} лекций</div><h1>Машинное обучение</h1><p>Меняйте данные, вычисляйте прогноз и проверяйте свои гипотезы на работающих моделях.</p><a class="btn" href="#lesson/${next.id}">${done===list.length?'Повторить':Object.keys(course.progress).length?'Продолжить':'Начать курс'}　${next.id}　→</a></div>${hero()}</section>
  <section class="panel section diagCard" id="diagCard">${diagCardHtml()}</section>
- <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из ${list.length} · около ${num(Math.round(list.reduce((t,v)=>t+v.minutes,0)/6)/10)} ч</small><button id="openMap">Карта курса (DAG)</button><button id="routes">Маршруты по темам</button></div></div>
+ <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из ${list.length} · ${dur(list.reduce((t,v)=>t+v.minutes,0))}</small><a class="btn" href="#map">Карта курса</a><button id="routes">Маршруты по темам</button></div></div>
  <div class="grid">${modules.map((m,i)=>{
  let items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
- return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${items.reduce((x,v)=>x+v.minutes,0)} мин</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
+ return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${dur(items.reduce((x,v)=>x+v.minutes,0))}</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
  <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','X','P'].map(m=>{
    const items=group(m),n=items.filter(u=>course.progress[u.id]===3).length,mins=items.reduce((x,v)=>x+v.minutes,0)
-   return `<a class="card" href="${m==='P'?'#labs':'#chapter/'+m}"><div class="row spread"><span class="num">${m==='P'?'Практикум':m==='X'?'Углубление':'Старт · 00'}</span><small>${n} / ${items.length}</small></div><h3>${m==='P'?'Лабораторные работы':m==='X'?'Математика и углубление':m+' · '+items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} ${m==='P'?'работ':'зан.'} · ${mins} мин</small><small>${items.length?Math.round(100*n/items.length):0}%</small></div>${pct(n,items.length)}</div></a>`
+   return `<a class="card" href="${m==='P'?'#labs':'#chapter/'+m}"><div class="row spread"><span class="num">${m==='P'?'Лабораторные':m==='X'?'Углубление':'Старт · 00'}</span><small>${n} / ${items.length}</small></div><h3>${m==='P'?'Лабораторные работы':m==='X'?'Математика и углубление':m+' · '+items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} ${m==='P'?'работ':'зан.'} · ${dur(mins)}</small><small>${items.length?Math.round(100*n/items.length):0}%</small></div>${pct(n,items.length)}</div></a>`
  }).join('')}</div>
- <section class="panel section dagSection" id="dagMap"></section></div>`
+ </div>`
  if(lastRead) $('.hero>div').insertAdjacentHTML('beforeend',`<a class="resume" href="${esc(lastRead)}">К открытому занятию ${unit(lastRead.split('/')[1]).id} ↩</a>`)
  if($('#openDiagnostic'))$('#openDiagnostic').onclick=openDiagnosticQuiz
- $('#openMap').onclick=()=>$('#dagMap')?.scrollIntoView({behavior:'smooth',block:'start'})
  $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
+}
+function courseMap(){
+ root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><section class="panel section dagSection" id="dagMap"></section></div>`
  renderDagSection($('#dagMap'))
- if(scrollTarget==='map')$('#dagMap')?.scrollIntoView({block:'start'})
 }
 function chapter(m){
  const items=group(m)
@@ -492,8 +493,8 @@ function help(){
  root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Работа с курсом</h2>
  <p>Основное занятие состоит из двух частей «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее». «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
  <p>В занятиях с интерактивом перед ним сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение. Подсказка стоит у первого упоминания термина на странице.</p>
- <p>Сформулируйте ответ на вопрос в конце теории и раскройте «Сверить свой ответ». Практика начинается с тренировки. Запустите пример и измените параметр или решите короткую задачу до просмотра решения. Для зачёта выполните три задания и ответьте на два вопроса. В отдельных занятиях третье задание требует запустить исправленную функцию. Вводите числа с точкой или запятой. Подсказки открываются по одной. «Проверить» даёт пояснение к одному ответу. Для записи результата нажмите «Проверить всё и сохранить результат». Внизу практики можно получить другой вариант и сохранить наблюдения для отчёта. Дополнительные занятия завершаются записью наблюдения.</p>
- <p>Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
+ <p>Сформулируйте ответ на вопрос в конце теории и раскройте «Сверить свой ответ». Практика начинается с тренировки. Запустите пример и измените параметр или решите короткую задачу до просмотра решения. Для зачёта выполните три задания и ответьте на два вопроса. В отдельных занятиях третье задание требует запустить исправленную функцию. Вводите числа с точкой или запятой. Подсказки открываются по одной. «Проверить» даёт пояснение к одному ответу. Для записи результата нажмите «Проверить всё и сохранить результат». Внизу практики можно получить другой вариант и сохранить наблюдения для отчёта. Дополнительные занятия завершаются записью наблюдения и двумя вопросами на понимание.</p>
+ <p>На главной странице «Пройти диагностику» подскажет, с какого модуля начать, а «Карта курса» покажет, на какие занятия опирается каждое следующее. Все занятия открыты. Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
  <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Меню ⚙ содержит профиль, служебный журнал и выход из сервиса. Журнал записывает действия, ответы системы, ошибки и зависания страницы без текста программ и ответов; если что-то работает не так, скачайте его там и передайте преподавателю.</p>
  <h2>Словарь</h2><input id="search" placeholder="Например, отступ" aria-label="Поиск термина"><div id="terms"></div></div>
  <div class="panel"><h2>Данные и источники</h2>${Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')}<p><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a> · <a href="/notices">Уведомления</a> · <a href="/katex/LICENSE">KaTeX</a></p></div></div>`
@@ -542,7 +543,7 @@ async function navigate(){
  if(where!=='demo'&&document.fullscreenElement)await document.exitFullscreen()
  if(where==='cases')return applied(key)
  if(where==='labs')return chapter('P')
- if(where==='map')return home('map')
+ if(where==='map')return courseMap()
  if(where==='chapter'&&group(key).length)return chapter(key)
  if(where==='demo'&&!key)return demos()
  if(where==='help')return help()
@@ -1204,7 +1205,7 @@ async function openLesson(key,demo=false,newTry=false){
  root.innerHTML=`${directions(c)}<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
  <div class="row">${back?`<a id="lessonReturn" href="${esc(back)}">↩ Вернуться к ${unit(back.split('/')[1]).id}</a>`:''}
  ${itinerary(c).custom?`<a href="#${demo?'demo':'lesson'}/${key}">Выйти из маршрута</a>`:''}${demo?`<a class="btn" id="leaveDemo" href="${esc(lastRead||'#lesson/'+key)}">← ${lastRead?'К занятию '+lastRead.split('/')[1]:'Открыть занятие '+key}</a><button id="fullscreen">На весь экран</button>`:''}</div></div>
- <div class="row spread intro"><h1>${key}　${esc(u.title)}</h1><span class="muted" id="phase">${demo?'Демонстрация · без сохранения':status(course.progress[key])+' · '+u.minutes+' мин'}</span></div>
+ <div class="row spread intro"><h1>${key}　${esc(u.title)}</h1><span class="muted" id="phase">${demo?'Демонстрация · без сохранения':status(course.progress[key])+' · '+dur(u.minutes)}</span></div>
  <div class="study">${demo?'':`<aside id="rail" aria-label="Занятия раздела">${rail(c)}</aside>`}<div class="reading" tabindex="-1"><div class="panel">
  <div id="theory" data-page>
  ${!demo?`<details id="localContents"><summary>Разделы занятия</summary></details>`:''}
@@ -1291,7 +1292,7 @@ function goTab(name){
 function progress(c,values){
  course.progress=values
  if($('#rail')){$('#rail').innerHTML=rail(c);alignRail()}
- $('#phase').textContent=status(values[c.unit.id])+' · '+c.unit.minutes+' мин'
+ $('#phase').textContent=status(values[c.unit.id])+' · '+dur(c.unit.minutes)
 }
 function editor(c){
  const u=c.unit,required=u.tasks.find(q=>q.codeRequired)

@@ -111,9 +111,10 @@ def check():
             go('01.07')
             assert p.locator('#theory .toPractice').count()==1
             p.click('.toPractice')
-            p.once('dialog',lambda dialog:dialog.accept())
+            p.click('#another')
+            p.wait_for_selector('#dialog #dlgOk')
             with p.expect_response('**/api/new'):
-                p.click('#another')
+                p.click('#dialog #dlgOk')
             p.wait_for_selector('#another:visible')
             go('01.09')
             assert not p.locator('.lab,#insertLab').count()

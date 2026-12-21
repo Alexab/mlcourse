@@ -74,7 +74,8 @@ def main():
             for r in s['problems']:
                 print(r.get('t'),r['kind'],r.get('op') or r.get('what') or '',r.get('route') or r.get('unit') or '',str(r.get('msg') or r.get('action') or '')[:160].replace('\n',' '))
             for o in s['open']:
-                print('Открыт раздел без выхода:',o['route'],'с',o['since'],'последняя запись',o['last'],'действие',o['action'])
+                # The last run may still be going: an open section there is not yet a fault.
+                print('Последний открытый раздел:',o['route'],'с',o['since'],'последняя запись',o['last'],'последнее действие',o['action'] or 'нет')
     else:
         from .server import serve
         serve(ns.home,ns.port,not ns.no_browser and not ns.launcher_ready,fragment,ns.launcher_ready)

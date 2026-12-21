@@ -14,7 +14,9 @@ NAMES = {'00': 'Python и NumPy', 'X': 'Углубления', 'P': 'Лабор�
 
 
 def hours(m):
-    return f'{m//60} ч {m % 60} мин'
+    if m <= 90:
+        return f'{m} мин'
+    return f'{m//60} ч' + (f' {m % 60} мин' if m % 60 else '')
 
 
 def cell(text):
