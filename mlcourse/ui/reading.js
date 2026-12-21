@@ -74,17 +74,18 @@ export function compileExpr(src){
    return left
  }
  function parseMul(){
-   let left=parsePow()
+   let left=parseUnary()
    while(peek()?.t==='op'&&(peek().v==='*'||peek().v==='/')){
-     const op=next().v,right=parsePow(),prev=left
+     const op=next().v,right=parseUnary(),prev=left
      left=op==='*'?(x,p)=>prev(x,p)*right(x,p):(x,p)=>{const d=right(x,p);return d===0?0:prev(x,p)/d}
    }
    return left
  }
  function parsePow(){
-   let left=parseUnary()
+   // Exponentiation binds before a leading sign. The exponent may itself be signed.
+   const left=parsePrimary()
    if(peek()?.t==='op'&&(peek().v==='^'||peek().v==='**')){
-     next();const right=parsePow()
+     next();const right=parseUnary()
      return (x,p)=>Math.pow(left(x,p),right(x,p))
    }
    return left
@@ -93,7 +94,7 @@ export function compileExpr(src){
    if(match('op','+'))return parseUnary()
    if(match('op','-')){const r=parseUnary();return (x,p)=>-r(x,p)}
    if(match('op','!')){const r=parseUnary();return (x,p)=>r(x,p)?0:1}
-   return parsePrimary()
+   return parsePow()
  }
  function parsePrimary(){
    const tk=peek()

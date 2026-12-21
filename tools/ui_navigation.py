@@ -66,7 +66,9 @@ def check():
                 assert p.locator('#found a').count()==1,pos
                 if pos=='05/51':
                     assert 'скрытый' in p.inner_text('#found')
-                p.click(f'#found a[href="#lesson/{dest}"]')
+                suffix='/s09-54' if pos=='09/54' else ''
+                p.click(f'#found a[href="#lesson/{dest}{suffix}"]')
+                if suffix:assert '09/54' in p.inner_text('#slideTask')
                 lesson(dest)
             p.click('#contents')
             p.fill('#findLesson','07/')

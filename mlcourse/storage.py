@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .courseware import UNITS, revision, code, questions
+from .problems import BANK
 from .state_lock import StateLock
 
 
@@ -142,7 +143,10 @@ class Store:
                     body=desired
                     db.execute('INSERT OR REPLACE INTO drafts VALUES(?,?,?)',(a['id'],version,json.dumps(body,ensure_ascii=False)))
                     if 'note' in body:
-                        db.execute("UPDATE attempts SET note=? WHERE id=? AND phase<3",(str(body['note'])[:6000],a['id']))
+                        # An observation is editable after a quiz. A submitted lab or
+                        # reflection keeps its graded text until explicit resubmission.
+                        db.execute("UPDATE attempts SET note=? WHERE id=? AND (phase<3 OR ?)",
+                                   (str(body['note'])[:6000],a['id'],a['unit'] in BANK))
             return dict(owner=owner,version=version,draft=body)
 
     def start_run(self,item,a,check):

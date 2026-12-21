@@ -1,4 +1,5 @@
 """Check in-flow diagrams and return positions using a disposable student profile."""
+from math import exp
 from tools.reading import visit
 from mlcourse.courseware import READING
 
@@ -11,6 +12,21 @@ def check():
         for k,r in READING.items():
             if 'figures' not in r:continue
             go(k)
+            if k=='07.07':
+                computed=p.evaluate('''async () => {
+                    const {compileExpr}=await import('/reading.js')
+                    return ['-x^2','(-x)^2','2^-2','2^3^2'].map(s=>compileExpr(s)(3))
+                }''')
+                assert computed==[-9,9,0.25,512]
+                widget=p.locator('[data-figure="som_decay"]')
+                curves=widget.locator('polyline').evaluate_all('''lines=>lines.map(l=>
+                    [...l.points].map(point=>(160-point.y)/145))''')
+                assert len(curves)==2
+                for curve,sigma in zip(curves,[1.5,0.6]):
+                    assert len(curve)>1
+                    for i,y in enumerate(curve):
+                        x=4*i/(len(curve)-1)
+                        assert abs(y-exp(-x*x/(2*sigma*sigma)))<1e-6,(i,y)
             assert p.locator('#insertLab .lab').count()==1
             assert p.locator('#localContents button').count()>=3
             p.click('#localContents summary')
