@@ -1,13 +1,17 @@
 """Deterministic educational experiments. Replaying a prefix restores all states."""
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
 REGISTRY = {}
+_POE_PATH = Path(__file__).resolve().parents[1] / 'course' / 'poe.json'
+POE = json.loads(_POE_PATH.read_text(encoding='utf8')) if _POE_PATH.exists() else {}
 
 # Axis meanings are part of the exported figure, also in the offline report.
 AXES = {
@@ -107,8 +111,10 @@ class Experiment:
         s = self.restore(state)
         rng = np.random.default_rng(s['seed'])
         model = self.calc(rng,s['t'],s['edits'],**s['params'])
-        if self.unit=='09.04':
+        if self.unit=='03.13' and s['params'].get('view')==2:
             model['axes']=('Номер строки','Ответ y')
+        elif 'axes' in model:
+            pass
         elif self.calc.__name__ in AXES:
             model['axes']=AXES[self.calc.__name__]
         elif 'heat' in model or 'ids' in model:
@@ -118,14 +124,8 @@ class Experiment:
         if self.unit=='11.03':
             for key in ('½Hⱼⱼwⱼ²','С линейным членом','ΔL при удалении'):
                 model['metrics'].pop(key,None)
-        if self.unit in ('04.01','04.02'):
-            # Defer the dual coefficients and KKT constraints until 04.03.
-            model['title']='Ширина разделяющей полосы' if self.unit=='04.01' else 'Нарушение и цена ошибки'
-            model['summary']='Синее кольцо отмечает выбранную точку. Отступ M меньше единицы означает нарушение ξ = 1 − M. В режиме «Своя» длина нормали равна единице.'
-            model['metrics']={k:x for k,x in model['metrics'].items() if k in ('Ширина','Функционал','M','ξ')}
-            model['columns']=model['columns'][:4]
-            model['rows']=[row[:4] for row in model['rows']]
-            model['emphasis']=[row[2] for row in model['rows']]
+        if self.unit in POE and 'poe' not in model:
+            model['poe']=POE[self.unit]
         if 'stepLimit' in model:
             model['stepLimit']=min(self.steps,max(0,int(model['stepLimit'])))
             if s['t']>model['stepLimit']:
@@ -135,16 +135,13 @@ class Experiment:
 
 # Shared calculation engines should still open on the topic of the lesson.
 PRESETS = {
-    '03.02':dict(mode=1,eta=.17,batch=4), '04.02':dict(outlier=-1), '04.05':dict(kind=2),
-    '02.05':dict(mode=1),'03.03':dict(mode=2,noise=0,eta=.12),'03.04':dict(mode=4,eta=.3),
-    '03.08':dict(mode=1),'06.06':dict(mode=0),
-    '07.08':dict(mode=1),'08.04':dict(kind=1),'11.04':dict(drop=0,train=0),'11.05':dict(drop=.5,train=1),
-    '11.08':dict(mode=0),'11.10':dict(mode=2),
-    '05.01':dict(kind=0), '06.02':dict(cost=5), '06.08':dict(rho=.95),
-    '07.02':dict(shape=0,start=1), '07.05':dict(labels=8,compare=1), '08.05':dict(kind=1),
-    '08.06':dict(m=2), '09.08':dict(mode=2), 'X.09':dict(n=1,m=2,boot=0,depth=10),
+    '04.05':dict(kind=2),
+    '02.05':dict(mode=1),
+    '11.09':dict(mode=0),
+    '05.01':dict(kind=0), '06.02':dict(cost=5),
+    '07.02':dict(shape=0,start=1), '07.08':dict(labels=8,compare=1),
+    '05.07':dict(n=1,m=2,boot=0,depth=10),
     'X.02':dict(kind=0), 'X.07':dict(kind=0), 'X.10':dict(right=1), 'X.12':dict(obs=1), 'X.13':dict(kind=0),
-    'X.18':dict(mix=1), 'X.22':dict(bn=1,drop=0),
 }
 
 

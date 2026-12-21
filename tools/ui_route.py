@@ -7,19 +7,24 @@ from pathlib import Path
 import tempfile
 import sqlite3
 import time
+import sys
 import subprocess
 import ast
 from contextlib import closing
 from playwright.sync_api import sync_playwright
-from mlcourse import problems
+from mlcourse import problems, choices
 from mlcourse.courseware import UNITS
 
 
 def check():
     out=Path('artifacts')
     latest=out/'MLCourse Класс № 3 Offline'/'MLCourse-current.txt'
-    folder=Path(latest.read_text(encoding='utf-8-sig'))
+    from_source='--source' in sys.argv
+    folder=Path(__file__).resolve().parents[1] if from_source else Path(latest.read_text(encoding='utf-8-sig'))
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
+        # A ready profile skips the first-start form.
+        (Path(home)/'progress').mkdir(parents=True)
+        (Path(home)/'progress'/'profile.json').write_text('{"name": "Проверка маршрута", "email": ""}',encoding='utf8')
         browser=pw.chromium.launch()
         page=browser.new_page(viewport=dict(width=1440,height=900))
         page.set_default_timeout(30000)
@@ -27,13 +32,13 @@ def check():
         page.on('pageerror',lambda e:failures.append(str(e)))
         page.on('console',lambda msg:failures.append(msg.text) if msg.type in ('warning','error') else None)
         page.route('https://**',lambda route:route.abort())
-        cmd=[folder/'python'/'python.exe','-I','-X','utf8','-m','mlcourse','--home',home,'--no-browser']
+        cmd=([sys.executable] if from_source else [folder/'python'/'python.exe','-I'])+['-X','utf8','-m','mlcourse','--home',home,'--no-browser']
         with subprocess.Popen(cmd,cwd=folder,encoding='utf8',stdout=subprocess.PIPE) as p:
             try:
                 url=p.stdout.readline().strip().split('#')[0]+'#'
                 print('Testing',folder,flush=True)
                 def tab(name):
-                    page.wait_for_selector('#formula .katex',state='attached')
+                    page.wait_for_selector('#source',state='attached')
                     page.locator(f'[data-tab="{name}"]').click()
                     page.wait_for_selector(f'[data-page][id="{name}"]:visible')
                 times=[]
@@ -44,7 +49,7 @@ def check():
                     with closing(sqlite3.connect(Path(home)/'progress'/'learn-v6.sqlite')) as db:
                         seed=db.execute('SELECT seed FROM attempts WHERE unit=? AND active=1',(k,)).fetchone()[0]
                     if k in problems.CODE:
-                        tab('code')
+                        tab('tasks')
                         src=page.input_value('#source')
                         page.fill('#source',src.replace('result = None','result = '+problems.BANK[k][1][2][1]))
                         start=time.perf_counter()
@@ -55,6 +60,8 @@ def check():
                     for i in range(2 if k in problems.CODE else 3):
                         answer=problems.problem(k,seed,i)[1]
                         page.fill('#answer'+str(i),f'{answer:.5f}')
+                    for i,j in choices.correct(k,seed).items():
+                        page.check(f'input[name=choice{i}][value="{j}"]')
                     page.click('#submit')
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
                     if k.endswith('.01'):print('Passed',k,flush=True)
@@ -66,8 +73,13 @@ def check():
                     if item['route']!='extra':continue
                     page.goto(url+'lesson/'+k)
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
+                    with closing(sqlite3.connect(Path(home)/'progress'/'learn-v6.sqlite')) as db:
+                        seed=db.execute('SELECT seed FROM attempts WHERE unit=? AND active=1',(k,)).fetchone()[0]
                     print('Extra',k,flush=True)
-                    tab('notes')
+                    tab('tasks')
+                    if choices.BANK.get(k):
+                        for i,j in choices.correct(k,seed).items():
+                            page.check(f'input[name=choice{i}][value="{j}"]')
                     page.fill('#note','Синтетическая запись для проверки сохранения курса '+k)
                     page.click('#reflect')
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
@@ -80,11 +92,18 @@ def check():
                     k=f'P.{i:02d}'
                     page.goto(url+'lesson/'+k)
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
-                    tab('code')
+                    tab('tasks')
                     src=page.input_value('#source')
                     page.fill('#source',src.replace('return None',body))
                     page.click('#assess')
-                    page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")',timeout=65000)
+                    page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Практика выполнена")',timeout=65000)
+                    page.fill('#labDataset','Синтетические и учебные данные')
+                    page.fill('#labMetric','Accuracy / MSE')
+                    page.fill('#labValue','0.96')
+                    page.fill('#labBaseline','Эталонное решение 0.96')
+                    page.fill('#note',f'Лабораторная работа {k}: проведена проверка функции solve и сравнение с библиотечным ориентиром.')
+                    page.click('#labSubmit')
+                    page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
                 print('12/12 lab functions',flush=True)
                 page.goto(url+'history')
                 page.get_by_text(f'Попытки · {len(UNITS)}',exact=True).wait_for()
@@ -92,7 +111,7 @@ def check():
                 page.click('#exit')
                 p.wait(timeout=12)
                 assert p.returncode==0
-                print('36/36 extra, browser diagnostics',failures)
+                print(sum(u['route']=='extra' for u in UNITS.values()),'extra, browser diagnostics',failures)
                 assert not failures
             except Exception:
                 print(page.url,failures,flush=True)

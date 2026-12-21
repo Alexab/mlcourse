@@ -1,4 +1,5 @@
 """Check in-flow diagrams and return positions using a disposable student profile."""
+from math import exp
 from tools.reading import visit
 from mlcourse.courseware import READING
 
@@ -11,6 +12,21 @@ def check():
         for k,r in READING.items():
             if 'figures' not in r:continue
             go(k)
+            if k=='07.07':
+                computed=p.evaluate('''async () => {
+                    const {compileExpr}=await import('/reading.js')
+                    return ['-x^2','(-x)^2','2^-2','2^3^2'].map(s=>compileExpr(s)(3))
+                }''')
+                assert computed==[-9,9,0.25,512]
+                widget=p.locator('[data-figure="som_decay"]')
+                curves=widget.locator('polyline').evaluate_all('''lines=>lines.map(l=>
+                    [...l.points].map(point=>(160-point.y)/145))''')
+                assert len(curves)==2
+                for curve,sigma in zip(curves,[1.5,0.6]):
+                    assert len(curve)>1
+                    for i,y in enumerate(curve):
+                        x=4*i/(len(curve)-1)
+                        assert abs(y-exp(-x*x/(2*sigma*sigma)))<1e-6,(i,y)
             assert p.locator('#insertLab .lab').count()==1
             assert p.locator('#localContents button').count()>=3
             p.click('#localContents summary')
@@ -34,27 +50,28 @@ def check():
                 for _ in range(2): p.locator('.mini input').press('ArrowRight')
                 assert p.locator('.gauge b').first.evaluate('el=>el.style.width')=='25%'
             if k=='11.10':
-                for _ in range(5): p.locator('.mini input').press('ArrowRight')
-                bars=p.locator('.gauge .signed b').evaluate_all(
+                for _ in range(5): p.locator('[data-figure=gru] input').press('ArrowRight')
+                bars=p.locator('[data-figure=gru] .gauge .signed b').evaluate_all(
                     'els=>els.map(el=>[parseFloat(el.style.marginLeft),parseFloat(el.style.width)])')
                 assert bars[0][0]==50 and bars[1][0]<50 and bars[2][1]==0,bars
             if k=='05.03':
                 p.locator('[data-figure=entropy] input').press('End')
                 assert p.input_value('[data-figure=partition] input')=='1'
-            p.click('#toPlot')
+            p.evaluate("document.querySelector('.lab').scrollIntoView({block:'start'})")
             y=p.evaluate('scrollY')
             p.click('#zoom')
             assert p.locator('main.full .lab').is_visible()
             p.click('#zoom')
             assert abs(p.evaluate('scrollY')-y)<4,k
             if k=='11.10':
-                p.click('#rail [data-quick=code]')
-                p.wait_for_selector('#source')
-                p.click('#contents')
-                p.click('dialog [data-quick=theory]')
+                def switch(name):
+                    b=p.locator(f'[data-tab={name}]').bounding_box()
+                    p.mouse.click(b['x']+b['width']/2,b['y']+b['height']/2)
+                switch('tasks')
+                p.wait_for_selector('#tasks .task')
+                switch('theory')
                 assert abs(p.evaluate('scrollY')-y)<4
-                p.click('#references')
-                assert p.locator('dialog a[href*="gru.html"]').count()==1
+                assert p.locator('#theory .sources a').count()>=1
         assert not errors,errors[:5]
     print(count,'in-text illustrations, endpoints, zoom and table of contents OK')
 

@@ -1,12 +1,15 @@
 """Acceptance checks that use real controls of the local course, with temporary data."""
 from pathlib import Path
+import sqlite3
 import tempfile
 import threading
 import json
+from contextlib import closing
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
+from mlcourse import choices
 from mlcourse.server import create_server
-from mlcourse.problems import problem
+from mlcourse.problems import BANK, problem
 
 
 def check():
@@ -14,6 +17,7 @@ def check():
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as home,sync_playwright() as pw:
         server=create_server(Path(home))
+        server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
         threading.Thread(target=server.serve_forever,daemon=True).start()
         store=server.service.store
         url=f'http://127.0.0.1:{server.server_port}/#'
@@ -34,7 +38,7 @@ def check():
             assert page.locator('#metrics').is_hidden()
             page.click('#reset')
             page.click('#conceal')
-            page.select_option('select[data-key=mode]','1')
+            page.select_option('select[data-key=mode]','2')
             page.locator('#metrics').get_by_text('A',exact=True).wait_for()
             download('#exportData','scene.json')
             page.click('#reset')
@@ -43,7 +47,7 @@ def check():
             page.locator('#metrics').get_by_text('A',exact=True).wait_for()
             assert store.progress()=={}
             page.goto(url+'lesson/02.02')
-            page.wait_for_selector('#another')
+            page.wait_for_selector('#another',state='attached')
             page.select_option('#editMode','A')
             page.locator('svg.edit').click(position={'x':220,'y':210})
             page.wait_for_function('()=>document.querySelectorAll(".dot").length===4')
@@ -51,28 +55,37 @@ def check():
             page.wait_for_function('()=>document.querySelectorAll(".dot").length===3')
             page.click('#predict')
             page.click('[data-v="0"]')
-            page.click('#compareNow')
             page.wait_for_selector('#differences tr')
-            page.once("dialog",lambda d:d.accept('Мой опыт'))
+            page.wait_for_selector('#judgement button[data-explain]')
+            page.click('#judgement button[data-explain="0"]')
+            page.wait_for_selector('#explainOutcome p.feedback')
             page.click('#pin')
+            page.wait_for_selector('#dialog #dlgInput')
+            page.fill('#dlgInput','Мой опыт')
+            page.click('#dlgOk')
             page.wait_for_function('()=>document.querySelector("#pinA")?.textContent.includes("Мой опыт")')
             tab('tasks')
+            page.wait_for_selector('.py-editor .py-gutter .py-ln')
             page.click('[data-hint="0"]')
             page.wait_for_selector('#hint0 .note')
             a=store.attempt('02.02')
             for i in [0,1]:
                 val=problem('02.02',a['seed'],i)[1]
                 page.fill('#answer'+str(i),f'{val:.5f}'.replace('.',','))
-            tab('code')
             src=page.input_value('#source')
-            page.fill('#source',src.replace('result = None','result = b*c/(b+c)'))
+            assert page.locator('.py-gutter .py-ln').count()==len(src.split('\n'))
+            page.fill('#source',src.replace('result = None','result = '+BANK['02.02'][1][2][1]))
             page.click('#run')
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("Готово")')
             tab('tasks')
+            from mlcourse.choices import correct
+            for i,j in correct('02.02',a['seed']).items():
+                page.check(f'input[name=choice{i}][value="{j}"]')
             page.click('#submit')
             page.wait_for_selector('#result2.feedback:not(.bad)')
+            page.wait_for_selector('#why1.feedback:not(.bad)')
             assert store.progress()['02.02']==3
-            tab('notes')
+            tab('tasks')
             page.fill('#note','Сохранение при повторном входе <примечание>')
             page.click('#writeNote')
             page.goto(url+'history')
@@ -91,30 +104,45 @@ def check():
             a=json.loads((out/'filtered.json').read_text(encoding='utf8'))
             assert 'code' not in a['attempts'][0] and 'note' not in a['attempts'][0]
             page.goto(url+'lesson/02.02')
-            page.wait_for_selector('#another')
-            tab('notes')
+            page.wait_for_selector('#another',state='attached')
+            tab('tasks')
             assert 'Сохранение' in page.input_value('#note')
-            page.goto(url+'lesson/09.01')
+            page.goto(url+'lesson/X.25')
             page.wait_for_selector('#reflect',state='attached')
-            tab('notes')
+            with closing(sqlite3.connect(Path(home)/'progress'/'learn-v6.sqlite')) as db:
+                x25_seed=db.execute("SELECT seed FROM attempts WHERE unit='X.25' AND active=1").fetchone()[0]
+            tab('tasks')
+            for i,j in choices.correct('X.25',x25_seed).items():
+                page.check(f'input[name=choice{i}][value="{j}"]')
             page.fill('#note','Ошибка после переноса прямой заметно увеличилась')
             page.click('#reflect')
             page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')
             page.goto(url+'cases')
             page.wait_for_selector('#estimate')
+            page.fill('[data-case-q="q1"]','27')
+            page.check('input[name="case_q_q2"][value="0"]')
+            page.click('#caseCheckBtn')
+            page.wait_for_selector('#caseCheckStatus:not(.bad)')
+            assert 'Все ответы по набору верны' in page.locator('#caseCheckStatus').inner_text()
             page.click('#estimate')
             page.wait_for_selector('#caseResult .matrix')
+            page.wait_for_selector('#caseHistory table')
             assert '2712' in page.locator('#caseResult').inner_text()
             page.select_option('#dataset','meter')
             page.select_option('#estimator','qda')
             page.click('#estimate')
             page.wait_for_selector('#caseResult .warn')
             download('#caseSave','comparison.json')
-            page.goto(url+'lesson/11.06')
-            page.wait_for_selector('.pixel')
-            page.once("dialog",lambda d:d.accept('0,35'))
-            page.locator('.pixel').first.click()
-            page.wait_for_function('()=>document.querySelector(".pixel").textContent==="0,35"')
+            page.goto(url+'lesson/11.07')
+            page.wait_for_selector('.pixel-brush')
+            before_px=page.locator('.pixel-brush').first.text_content()
+            page.locator('.pixel-brush').first.click()
+            page.wait_for_function('(prev)=>document.querySelector(".pixel-brush").textContent!==prev',arg=before_px)
+            page.locator('.pixel:not(.pixel-brush)').first.click()
+            page.wait_for_selector('#dialog #dlgInput')
+            page.fill('#dlgInput','0,35')
+            page.click('#dlgOk')
+            page.wait_for_function('()=>document.querySelector(".pixel:not(.pixel-brush)").textContent==="0,35"')
             page.goto(url+'lesson/07.02')
             page.wait_for_selector('option[value="center0"]',state='attached')
             page.select_option('#editMode','center0')
@@ -133,28 +161,32 @@ def check():
             page.wait_for_selector('#undo:enabled')
             page.click('#undo')
             page.click('#reset')
-            page.select_option('[data-key=mode]','1')
+            page.select_option('[data-key=mode]','2')
             page.locator('#metrics').get_by_text('A',exact=True).wait_for()
-            tab('tasks')
-            page.click('#tryBonus')
-            page.wait_for_selector('#bonusResult.feedback:not(.bad)')
-            page.goto(url+'lesson/01.03')
+            page.locator('.lab #tryBonus').click()
+            page.wait_for_selector('.lab #bonusResult.feedback:not(.bad)')
+            assert 'Выполнено ✓' in page.locator('.lab #liveBonus').inner_text()
+            page.goto(url+'lesson/01.04')
             page.wait_for_selector('[data-key=slope]')
+            assert page.locator('#knobs label:not([hidden])').count()<=3
             page.press('[data-key=slope]','ArrowRight')
             page.wait_for_function('()=>document.querySelector("#val-slope").value==="0,85"')
+            if page.is_visible('#moreKnobs summary'):
+                page.click('#moreKnobs summary')
+                page.wait_for_selector('[data-key=noise]')
             tab('tasks')
             for n in (33,44):
                 page.fill('#answer0',str(n));page.click('#submit')
                 page.wait_for_selector('#result0.bad')
-            page.goto(url+'lesson/01.01')
+            page.goto(url+'lesson/01.08')
             page.wait_for_selector('[data-key=front]')
-            tab('code')
+            tab('tasks')
             page.fill('#source','import time\ntime.sleep(15)')
             page.click('#run')
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("Выполняется")')
             page.click('#lessonNext')
             page.wait_for_function('()=>document.querySelector("#toast").textContent.includes("Остановите программу")')
-            assert page.url.endswith('#lesson/01.01')
+            assert page.url.endswith('#lesson/01.08')
             page.click('#halt')
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("Остановлено")')
             page.fill('#source','1/0')
@@ -162,7 +194,15 @@ def check():
             page.wait_for_function('()=>document.querySelector("#console").textContent.includes("ZeroDivisionError")')
             # A traceback may be streamed before the child process exits.
             page.wait_for_selector('#run:enabled')
-            page.goto(url+'demo/03.07')
+            page.wait_for_selector('#tracebackBar:not([hidden]) #tbJumpBtn')
+            page.wait_for_selector('.py-line.is-error[data-line="1"]')
+            page.click('#tbJumpBtn')
+            page.fill('#source','import matplotlib.pyplot as plt\nplt.plot([0,1],[0,1])\nplt.savefig("flow_plot.png")')
+            page.click('#run')
+            page.wait_for_function('()=>document.querySelector("#console").textContent.includes("Готово")')
+            page.wait_for_selector('#labPlots:not([hidden]) img')
+            assert page.locator('#labPlots img').evaluate('el=>el.complete && el.naturalWidth>0')
+            page.goto(url+'demo/03.08')
             page.wait_for_selector('#fullscreen')
             page.click('#fullscreen')
             page.wait_for_function('()=>!!document.fullscreenElement')
@@ -170,21 +210,37 @@ def check():
             page.wait_for_function('()=>!document.fullscreenElement')
             for w,h in [(1920,1080),(1366,768),(960,740),(390,844)]:
                 page.set_viewport_size(dict(width=w,height=h))
-                for k,sel in [('home','.hero'),('lesson/03.07','#another'),('lesson/11.06','.matrix'),('demo/11.03','#reveal')]:
-                    page.goto(url+k);page.wait_for_selector(sel)
+                for k,sel in [('home','.hero'),('lesson/03.08','#another'),('lesson/11.07','.matrix'),('demo/11.03','#reveal')]:
+                    page.goto(url+k)
+                    if sel=='#another':
+                        page.wait_for_selector('#another',state='attached')
+                        tab('tasks')
+                    page.wait_for_selector(sel)
                     width=page.evaluate('document.documentElement.scrollWidth')
                     if width>w+1:errors.append(('overflow',k,w,width))
                     if w==390:page.screenshot(path=out/('mobile-'+k.replace('/','-')+'.png'))
             page.goto(url+'home')
             page.wait_for_selector('.hero')
-            page.click('#options')
-            page.locator('#dialog summary').click()
-            page.once('dialog',lambda d:d.accept())
-            page.click('#clean')
+            page.wait_for_selector('#diagCard #openDiagnostic')
+            page.click('a[href="#map"]')
+            page.wait_for_selector('#dagMap .dagNode')
+            page.goto(url+'home')
+            page.wait_for_selector('#diagCard #openDiagnostic')
+            page.click('#openDiagnostic')
+            page.wait_for_selector('#diagForm')
+            page.click('#diagCancel')
             page.wait_for_selector('#dialog',state='hidden')
             page.click('#options')
-            page.once('dialog',lambda d:d.accept('СБРОС'))
+            page.locator('#dialog summary').click()
+            page.click('#clean')
+            page.wait_for_selector('#dialog #dlgOk')
+            page.click('#dlgOk')
+            page.wait_for_selector('#dialog',state='hidden')
+            page.click('#options')
             page.click('#clear')
+            page.wait_for_selector('#dialog #dlgInput')
+            page.fill('#dlgInput','СБРОС')
+            page.click('#dlgOk')
             page.wait_for_selector('#dialog',state='hidden')
             assert store.progress()=={} and len(list((store.home/'backups').glob('*.sqlite')))==1
             print('External requests / browser errors / overflow',errors)

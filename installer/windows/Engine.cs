@@ -138,7 +138,7 @@ namespace MLCourse.Setup
                 if (drive.AvailableFreeSpace<1024L*1024*1024)
                     throw new IOException("Для подготовки новой версии необходимо не менее 1 ГиБ.");
                 File.WriteAllText(Path.Combine(dir,".mlcourse-runtime"),r.InstallId);
-                stage(5,"Распаковка MLCourse "+r.Version);
+                stage(5,"Распаковка ML Course "+r.Version);
                 Extract(dir,p.OwnPython,cancel);
                 r.LockSha256=Hash(Path.Combine(dir,"requirements.lock"));
                 if (!p.OwnPython)
@@ -165,10 +165,19 @@ namespace MLCourse.Setup
                 Python(r.Python,dir,s.Log,cancel,"-m","mlcourse","doctor");
                 Python(r.Python,dir,s.Log,cancel,"-c","from mlcourse.courseware import model; print(model('01.01').evaluate({})['title']); import matplotlib");
                 r.LastValidation=DateTime.UtcNow.ToString("o");
-                stage(93,"Переключение запуска и ярлыков");
-                if (LearnTrayControl.IsRunning(r.LauncherExe))
-                    throw new IOException("Завершите MLCourse через значок в области уведомлений.");
-                Switch(s,r,old);
+                stage(93,"Сохранение работы и завершение ML Course");
+                using (var guard=new Mutex(false,@"Local\MLCourse-Switch-"+r.InstallId))
+                {
+                    try { if (!guard.WaitOne(3000)) throw new UpdateBlocked("Идёт другое обновление.",9); }
+                    catch(AbandonedMutexException) { }
+                    try
+                    {
+                        UpdateSession.Stop(old,s.Options.Quiet || s.Options.Passive,cancel,s.Log.Write);
+                        progress(96,"Переключение запуска и ярлыков");
+                        Switch(s,r,old);
+                    }
+                    finally { guard.ReleaseMutex(); }
+                }
                 active=true;
                 if (p.ResetProgress)
                 {
@@ -180,7 +189,7 @@ namespace MLCourse.Setup
                     }
                     catch(Exception) { p.ResetMessage="Сброс не подтверждён. Проверьте журнал и резервные копии."; }
                 }
-                s.Log.Write("Установлен MLCourse "+r.Version+" в "+dir);
+                s.Log.Write("Установлен ML Course "+r.Version+" в "+dir);
                 try { File.Copy(s.Log.Path,Path.Combine(dir,"install.log"),true); } catch (IOException) { }
                 progress(100,"Готово");
                 return r;
@@ -224,7 +233,7 @@ namespace MLCourse.Setup
                     tx.TrackRegistry(r);
                     using(var key=(r.AllUsers?Registry.LocalMachine:Registry.CurrentUser).CreateSubKey(Uninstaller.ArpPath))
                     {
-                        key.SetValue("DisplayName","MLCourse — Машинное обучение");
+                        key.SetValue("DisplayName","ML Course — Машинное обучение");
                         key.SetValue("DisplayVersion",r.Version);
                         key.SetValue("InstallLocation",r.ProgramDir);
                         key.SetValue("DisplayIcon",r.LauncherExe+",0");
@@ -248,7 +257,7 @@ namespace MLCourse.Setup
         static void Link(InstallSwitch tx,InstallRecord r,string dir,string name,string command)
         {
             Directory.CreateDirectory(dir);
-            string link=Path.Combine(dir,"MLCourse — "+name+".lnk");
+            string link=Path.Combine(dir,"ML Course — "+name+".lnk");
             tx.TrackFile(link);
             Type type=Type.GetTypeFromProgID("WScript.Shell");
             object shell=Activator.CreateInstance(type);

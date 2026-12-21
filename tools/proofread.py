@@ -52,13 +52,13 @@ def main():
             page.evaluate("document.fonts.ready")
             data['body']=capture(page,dest,'body','#theory','.takeaway')
             # Include an early step before fast convergence and the class transition in LDA/QDA.
-            lim=int(page.get_attribute('#step','max'))
+            lim=int(page.get_attribute('#step','max')) if page.locator('#step').count() else 0
             extra = {1} if lim>2 else set()
-            if key in ('06.06','06.07','06.08'): extra.add(22)
+            if key in ('06.08','06.07','06.09'): extra.add(22)
             if key=='03.02': extra.add(8)
             if key in ('P.06','P.08','P.02','P.01'): extra.add(2)
-            if key in ('P.11','11.03','X.21'): extra.update([2,3,4])
-            if key in ('X.21','X.23'): extra.add(4)
+            if key in ('P.11','11.03','11.05'): extra.update([2,3,4])
+            if key in ('11.05','X.23'): extra.add(4)
             if key=='X.08':
                 # Missingness is seed-dependent. Choose a row that actually uses a surrogate.
                 missing=page.evaluate("""()=>[...document.querySelectorAll('#computation tr')].filter(r=>r.querySelector('td')).findIndex(r=>r.cells[2]?.innerText.trim()==='1')""")
@@ -68,12 +68,11 @@ def main():
                     page.eval_on_selector('#step',"""(s,t)=>{window.oldFrame=document.querySelector('#graphic').firstElementChild;s.value=t;s.dispatchEvent(new Event('input',{bubbles:true}))}""",step)
                     page.wait_for_function("t=>window.oldFrame!==document.querySelector('#graphic').firstElementChild && +document.querySelector('#step').value===Math.min(t,+document.querySelector('#step').max)",arg=step)
                     data[f's{step}_']=capture(page,dest,f's{step}_','.frame','#graphic')
-            page.click('[data-tab=code]')
+            page.click('[data-tab=tasks]')
             page.wait_for_function("document.querySelector('#source')?.value?.length")
             page.eval_on_selector('#source','e=>e.style.height=(e.scrollHeight+6)+"px"')
             page.evaluate('scrollTo(0,0)')
-            data['code']=capture(page,dest,'code','#code','#source')
-            page.click('[data-tab=tasks]')
+            data['code']=capture(page,dest,'code','#pythonBox','#source')
             page.evaluate('scrollTo(0,0)')
             data['tasks']=capture(page,dest,'tasks','#tasks')
             (dest/'index.json').write_text(json.dumps(data))
@@ -91,7 +90,7 @@ def variations():
     with visit() as (page,go):
         for key in UNITS:
             figures=READING[key].get('figures',[])
-            if not figures and key!='X.09':
+            if not figures and key!='05.07':
                 continue
             go(key)
             dest=out/key
@@ -102,8 +101,8 @@ def variations():
                 selector=f'[data-figure="{name}"]'
                 page.eval_on_selector(selector+' input',"""(s,t)=>{s.value=t;s.dispatchEvent(new Event('input',{bubbles:true}))}""",settings[name])
                 data[name]=capture(page,dest,name,selector)
-            if key in ('X.09','03.08'):
-                name,values=('alpha',[.015,.15]) if key=='X.09' else ('mode',[2,1])
+            if key in ('05.07','03.09'):
+                name,values=('alpha',[.015,.15]) if key=='05.07' else ('mode',[2,1])
                 for i,v in enumerate(values):
                     page.evaluate("window.oldFrame=document.querySelector('#graphic').firstElementChild")
                     selector=f'[data-key="{name}"]'
@@ -124,13 +123,13 @@ def calculations():
     with visit() as (page,go):
         for key in sys.argv[2:] or UNITS:
             go(key)
-            limit = int(page.get_attribute('#step','max'))
+            limit = int(page.get_attribute('#step','max')) if page.locator('#step').count() else 0
             if not limit:
                 continue
             step = max(1,limit//2)
             if key in ('07.01','07.02','P.07'):
                 step = 1
-            if key in ('11.03','X.21','P.11'):
+            if key in ('11.03','11.05','P.11'):
                 step = min(4,limit)
             dest = out/key
             dest.mkdir(exist_ok=True,parents=True)

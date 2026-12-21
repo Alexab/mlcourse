@@ -9,6 +9,7 @@ from contextlib import contextmanager
 def visit():
     with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
         server=create_server(Path(h))
+        server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
         threading.Thread(target=server.serve_forever,daemon=True).start()
         b=pw.chromium.launch()
         p=b.new_page(viewport=dict(width=1366,height=768))
@@ -16,7 +17,7 @@ def visit():
         def go(k):
             p.goto(f'http://127.0.0.1:{server.server_port}/#lesson/'+k)
             p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
-            p.wait_for_selector('#formula .katex')
+            p.wait_for_selector('#formula .katex' if UNITS[k].get('interactive',True) else '#explanation table')
             p.evaluate('document.fonts.ready')
         try:yield p,go
         finally:
@@ -60,10 +61,9 @@ def audit():
                     p.set_viewport_size(dict(width=w,height=h))
                     data['width'][w]=dict(wide=wide(),overflow=p.evaluate('document.documentElement.scrollWidth>innerWidth'))
             data['frames']=collect_plots(p,folder)
-            for tab in ['code','tasks','notes']:
-                p.click('[data-tab='+tab+']')
-                if tab=='code':p.wait_for_selector('#source')
-                p.screenshot(path=folder/(tab+'.jpg'),full_page=True,quality=78)
+            p.click('[data-tab=tasks]')
+            p.wait_for_selector('#source')
+            p.screenshot(path=folder/'tasks.jpg',full_page=True,quality=78)
             data['diagnostics']=errors[:]
             errors.clear()
             (folder/'check.json').write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
@@ -72,6 +72,7 @@ def audit():
     print('Totals',len(stats),'wide',sum(bool(s['formulas']) for s in stats.values()),'errors',[(k,v['diagnostics']) for k,v in stats.items() if v['diagnostics']])
     sheets(dest)
 def collect_plots(p,folder):
+    if not p.locator('#step').count():return []
     # Exclude floating toolbar overlays from element captures only. Full-page
     # captures retain the student's actual viewport, text and navigation.
     original=p.viewport_size

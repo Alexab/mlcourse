@@ -1,59 +1,97 @@
 import {illustration,setupFigures} from './reading.js'
 import {illustrate} from './derivations.js'
 import {frame} from './steps.js'
-import {esc,num,charts,table,color,surface} from './plots.js'
+import {esc,num,charts,renderCharts,cartesian,isIsometric,table,color,surface} from './plots.js'
+import {note,enter,apiCall,changeView,leave,flush} from './journal.js'
+import {mountEditor,parseTraceback} from './editor.js'
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
-let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,toastTimer,serial=0
-const deepening={
- '01.01':'00.01','01.02':'00.02 00.03 P.01','01.03':'09.01 09.02','01.04':'00.04 X.17','01.06':'P.01',
- '02.01':'X.01','02.02':'P.02','02.03':'P.02','02.04':'X.02','02.05':'X.03','02.07':'X.02 09.07',
- '03.01':'09.06','03.02':'X.03 P.03','03.05':'X.03','03.06':'P.03','03.07':'X.04 X.20 P.03','03.09':'X.06','03.10':'09.03 09.04 X.19',
- '04.01':'X.05','04.02':'X.05','04.03':'X.05','04.04':'P.04','04.05':'X.06 P.04','04.07':'09.08 P.08',
- '05.01':'X.07','05.02':'X.07','05.04':'X.08 X.10','05.05':'X.09 P.05','05.06':'X.17 P.05',
- '06.01':'X.11','06.02':'X.11','06.03':'X.12 P.06','06.04':'X.02','06.05':'X.12 09.01','06.08':'09.05 X.19',
- '07.01':'X.13','07.02':'X.14 X.15 P.07','07.03':'X.13','07.04':'X.13','07.05':'X.13 P.09','07.06':'P.09','07.07':'X.04 P.09',
- '08.01':'X.18','08.02':'X.16 P.10','08.03':'P.10','08.05':'X.16 P.10','08.06':'X.17',
- '11.01':'X.23','11.02':'P.11','11.03':'X.21 P.11','11.04':'X.22','11.06':'P.12','11.07':'X.24 P.12','11.08':'X.23','11.11':'X.24',
-}
+let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,sceneAbort,toastTimer,serial=0,renderSeq=0
 const views=new Map(),backlinks=new Map()
-let lastRead,restoreReading=false,navEpoch=0
+// The ravine runs along x: looking across it keeps the floor and the path in view.
+const VIEW_ANGLE=64
+let lastRead,restoreReading=false,navEpoch=0,cachedPrintCss=null
+const draftKey=c=>['mlcourse.draft.v2',c.owner,c.unit.id,c.attempt.revision,c.attempt.id].join('.')
 history.scrollRestoration='manual'
 const titles=['Изучается','Первый расчёт','Практика выполнена','Освоено']
 const status=n=>n===-1?'Нужна повторная проверка':titles[n]||'Не начато'
+// Durations above 90 minutes read better in hours and minutes.
+const dur=m=>{m=Math.round(m);if(m<=90)return m+' мин';const h=Math.floor(m/60),r=m%60;return h+' ч'+(r?' '+r+' мин':'')}
 const pct=(n,total)=>`<div class="progress"><div style="width:${100*n/total}%"></div></div>`
-const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);return esc(s)}}
+const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);note('katex',{msg:String(e.message).slice(0,300)});return esc(s)}}
 const box=s=>`<div class="mathbox" tabindex="0" title="Прокрутите длинную формулу или нажмите для увеличения">${formula(s)}</div>`
-const inline=s=>s.split(/\$([^$\n]+)\$/g).map((part,i)=>i%2?formula(part,false):esc(part).replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')).join('')
+const inline=s=>s.split(/\$([^$\n]+)\$/g).map((part,i)=>i%2?formula(part,false):esc(part).replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/`?(#cases\/([a-z0-9_]+))`?/gi,'<a href="$1">$1</a>')).join('')
 function paper(s){
- const body=[],snippet=[]
+ const body=[],snippet=[],items=[],rows=[]
  function flush(){
    if(snippet.length)body.push('<pre class="script"><code>'+esc(snippet.splice(0).join('\n'))+'</code></pre>')
+   if(items.length)body.push('<ul class="points">'+items.splice(0).map(i=>'<li>'+inline(i)+'</li>').join('')+'</ul>')
+   if(rows.length){
+     const cells=r=>{
+       const parts=['']
+       let quote=''
+       for(const atom of r.slice(1).replace(/\|$/,'').match(/\\.|./gu)||[]){
+         if(atom==='$'||atom==='`')quote=quote===atom?'':quote||atom
+         if(atom==='|'&&!quote)parts.push('')
+         else parts[parts.length-1]+=atom
+       }
+       return parts.map(x=>x.trim())
+     }
+     const [head,...rest]=rows.splice(0).filter(r=>!/^\|[\s:|-]+\|$/.test(r)).map(cells)
+     body.push('<div class="tablewrap"><table class="plain"><thead><tr>'+head.map(h=>'<th>'+inline(h)+'</th>').join('')+'</tr></thead><tbody>'+
+       rest.map(r=>'<tr>'+r.map(x=>'<td>'+inline(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>')
+   }
  }
  for(const l of s.split('\n')){
    if(l.startsWith('@@')){snippet.push(l.slice(2));continue}
+   if(l.startsWith('- ')&&!rows.length){if(snippet.length)flush();items.push(l.slice(2));continue}
+   if(l.startsWith('|')&&!items.length){if(snippet.length)flush();rows.push(l);continue}
    flush()
-   if(l)body.push(l.startsWith('$$')?box(l.slice(2).replace(/\$\$$/,'')):l.startsWith('### ')?'<h3>'+esc(l.slice(4))+'</h3>':'<p>'+inline(l)+'</p>')
+   if(l.startsWith('%% ')){
+     const [name,caption='']=l.slice(3).split(' | ')
+     body.push(`<figure class="sketch"><img src="fig/${encodeURIComponent(name.trim())}.svg" alt="${esc(caption)}"><figcaption>${inline(caption)}</figcaption></figure>`)
+     continue
+   }
+   if(l)body.push(l.startsWith('$$')?box(l.slice(2).replace(/\$\$$/,'')):l.startsWith('### ')?'<h3>'+inline(l.slice(4))+'</h3>':'<p>'+inline(l)+'</p>')
  }
  flush()
  return body.join('')
 }
+function selfCheck(title,question,answer){
+ return `<div class="selfcheck"><strong>${esc(title)}</strong><p>${inline(question)}</p>
+ <details class="reason"><summary>Сверить свой ответ</summary><p>${inline(answer)}</p></details></div>`
+}
 function derivation(d){
- return `<details class="derivation"><summary><span>Разбор</span> ${esc(d.title)}</summary>
+ return `<section class="derivation"><h3>${esc(d.title)}</h3>
  ${paper(d.body)}
- <div class="selfcheck"><strong>Проверьте себя</strong><p>${inline(d.question)}</p>
- <details class="reason"><summary>Разобрать ответ</summary><p>${inline(d.answer)}</p></details></div>
- </details>`
+ ${selfCheck('Вопрос к разделу',d.question,d.answer)}</section>`
 }
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,5500)}
-async function api(op,b={}){
- let res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'})
- let data=await res.json()
- if(data.error||!res.ok)throw Error(data.error||'Ошибка сервиса')
+async function api(op,b={},opts={}){
+ apiCall(op)
+ let res,data
+ try{
+   res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'||op==='update-page'||op==='draft'&&JSON.stringify(b).length<16000,signal:opts.signal})
+   data=await res.json()
+ }catch(e){
+   if(e.name==='AbortError'){e.logged=true;throw e}
+   note('api-error',{op,msg:'Нет связи с сервисом: '+e.message});e.logged=true;throw e
+ }
+ if(data.error||!res.ok){
+   const e=Error(data.error||'Ошибка сервиса');e.logged=true
+   note('api-error',{op,status:res.status,msg:e.message.slice(0,300)})
+   throw e
+ }
  return data
 }
-function call(op,body={},c=current){return api(op,{unit:c.unit.id,aid:c.attempt.id,...body})}
-window.addEventListener('unhandledrejection',e=>{toast(e.reason.message);console.error(e.reason)})
+async function call(op,body={},c=current,opts={}){
+ if(['check','reflection','run','save'].includes(op)&&!await flushDraft(c)){
+   if(c.conflict)compareDraft(c)
+   throw Error('Сначала подтвердите сохранение черновика.')
+ }
+ return api(op,{unit:c.unit.id,aid:c.attempt.id,profileId:c.owner,...body},opts)
+}
+window.addEventListener('unhandledrejection',e=>{if(e.reason?.name==='AbortError')return;toast(e.reason.message);console.error(e.reason)})
 function download(name,data,type='application/json'){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
@@ -63,32 +101,110 @@ function modal(title,html){
  if(!dlg.open)dlg.showModal()
  dlg.querySelectorAll('a[href^="#"]').forEach(a=>a.onclick=()=>dlg.close())
 }
+function uiConfirm(title,msg,okLabel='Продолжить'){
+ return new Promise(resolve=>{
+   let settled=false
+   const finish=val=>{
+     if(settled)return
+     settled=true;dlg.oncancel=null
+     if(dlg.open)dlg.close()
+     resolve(val)
+   }
+   dlg.innerHTML=`<form class="dlgForm"><h2>${esc(title)}</h2><p>${esc(msg)}</p><div class="row dlgActions"><button type="submit" class="primary" id="dlgOk">${esc(okLabel)}</button><button type="button" id="dlgCancel">Отмена</button></div></form>`
+   dlg.oncancel=e=>{e.preventDefault();finish(false)}
+   $('#dlgCancel').onclick=()=>finish(false)
+   $('.dlgForm').onsubmit=e=>{e.preventDefault();finish(true)}
+   if(!dlg.open)dlg.showModal()
+   $('#dlgOk').focus()
+ })
+}
+function uiPrompt(title,msg,defaultVal='',validator=null,okLabel='Сохранить'){
+ return new Promise(resolve=>{
+   let settled=false
+   const finish=val=>{
+     if(settled)return
+     settled=true;dlg.oncancel=null
+     if(dlg.open)dlg.close()
+     resolve(val)
+   }
+   dlg.innerHTML=`<form class="dlgForm"><h2>${esc(title)}</h2><p>${esc(msg)}</p><input id="dlgInput" value="${esc(defaultVal)}"><p id="dlgError" class="feedback bad" role="status" hidden></p><div class="row dlgActions"><button type="submit" class="primary" id="dlgOk">${esc(okLabel)}</button><button type="button" id="dlgCancel">Отмена</button></div></form>`
+   dlg.oncancel=e=>{e.preventDefault();finish(null)}
+   $('#dlgCancel').onclick=()=>finish(null)
+   $('.dlgForm').onsubmit=e=>{
+     e.preventDefault()
+     const val=$('#dlgInput').value
+     const err=validator?validator(val):''
+     if(err){$('#dlgError').textContent=err;$('#dlgError').hidden=false;$('#dlgInput').focus();return}
+     finish(val)
+   }
+   if(!dlg.open)dlg.showModal()
+   const inp=$('#dlgInput');inp.focus();inp.select()
+ })
+}
 // Annotate only prose, never formula markup, code, existing links or form labels.
+let compiledGlossary=null
+function glossaryMatcher(){
+ if(compiledGlossary)return compiledGlossary
+ const forms=Array.isArray(course.glossaryForms)&&course.glossaryForms.length
+   ?[...course.glossaryForms].sort((a,b)=>(b.words-a.words)||(b.length-a.length)||a.term.localeCompare(b.term))
+   :Object.keys(course.glossary).map(term=>({
+     term,
+     pattern:term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+'),
+     words:term.trim().split(/\s+/).length,
+     length:term.length
+   })).sort((a,b)=>(b.words-a.words)||(b.length-a.length))
+ const entries=[]
+ for(const f of forms){
+   try{
+     entries.push({term:f.term,pattern:f.pattern,exactRe:new RegExp('^(?:'+f.pattern+')$','iu')})
+   }catch(e){console.warn('glossary regex',f.term,e)}
+ }
+ const combinedRe=entries.length
+   ?new RegExp('(?<![\\p{L}\\d])(?:'+entries.map(v=>v.pattern).join('|')+')(?![\\p{L}\\d])','giu')
+   :null
+ compiledGlossary={entries,combinedRe}
+ return compiledGlossary
+}
 function inlineTerms(){
- const lookup=new Map(Object.keys(course.glossary).map(k=>[k.toLocaleLowerCase('ru'),k]))
- for(const block of all('#theory .lead,#explanation p,#tasks p')){
+ const {entries,combinedRe}=glossaryMatcher()
+ if(!combinedRe)return
+ // A term opens its definition once per page; later occurrences stay plain text.
+ const seen={theory:new Set(),tasks:new Set()}
+ for(const block of all('#theory .lead,#explanation p,#explanation li,#explanation td,.derivation p,.takeaway p,#tasks p')){
+   const page=block.closest('[data-page]')?.id==='tasks'?seen.tasks:seen.theory
    const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT)
    const nodes=[]
-   while(walker.nextNode())if(!walker.currentNode.parentElement.closest('button,a,pre,code,.katex,strong'))nodes.push(walker.currentNode)
+   while(walker.nextNode())if(!walker.currentNode.parentElement.closest('button,a,pre,code,.katex,.definition'))nodes.push(walker.currentNode)
    for(const node of nodes){
-     const parts=node.data.split(/([\p{L}\d]+(?:-[\p{L}\d]+)*)/gu)
-     const linked=parts.map((word,i)=>{
-       const key=i%2&&lookup.get(word.toLocaleLowerCase('ru'))
-       if(!key)return word
+     const text=node.data
+     combinedRe.lastIndex=0
+     let m,last=0,changed=false
+     const out=[]
+     while((m=combinedRe.exec(text))!==null){
+       const matched=m[0]
+       const entry=entries.find(e=>e.exactRe.test(matched))
+       if(!entry||page.has(entry.term))continue
+       page.add(entry.term)
+       if(m.index>last)out.push(text.slice(last,m.index))
        const el=document.createElement('button')
-       el.type='button';el.className='definition';el.textContent=word
-       el.title='Открыть определение · '+key
-       el.onclick=()=>modal(key,'<p>'+inline(course.glossary[key])+'</p>')
-       return el
-     })
-     if(linked.some(x=>typeof x!=='string'))node.replaceWith(...linked)
+       el.type='button';el.className='definition';el.textContent=matched
+       el.title='Открыть определение · '+entry.term
+       el.onclick=()=>modal(entry.term,'<p>'+inline(course.glossary[entry.term])+'</p>')
+       out.push(el)
+       last=m.index+matched.length
+       changed=true
+     }
+     if(changed){
+       if(last<text.length)out.push(text.slice(last))
+       node.replaceWith(...out)
+     }
    }
  }
 }
 function unit(id){return course.units.find(u=>u.id===id)}
-function line(u,where='lesson',target=null){
+function line(u,where='lesson',target=null,annotate=false){
  let phase=course.progress[u.id]
- return `<a class="item ${current?.unit.id===u.id?'current':''}" href="${target||'#'+where+'/'+u.id}"><span class="num">${u.id}</span><span>${esc(u.title)}</span><small>${phase===3?'✓ ':''}${phase!=null?status(phase)+' · ':''}${u.minutes} мин</small></a>`
+ return `<a class="item ${current?.unit.id===u.id?'current':''}" href="${target||'#'+where+'/'+u.id}"><span class="num">${u.id}</span><span>${esc(u.title)}${annotate&&u.lead?`<span class="synopsis">${inline(u.lead)}</span>`:''}</span><small>${phase===3?'✓ ':''}${phase!=null?status(phase)+' · ':''}${dur(u.minutes)}</small></a>`
 }
 const group=m=>course.units.filter(u=>u.id.split('.')[0]===m)
 function spark(i){
@@ -123,61 +239,329 @@ function hero(){
  return `<svg viewBox="0 0 450 280" aria-hidden="true"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 32V0H32" fill="none" stroke="#fff" opacity=".12"/></pattern></defs><rect width="450" height="280" fill="url(#grid)"/>${dots}<path fill="none" stroke="#f9faf3" stroke-width="3" d="M0 217 C96 217 98 87 195 87 S290 217 390 217 Q425 217 450 185"/><g stroke="#c1f3c9" stroke-width="1.4" fill="none"><circle cx="266" cy="127" r="44"/><circle cx="266" cy="127" r="67" stroke-dasharray="4 5"/></g><path d="M255 127h22M266 116v22" stroke="white" stroke-width="3"/></svg>`
 }
 const core=()=>course.units.filter(u=>u.route==='core')
+const diagInline=s=>String(s||'').split(/(`[^`]+`)/g).map((seg,i)=>i%2?`<code>${esc(seg.slice(1,-1))}</code>`:inline(seg)).join('')
+function unitState(u){
+ if(course.progress[u.id]===3)return 'done'
+ if((u.requires||[]).every(d=>course.progress[d]===3))return 'ready'
+ return 'locked'
+}
+function diagCardHtml(){
+ const d=course.diagnostic
+ if(d?.completed){
+   const b=d.breakdown||{},rec=unit(d.recommended)
+   return `<div class="row spread"><div><div class="eyebrow">Входная диагностика</div>
+   <div class="row"><span class="diagBadge">${d.score} из ${d.total}</span><span class="diagRecBadge">Рекомендуемый старт: ${esc(d.recommended)}${rec?' · '+esc(rec.title):''}</span></div>
+   <p class="muted diagSummary">${esc(d.summary||'')}</p>
+   <div class="row diagTopics"><small>Python/NumPy: ${b.python??0}/2</small><small>Линейная алгебра: ${b.linalg??0}/2</small><small>Вероятность: ${b.prob??0}/2</small></div></div>
+   <div class="row"><a class="btn primary" href="#lesson/${esc(d.recommended)}">Начать с ${esc(d.recommended)} →</a><button type="button" id="openDiagnostic">Пройти снова</button></div></div>`
+ }
+ return `<div class="row spread diagLine"><span>С чего начать: шесть вопросов по Python, линейной алгебре и вероятности подскажут, нужен ли модуль 00.</span><button type="button" id="openDiagnostic">Пройти диагностику</button></div>`
+}
+async function openDiagnosticQuiz(){
+ const data=await api('diagnostic')
+ const qs=data.questions||[],prev=data.diagnostic||course.diagnostic
+ const topicBadge={python:'Python и NumPy',linalg:'Линейная алгебра',prob:'Вероятность'}
+ modal('Входная диагностика · 6 вопросов',`<form id="diagForm" class="stack">
+ ${prev?.completed?`<details><summary>Предыдущая попытка · ${prev.score} из ${prev.total}</summary>${qs.map(q=>`<p>${diagInline(q.question)} — ${diagInline(q.options[prev.answers[q.id]]||'Пропущен')}</p>`).join('')}</details>`:''}
+ <p class="muted">Ответьте на 6 вопросов без калькулятора. По итогам система порекомендует стартовый модуль.</p>
+ ${qs.map((q,i)=>`<div class="task choice diagQ"><strong>${i+1}. <span class="diagTopicTag">${esc(q.topicTitle||topicBadge[q.topic]||'')}</span> ${diagInline(q.question)}</strong>
+ <div class="stack">${q.options.map((_,idx)=>{const j=(idx+[1,0,3,2,0,2][i%6])%q.options.length,o=q.options[j];return `<label><input type="radio" name="diag_${esc(q.id)}" value="${j}"><span>${diagInline(o)}</span></label>`}).join('')}</div>
+ <div id="diagWhy_${esc(q.id)}" class="feedback" role="status"></div></div>`).join('')}
+ <div id="diagOutcome" role="status"></div>
+ <div class="row"><button type="submit" class="primary" id="diagSubmit">Получить рекомендацию</button><button type="button" id="diagCancel">Закрыть</button></div></form>`)
+ $('#diagCancel').onclick=()=>dlg.close()
+ $('#diagForm').onsubmit=async e=>{
+   e.preventDefault()
+   const answers={}
+   let missing=false
+   for(const q of qs){
+     const picked=$(`input[name="diag_${q.id}"]:checked`)?.value
+     const whyEl=$(`#diagWhy_${q.id}`)
+     if(picked==null){
+       missing=true
+       if(whyEl){whyEl.className='feedback bad';whyEl.textContent='Выберите один из вариантов.'}
+     }else{
+       answers[q.id]=Number(picked)
+       if(whyEl){whyEl.className='feedback';whyEl.textContent=''}
+     }
+   }
+   if(missing){
+     $('#diagOutcome').innerHTML='<p class="feedback bad">Ответьте на все 6 вопросов.</p>'
+     return
+   }
+   const res=await api('diagnostic',{answers})
+   course.diagnostic=res.diagnostic
+   qs.forEach((q,i)=>{
+     const ok=Boolean(res.verdict?.[i]),whyEl=$(`#diagWhy_${q.id}`)
+     if(whyEl){whyEl.className='feedback'+(ok?'':' bad');whyEl.innerHTML=(ok?'✓ ':'')+diagInline(res.why?.[i]||'')}
+   })
+   const d=res.diagnostic
+   $('#diagOutcome').innerHTML=`<div class="note"><strong>Результат: ${d.score} из ${d.total} · Рекомендовано начать с ${esc(d.recommended)}</strong><p>${esc(d.summary)}</p><div class="row"><a class="btn primary" href="#lesson/${esc(d.recommended)}">Перейти к ${esc(d.recommended)} →</a><a href="#lesson/03.13">Матрицы</a><a href="#lesson/06.01">Вероятности</a></div></div>`
+   all('#diagOutcome a').forEach(el=>el.onclick=()=>dlg.close())
+   if($('#diagCard')){$('#diagCard').innerHTML=diagCardHtml();if($('#openDiagnostic'))$('#openDiagnostic').onclick=openDiagnosticQuiz}
+ }
+}
+function renderDagSection(host){
+ const chapOrder=['00','01','02','03','04','05','06','07','08','11','X','P']
+ const chapNames={'00':'Python и NumPy','01':'Введение','02':'Метрические','03':'Линейные','04':'SVM','05':'Логические','06':'Байес','07':'Кластеризация','08':'Композиции','11':'Нейросети','X':'Углубление','P':'Лабораторные'}
+ const pos={
+   '00':[20,22],'01':[20,112],'02':[184,22],'03':[184,112],'P':[184,206],
+   '04':[348,112],'11':[348,206],'05':[512,112],'06':[672,112],'X':[672,206],
+   '07':[826,54],'08':[826,156]
+ }
+ const W=122,H=52
+ const chapEdges=new Set()
+ for(const u of course.units){
+   const to=u.id.split('.')[0]
+   for(const d of (u.requires||[])){
+     const fr=d.split('.')[0]
+     if(fr!==to&&pos[fr]&&pos[to])chapEdges.add(fr+'>'+to)
+   }
+ }
+ let activeChap='all'
+ const states=course.units.map(unitState)
+ const doneN=states.filter(s=>s==='done').length,readyN=states.filter(s=>s==='ready').length,lockedN=states.filter(s=>s==='locked').length
+ host.innerHTML=`<div class="row spread"><div><h1>Карта курса</h1><p class="muted">Стрелка ведёт от занятия к тем, что на него опираются. Все занятия открыты; карта подсказывает удобный порядок.</p><small>Освоено ${doneN} из ${course.units.length} · Можно начинать: ${readyN} · Сначала пройти предыдущие: ${lockedN}</small></div>
+ <div class="dagLegend"><span class="dagChip done">✓ Освоено</span><span class="dagChip ready">● Можно начинать</span><span class="dagChip locked">○ Сначала предыдущие</span></div></div>
+ <div class="dagOverviewWrap"><svg id="dagOverviewSvg" class="dagOverviewSvg" viewBox="0 0 960 278" role="img" aria-label="Схема зависимостей глав курса"></svg></div>
+ <div class="row dagFilters" id="dagFilters"></div>
+ <div id="dagBoardWrap" class="dagBoardWrap"><div id="dagBoard" class="dagBoard"></div></div>
+ <p id="dagHint" class="muted compact">Нажмите на главу вверху или на узел занятия ниже, чтобы перейти к нему; наведение подсвечивает связи.</p>`
+
+ const drawOverview=()=>{
+   const svg=$('#dagOverviewSvg')
+   if(!svg)return
+   const edgePaths=[...chapEdges].map(e=>{
+     const [a,b]=e.split('>'),[x1,y1]=pos[a],[x2,y2]=pos[b]
+     const aux=b==='P'||b==='X'
+     let sx=x1+W,sy=y1+H/2,tx=x2,ty=y2+H/2
+     if(x1===x2){sx=x1+W/2;tx=x2+W/2;sy=y1<y2?y1+H:y1;ty=y1<y2?y2:y2+H}
+     else if(x1>x2){sx=x1+W/2;sy=y1+H;tx=x2+W/2;ty=y2}
+     const cx1=sx+(tx-sx)*0.45,cx2=tx-(tx-sx)*0.45
+     return `<path class="dagChapEdge ${aux?'aux':''}" d="M${sx} ${sy} C${cx1} ${sy} ${cx2} ${ty} ${tx} ${ty}" marker-end="url(#dagArrow)"/>`
+   }).join('')
+   const nodes=chapOrder.map(m=>{
+     const items=group(m),[x,y]=pos[m]
+     const n=items.filter(u=>course.progress[u.id]===3).length
+     const hasReady=items.some(u=>unitState(u)==='ready')
+     const st=n===items.length&&items.length?'done':(hasReady||n>0)?'ready':'locked'
+     const fillW=items.length?Math.round((W-16)*n/items.length):0
+     const sel=activeChap===m
+     return `<g class="dagChapNode state-${st} ${sel?'is-selected':''}" data-chap="${m}" tabindex="0" role="button" aria-label="Глава ${m} ${esc(chapNames[m])}, освоено ${n} из ${items.length}">
+       <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="10"/>
+       <text x="${x+9}" y="${y+18}" class="dagChapId">${m} · ${n}/${items.length}</text>
+       <text x="${x+9}" y="${y+34}" class="dagChapTitle">${esc(chapNames[m])}</text>
+       <rect x="${x+8}" y="${y+41}" width="${W-16}" height="4" rx="2" class="dagBarBg"/>
+       <rect x="${x+8}" y="${y+41}" width="${fillW}" height="4" rx="2" class="dagBarFg"/>
+     </g>`
+   }).join('')
+   svg.innerHTML=`<defs><marker id="dagArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#6d8c86"/></marker></defs>${edgePaths}${nodes}`
+   svg.querySelectorAll('.dagChapNode').forEach(g=>{
+     const pick=()=>{activeChap=activeChap===g.dataset.chap?'all':g.dataset.chap;drawOverview();drawFilters();drawBoard()}
+     g.onclick=pick
+     g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}}
+   })
+ }
+ const drawFilters=()=>{
+   const bar=$('#dagFilters')
+   if(!bar)return
+   bar.innerHTML=[['all','Все главы'],...chapOrder.map(m=>[m,m])].map(([k,label])=>`<button type="button" class="dagFilterBtn ${activeChap===k?'primary':''}" data-filter="${k}">${esc(label)}</button>`).join('')
+   bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{activeChap=b.dataset.filter;drawOverview();drawFilters();drawBoard()})
+ }
+ const wireEdgeOverlay=(board,edges)=>{
+   board._dagRo?.disconnect()
+   board._dagRo=null
+   const svg=board.querySelector('.dagBoardSvg')
+   if(!svg)return
+   let activeFocus=null
+   const paint=(focusId=activeFocus)=>{
+     if(!svg.isConnected)return
+     activeFocus=focusId
+     svg.style.width='0px';svg.style.height='0px'
+     const br=board.getBoundingClientRect()
+     const w=Math.max(board.scrollWidth,board.clientWidth),h=Math.max(board.scrollHeight,board.clientHeight)
+     svg.setAttribute('viewBox',`0 0 ${w} ${h}`)
+     svg.style.width=w+'px';svg.style.height=h+'px'
+     const boxes=new Map()
+     board.querySelectorAll('.dagNode[data-unit]').forEach(el=>{
+       const r=el.getBoundingClientRect()
+       boxes.set(el.dataset.unit,{l:r.left-br.left,r:r.right-br.left,t:r.top-br.top,b:r.bottom-br.top,cx:(r.left+r.right)/2-br.left,cy:(r.top+r.bottom)/2-br.top})
+     })
+     const paths=[]
+     for(const [from,to] of edges){
+       const a=boxes.get(from),b=boxes.get(to)
+       if(!a||!b)continue
+       const lit=focusId&&(from===focusId||to===focusId)
+       const dim=focusId&&!lit
+       const sameRow=Math.abs(a.cy-b.cy)<20
+       const sx=sameRow?a.r:a.cx,sy=sameRow?a.cy:(a.cy<b.cy?a.b:a.t)
+       const tx=sameRow?b.l:b.cx,ty=sameRow?b.cy:(a.cy<b.cy?b.t:b.b)
+       const dx=(tx-sx)*0.45,dy=(ty-sy)*0.45
+       const d=sameRow?`M${sx} ${sy} C${sx+dx} ${sy} ${tx-dx} ${ty} ${tx} ${ty}`:`M${sx} ${sy} C${sx} ${sy+dy} ${tx} ${ty-dy} ${tx} ${ty}`
+       paths.push(`<path class="dagEdge ${lit?'lit':''} ${dim?'dim':''}" d="${d}" marker-end="url(#${lit?'dagEdgeArrowLit':'dagEdgeArrow'})"/>`)
+     }
+     svg.innerHTML=`<defs>
+       <marker id="dagEdgeArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 1L9 5L0 9z" fill="#7c9893"/></marker>
+       <marker id="dagEdgeArrowLit" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 5L0 9z" fill="#106459"/></marker>
+     </defs>${paths.join('')}`
+   }
+   requestAnimationFrame(()=>paint(null))
+   if(typeof ResizeObserver==='function'){
+     const ro=new ResizeObserver(()=>{
+       if(!board.isConnected||!svg.isConnected){ro.disconnect();if(board._dagRo===ro)board._dagRo=null;return}
+       paint(activeFocus)
+     })
+     board._dagRo=ro
+     ro.observe(board)
+   }
+   board.querySelectorAll('.dagNode[data-unit]').forEach(el=>{
+     const uid=el.dataset.unit,u=unit(uid)
+     const missing=(u?.requires||[]).filter(d=>course.progress[d]!==3)
+     const explain=()=>{
+       paint(uid)
+       if($('#dagHint'))$('#dagHint').textContent=`${uid} · ${u.title} — ${unitState(u)==='done'?'освоено':unitState(u)==='ready'?'можно начинать':'сначала пройти: '+(missing.join(', ')||'—')}`
+     }
+     el.onmouseenter=explain
+     el.onfocus=explain
+     el.onmouseleave=()=>paint(null)
+     el.onblur=()=>paint(null)
+   })
+ }
+ const drawBoard=()=>{
+   const board=$('#dagBoard')
+   if(!board)return
+   const edges=[]
+   if(activeChap==='all'){
+     const lanes=chapOrder.map(m=>{
+       const items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
+       for(const u of items){
+         for(const d of (u.requires||[]))edges.push([d,u.id])
+       }
+       const chips=items.map(u=>{
+         const st=unitState(u),reqs=(u.requires||[]).join(', ')
+         const missing=(u.requires||[]).filter(d=>course.progress[d]!==3)
+         const tip=`${u.id} · ${u.title}${reqs?' · опирается на: '+reqs:''}${missing.length?' (не пройдены: '+missing.join(', ')+')':''}`
+         return `<a class="dagNode compact state-${st}" data-unit="${u.id}" href="#lesson/${u.id}" title="${esc(tip)}"><span class="dagDot"></span><b>${u.id}</b><span>${esc(u.title)}</span></a>`
+       }).join('')
+       return `<div class="dagLane"><button type="button" class="dagLaneHead" data-open-chap="${m}"><strong>${m} · ${esc(chapNames[m])}</strong><small>${n}/${items.length}</small></button><div class="dagLaneNodes">${chips}</div></div>`
+     }).join('')
+     board.className='dagBoard is-all'
+     board.innerHTML=`<svg class="dagBoardSvg" aria-hidden="true"></svg><div class="dagLanes">${lanes}</div>`
+     board.querySelectorAll('[data-open-chap]').forEach(btn=>btn.onclick=()=>{activeChap=btn.dataset.openChap;drawOverview();drawFilters();drawBoard()})
+     wireEdgeOverlay(board,edges)
+   }else{
+     const items=group(activeChap),inSet=new Set(items.map(u=>u.id))
+     const depth=new Map()
+     const calcDepth=id=>{
+       if(depth.has(id))return depth.get(id)
+       const u=unit(id),deps=(u?.requires||[]).filter(d=>inSet.has(d))
+       const d=deps.length?1+Math.max(...deps.map(calcDepth)):0
+       depth.set(id,d);return d
+     }
+     items.forEach(u=>calcDepth(u.id))
+     const maxD=Math.max(0,...items.map(u=>depth.get(u.id)||0))
+     const cols=Array.from({length:maxD+1},(_,colIdx)=>items.filter(u=>depth.get(u.id)===colIdx))
+     for(const u of items){
+       for(const d of (u.requires||[]))if(inSet.has(d))edges.push([d,u.id])
+     }
+     board.className='dagBoard is-chap'
+     board.innerHTML=`<svg class="dagBoardSvg" aria-hidden="true"></svg><div class="dagCols">${cols.map(col=>`<div class="dagCol">${col.map(u=>{
+       const st=unitState(u),ext=(u.requires||[]).filter(d=>!inSet.has(d))
+       return `<div class="dagCardCell">${ext.length?`<div class="dagExtReqs">${ext.map(d=>`<a class="dagExtLink ${course.progress[d]===3?'done':''}" href="#lesson/${d}" title="Сначала пройти ${d}">← ${d}</a>`).join('')}</div>`:''}<a class="dagNode detailed state-${st}" data-unit="${u.id}" href="#lesson/${u.id}"><div class="row spread"><b>${u.id}</b><small>${st==='done'?'✓ Освоено':st==='ready'?'Можно начинать':'Сначала предыдущие'}</small></div><span>${esc(u.title)}</span><small class="muted">${dur(u.minutes)}</small></a></div>`
+     }).join('')}</div>`).join('')}</div>`
+     wireEdgeOverlay(board,edges)
+   }
+ }
+ drawOverview();drawFilters();drawBoard()
+}
 function home(){
  let list=core(),done=list.filter(u=>course.progress[u.id]===3).length
  let next=list.find(u=>course.progress[u.id]!==3&&u.requires.every(d=>course.progress[d]===3))||list[0]
  let modules=[...new Set(list.map(u=>u.id.slice(0,2)))]
  root.innerHTML=`<div class="wrap"><section class="hero"><div><div class="eyebrow">Интерактивный курс　 /　${modules.length} лекций</div><h1>Машинное обучение</h1><p>Меняйте данные, вычисляйте прогноз и проверяйте свои гипотезы на работающих моделях.</p><a class="btn" href="#lesson/${next.id}">${done===list.length?'Повторить':Object.keys(course.progress).length?'Продолжить':'Начать курс'}　${next.id}　→</a></div>${hero()}</section>
- <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из ${list.length} · около ${num(Math.round(list.reduce((t,v)=>t+v.minutes,0)/6)/10)} ч</small><button id="routes">Маршруты по темам</button></div></div>
+ <section class="panel section diagCard" id="diagCard">${diagCardHtml()}</section>
+ <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из ${list.length} · ${dur(list.reduce((t,v)=>t+v.minutes,0))}</small><a class="btn" href="#map">Карта курса</a><button id="routes">Маршруты по темам</button></div></div>
  <div class="grid">${modules.map((m,i)=>{
  let items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
- return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${items.reduce((x,v)=>x+v.minutes,0)} мин</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
- <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','09','X'].map(m=>`<a class="card" href="#chapter/${m}"><h3>${m==='X'?'Математика и углубление':m+' · '+group(m)[0].module}</h3><small>${group(m).length} зан. · по выбору →</small></a>`).join('')}</div></div>`
+ return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${dur(items.reduce((x,v)=>x+v.minutes,0))}</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
+ <h2 class="section">Дополнительные занятия</h2><div class="grid">${['00','X','P'].map(m=>{
+   const items=group(m),n=items.filter(u=>course.progress[u.id]===3).length,mins=items.reduce((x,v)=>x+v.minutes,0)
+   return `<a class="card" href="${m==='P'?'#labs':'#chapter/'+m}"><div class="row spread"><span class="num">${m==='P'?'Лабораторные':m==='X'?'Углубление':'Старт · 00'}</span><small>${n} / ${items.length}</small></div><h3>${m==='P'?'Лабораторные работы':m==='X'?'Математика и углубление':m+' · '+items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} ${m==='P'?'работ':'зан.'} · ${dur(mins)}</small><small>${items.length?Math.round(100*n/items.length):0}%</small></div>${pct(n,items.length)}</div></a>`
+ }).join('')}</div>
+ </div>`
  if(lastRead) $('.hero>div').insertAdjacentHTML('beforeend',`<a class="resume" href="${esc(lastRead)}">К открытому занятию ${unit(lastRead.split('/')[1]).id} ↩</a>`)
- $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
+ if($('#openDiagnostic'))$('#openDiagnostic').onclick=openDiagnosticQuiz
+ $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary><p>${routeNotes[i]}</p>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
+}
+function courseMap(){
+ root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><section class="panel section dagSection" id="dagMap"></section></div>`
+ renderDagSection($('#dagMap'))
 }
 function chapter(m){
  const items=group(m)
- root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><h1 class="section">${items[0].module}</h1><p>${m==='P'?'Практические работы с проверкой функций. Сравнения моделей и выводы сохраняются в вашем отчёте.':items[0].route==='core'?'Откройте любое занятие. Внутри вы найдёте эксперимент, формулы, код и самостоятельную задачу.':'Эта ветка не влияет на результат основного курса.'}</p><div class="panel">${items.map(u=>line(u)).join('')}</div></div>`
+ root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><h1 class="section">${m==='P'?'Лабораторные работы':items[0].module}</h1><p>${m==='P'?'Лабораторные работы с проверкой функций. Сравнения моделей и выводы сохраняются в вашем отчёте.':items[0].route==='core'?'В теории разберите примеры и иллюстрации. В практике вас ждут задания, вопросы на понимание и Python.':'Дополнительные занятия не влияют на результат основного курса.'}</p><div class="panel annotated">${items.map(u=>line(u)+(u.lead?`<p class="annotation">${inline(u.lead)}</p>`:'')).join('')}</div></div>`
 }
 function demos(){
  root.innerHTML=`<div class="wrap"><h1>Демонстрации преподавателя</h1><p>Демонстрация начинается с исходных настроек. Расчёты и изменения не сохраняются в профиле студента.</p>${lastRead?`<a class="btn" href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<p>Выберите тему для демонстрации.</p>
  ${[...new Set(course.units.map(u=>u.id.split('.')[0]))].map(m=>`<details class="chapter" ${group(m)[0].route==='core'?'open':''}><summary>${m} · ${group(m)[0].module}</summary>${group(m).map(u=>line(u,'demo')).join('')}</details>`).join('')}</div>`
 }
 function help(){
- root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Как заниматься</h2>
- <p>Начните с объяснения. На панели «Интерактивная модель» прочитайте, что меняется на каждом шаге. Используйте стрелки для одного шага или «Пуск» для последовательности. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Вопрос для самопроверки находится после теории.</p>
- <p>Кнопки «Назад» и «Далее» меняют занятие. Ссылки «К теории», «К модели» и «К настройкам» перемещают внутри страницы. Термины с пунктирным подчёркиванием открывают определение поверх текста. В меню «Демонстрация» открывается отдельный режим для преподавателя. В «Содержании» можно найти занятие по номеру или по теме. Раскройте «Углубление и практика по выбору» под текстом. Ссылка «Вернуться» восстановит вкладку и позицию чтения в пределах текущей страницы браузера.</p>
- <p>В «Практике» три независимых условия. Введите числа с точкой или запятой и округляйте до четырёх знаков после запятой. В занятиях с программным переносом ответом служит последнее число из запуска Python. Дополнительные занятия завершаются записью наблюдения.</p>
- <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Выйдите из сервиса через меню ⚙.</p>
+ root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Работа с курсом</h2>
+ <p>Основное занятие состоит из двух частей «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее». «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
+ <p>В занятиях с интерактивом перед ним сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение. Подсказка стоит у первого упоминания термина на странице.</p>
+ <p>Сформулируйте ответ на вопрос в конце теории и раскройте «Сверить свой ответ». Практика начинается с тренировки. Запустите пример и измените параметр или решите короткую задачу до просмотра решения. Для зачёта выполните три задания и ответьте на все вопросы занятия. В отдельных занятиях третье задание требует запустить исправленную функцию. Вводите числа с точкой или запятой. Подсказки открываются по одной. «Проверить» даёт пояснение к одному ответу. Для записи результата нажмите «Проверить всё и сохранить результат». Внизу практики можно получить другой вариант и сохранить наблюдения для отчёта. Дополнительные занятия завершаются записью наблюдения и двумя вопросами на понимание.</p>
+ <p>На главной странице «Пройти диагностику» подскажет, с какого модуля начать, а «Карта курса» покажет, на какие занятия опирается каждое следующее. Все занятия открыты. Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
+ <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Меню ⚙ содержит профиль, служебный журнал и выход из сервиса. Журнал записывает действия, ответы системы, ошибки и зависания страницы без текста программ и ответов; если что-то работает не так, скачайте его там и передайте преподавателю.</p>
  <h2>Словарь</h2><input id="search" placeholder="Например, отступ" aria-label="Поиск термина"><div id="terms"></div></div>
  <div class="panel"><h2>Данные и источники</h2>${Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')}<p><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a> · <a href="/notices">Уведомления</a> · <a href="/katex/LICENSE">KaTeX</a></p></div></div>`
  $('#search').oninput=()=>$('#terms').innerHTML=Object.entries(course.glossary).filter(row=>row.join(' ').toLowerCase().includes($('#search').value.toLowerCase())).map(([term,meaning])=>`<p><strong>${esc(term)}</strong>　${inline(meaning)}</p>`).join('')
  $('#search').oninput()
 }
+function readLabSummary(){
+ if(!$('#labDataset'))return null
+ return {
+   dataset:$('#labDataset').value.trim(),
+   metric:$('#labMetric').value.trim(),
+   value:$('#labValue').value.trim(),
+   baseline:$('#labBaseline').value.trim()
+ }
+}
 async function remember(c=current){
  if(!c||c.demo||!c.state)return
  clearTimeout(saveTimer)
- await call('remember',{state:c.state,note:c.attempt.note},c)
+ if(!await flushDraft(c)){if(c.conflict)compareDraft(c);else toast('Сначала сохраните черновик.');return false}
+ const payload={state:c.state,owner:c.owner}
+ if(c.unit.lab){
+   const summary=readLabSummary()||c.attempt.labSummary
+   if(summary)payload.summary=summary
+ }
+ if(!c.unit.tasks.length&&!c.unit.lab&&c.unit.choices?.length&&c===current){
+   const picked=Object.fromEntries(c.unit.choices.map((_,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
+   if(Object.keys(picked).length)payload.choices=picked
+ }
+ await call('remember',payload,c)
 }
 async function navigate(){
+ if(!course)return
  if(busy){toast('Остановите программу перед переходом.');history.replaceState(null,'',current.hash);return}
  let prev=current
- if(prev?.dirty&&!confirm('В редакторе есть несохранённый код. Перейти без сохранения?')){history.replaceState(null,'',prev.hash);return}
+ if(prev?.dirty&&!(await uiConfirm('Несохранённый код','В редакторе есть несохранённый код. Перейти, оставив изменения в черновике?','Перейти'))){history.replaceState(null,'',prev.hash);return}
  const n=++navEpoch
- stop();clearTimeout(sceneTimer);capture(prev)
+ stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;capture(prev)
  restoreReading=!!(lastRead===location.hash||backlinks.get(prev?.hash)===location.hash||viewsForBack)
  viewsForBack=false
- if(prev)await remember(prev)
+ if(prev&&await remember(prev)===false){history.replaceState(null,'',prev.hash);return}
  if(navEpoch!==n)return
  let [where,key]=location.hash.slice(1).split('/')
  current=null;serial++;dlg.close();root.className='';root.replaceChildren();window.scrollTo(0,0)
  history.replaceState({visited:true},'',location.href)
- document.title='MLCourse · Машинное обучение'
+ enter(location.hash||'#home')
+ document.title='ML Course · Машинное обучение'
  all('header nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(where==='lesson'||where==='chapter'||!where?'home':where)))
  if(where!=='demo'&&document.fullscreenElement)await document.exitFullscreen()
- if(where==='cases')return applied()
+ if(where==='cases')return applied(key)
  if(where==='labs')return chapter('P')
+ if(where==='map')return courseMap()
  if(where==='chapter'&&group(key).length)return chapter(key)
  if(where==='demo'&&!key)return demos()
  if(where==='help')return help()
@@ -185,8 +569,8 @@ async function navigate(){
  if((where==='lesson'||where==='demo')&&unit(key))return openLesson(key,where==='demo')
  home()
 }
-window.onbeforeunload=e=>{if(current?.dirty){e.preventDefault();e.returnValue=''}}
-window.onpagehide=()=>remember()
+window.onbeforeunload=e=>{if(current?.pending||current?.dirty){e.preventDefault();e.returnValue=''}}
+window.onpagehide=()=>{remember().catch(()=>{})}
 let viewsForBack=false
 window.addEventListener('popstate',e=>{viewsForBack=!!e.state?.visited})
 window.onhashchange=navigate
@@ -205,17 +589,24 @@ function playLabel(){
  el.title=play?'Приостановить':end?'Повторить с начала':'Воспроизвести шаги'
 }
 function stop(){clearInterval(play);play=null;playLabel()}
-function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,#another,.tabs button,#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
-function rerender(delay=22){
+function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,[data-review],#another,[data-tab],#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
+function rerender(delay=90){
  const c=current
  clearTimeout(sceneTimer)
+ sceneAbort?.abort();sceneAbort=null
  const n=++serial
  sceneTimer=setTimeout(async()=>{
+    const controller=sceneAbort=new AbortController()
     try{
-       const result=await call('scene',{state:c.state})
+       const result=await call('scene',{state:c.state},c,{signal:controller.signal})
+       if(sceneAbort===controller)sceneAbort=null
        if(serial!==n||current!==c)return
        showResult(c,result)
-    }catch(e){if(serial===n){stop();c.state=structuredClone(c.scene.state);updateKnobs();toast(e.message)}}
+    }catch(e){
+       if(sceneAbort===controller)sceneAbort=null
+       if(e.name==='AbortError')return
+       if(serial===n){stop();c.state=structuredClone(c.scene.state);updateKnobs();toast(e.message)}
+    }
  },delay)
 }
 function updateKnobs(){
@@ -231,7 +622,7 @@ function updateKnobs(){
  playLabel()
  $('#previous').disabled=s.t===0;$('#next').disabled=s.t>=last
 }
-function move(t,manual=true){
+function move(t,manual=true,delay=0){
  if(manual)stop()
  current.state.t=Math.min(current.scene.stepLimit??current.unit.steps,Math.max(0,+t))
  const {sweep:key,controls,descending,steps}=current.unit
@@ -239,48 +630,91 @@ function move(t,manual=true){
    const spec=controls[key],pos=descending?steps-current.state.t:current.state.t
    current.state.params[key]=+(spec[2]+pos*spec[4]).toFixed(9)
  }
- updateKnobs();rerender(0)
+ const values=current.scene.sweepValues
+ if(values)current.state.params[values.key]=values.values[Math.min(current.state.t,values.values.length-1)]
+ updateKnobs();rerender(delay)
+}
+const locked={
+ 'P.07':['labels','compare'],'07.02':['labels','compare'],'11.09':['mode','f','output']
+}
+function renderMetrics(c,s){
+ const noStump=['adaboost','comboost'].includes(c.unit.engine)&&!s.metrics['Пней']
+ const labels=c.unit.engine==='knn'?{'Решение':'Итог по всем k','Перевес A':'Итоговый перевес A'}:
+   c.unit.id==='03.12'?{'Без штрафа':'Лучший w без штрафа','Минимум по w':'Лучший w со штрафом','Сумма':'Q при выбранном w'}:{}
+ const pinAIdx=$('#pinA')?+$('#pinA').value:-1
+ const pinBIdx=$('#pinB')?+$('#pinB').value:-1
+ const baseMetrics=(c.pins.length&&pinBIdx===-1&&c.pins[pinAIdx]?.metrics)?c.pins[pinAIdx].metrics:c.initialMetrics
+ $('#metrics').innerHTML=Object.entries(s.metrics).filter(([,v])=>!noStump||v!=null).map(([k,v])=>{
+   const baseVal=baseMetrics?.[k]
+   let deltaHtml=''
+   if(typeof v==='number'&&Number.isFinite(v)&&typeof baseVal==='number'&&Number.isFinite(baseVal)){
+     const diff=v-baseVal
+     if(Math.abs(diff)>1e-12){
+       const cls=diff>0?'up':'down',sign=diff>0?'+':'−'
+       deltaHtml=`<span class="metricDelta ${cls}">было ${num(baseVal)} · Δ ${sign}${num(Math.abs(diff))}</span>`
+     }else{
+       deltaHtml=`<span class="metricDelta flat">база ${num(baseVal)} · Δ 0</span>`
+     }
+   }
+   return `<div><small>${esc(labels[k]??k)}</small><strong>${num(v)}</strong>${deltaHtml}</div>`
+ }).join('')
 }
 function showResult(c,s){
- c.scene=s;c.state=structuredClone(s.state);c.compare?.()
+ c.scene=s;c.state=structuredClone(s.state)
+ if(c.pinScenes){
+   const sk=JSON.stringify(s.state)
+   c.pinScenes.delete(sk);c.pinScenes.set(sk,s)
+   if(c.pinScenes.size>24)c.pinScenes.delete(c.pinScenes.keys().next().value)
+ }
+ c.compare?.()
  $('#modelTitle').textContent=s.title
  const [action,detail]=s.caption||frame(c.unit.engine,s)
  $('#frameTitle').textContent=action
  $('#frameDetail').textContent=detail
  const last=s.stepLimit??c.unit.steps
- $('#frameEnd').textContent=last===0?'Используйте настройки под моделью.':s.state.t===last?'Последний шаг.':''
+ $('#frameEnd').textContent=last===0?'Измените настройки под графиком.':s.state.t===last?'Последний шаг.':''
  const angle=$('#angle')
- $('#graphic').innerHTML=charts(s,c.unit.editable,c.unit.id,angle?+angle.value:undefined)
+ renderCharts($('#graphic'),s,c.unit.editable,c.unit.id,angle?+angle.value:undefined,++renderSeq)
  if(angle)angle.oninput=()=>{$('#graphic .mesh').innerHTML=surface(c.scene,+angle.value)}
  $('#exportPic').hidden=!$('#graphic svg')
+ if($('#editRow'))$('#editRow').hidden=!c.unit.editable||!!s.pixelEditor||!!s.pointDragParams
+ all('#graphic .ribbon button[data-step]').forEach(el=>el.onclick=()=>move(+el.dataset.step))
  for(const el of all('[data-key]')){
-   const p=s.state.params,engine=c.unit.engine
-   const locked={
-     'P.07':['labels','compare'],'P.10':['kind'],'02.05':['mode','delta'],'03.02':['mode'],'03.09':['mode'],'06.06':['mode','out','trim'],'06.07':['out','trim'],'07.01':['labels','compare'],'07.02':['labels','compare'],'07.07':['mode','target','subgroup'],'X.16':['kind'],'08.03':['kind'],'11.04':['drop','train','bn'],'11.08':['mode','f','output'],'11.09':['mode'],'11.10':[]
-   }
-   const hidden=locked[c.unit.id]?.includes(el.dataset.key)||(engine==='optimize'&&(
-       (c.unit.id==='03.01'&&p.mode===0&&el.dataset.key==='mode')||
-       (['noise','batch'].includes(el.dataset.key)&&![1,2,3].includes(p.mode))))||
-       (engine==='memory'&&((!p.mode&&el.dataset.key==='f')||(p.mode!==2&&el.dataset.key==='reset')||(p.mode!==1&&el.dataset.key==='output')))||
-       (engine==='deep'&&((p.kind!==3&&el.dataset.key==='slope')||(!p.train&&el.dataset.key==='drop')))||
-       (engine==='density'&&p.adapt&&el.dataset.key==='h')||
-       (engine==='multi'&&p.mode===0&&['a','b','c'].includes(el.dataset.key))||
-       (engine==='adaboost'&&p.kind!==1&&['lo','hi'].includes(el.dataset.key))||
-       (engine==='robust'&&p.mode!==2&&el.dataset.key==='q')||
-       (engine==='svm'&&p.line===0&&['angle','bias'].includes(el.dataset.key))||
-       (engine==='quadratic'&&((p.kind!==3&&el.dataset.key==='degree')||(p.kind<2&&el.dataset.key==='gamma')))||
-       (engine==='semi'&&!p.mode&&['target','subgroup'].includes(el.dataset.key))
-   el.closest('label').hidden=hidden
+   const k=el.dataset.key,p=s.state.params,engine=c.unit.engine
+   const hidden=(engine==='expert'&&s.state.t>0&&['a','b'].includes(k))||locked[c.unit.id]?.includes(k)||
+       (engine==='generalize'&&p.task===1&&['n','noise','truth','sample','final'].includes(k))||
+       (engine==='linreg'&&((p.view===0&&['rho','rank','lam'].includes(k))||(p.view===1&&['a','b','lam'].includes(k))||(p.view===2&&['a','b','rank'].includes(k))||(p.view===3&&['a','b','rank','lam'].includes(k))))||
+       (engine==='pn_plane'&&p.mode===0&&['p1','n1','p2','n2'].includes(k))||
+       (['optimize','lr_schedule'].includes(engine)&&['noise','batch'].includes(k)&&![1,2,3].includes(p.mode))||
+       (engine==='memory'&&((!p.mode&&k==='f')||(p.mode!==2&&k==='reset')||(p.mode!==1&&k==='output')))||
+       (['deep','dropout'].includes(engine)&&((p.kind!==3&&k==='slope')||(!p.train&&k==='drop')))||
+       (engine==='density'&&p.adapt&&k==='h')||
+       (engine==='multi'&&p.mode===0&&['a','b','c'].includes(k))||
+       (['adaboost','comboost'].includes(engine)&&p.kind!==1&&['lo','hi'].includes(k))||
+       (engine==='robust'&&p.mode!==2&&k==='q')||
+       (engine==='svm'&&p.line===0&&['angle','bias'].includes(k))||
+       (engine==='quadratic'&&((p.kind!==3&&k==='degree')||(p.kind<2&&k==='gamma')))||
+       (engine==='conv'&&(p.source?k==='pixel':k==='digit'))||
+       (engine==='logistic_plane'&&!p.mode&&k==='y')||
+       (engine==='embedding'&&(p.part?['window','target','eta']:['neg','rate']).includes(k))||
+       (engine==='semi'&&!p.mode&&['target','subgroup'].includes(k))||
+       (engine==='folds'&&p.mode===1&&k==='blocks')||
+       (engine==='tasks'&&((p.kind!==0&&k==='theta')||(p.kind!==3&&k==='k')))
+   el.closest('label').hidden=Boolean(hidden)
  }
- $('#settingsTitle').textContent=all('#knobs label:not([hidden])').length?'Настройки модели':'Результат шага'
- const noStump=c.unit.engine==='adaboost'&&!s.metrics['Пней']
- // Preserve the saved metric keys while distinguishing full results from the current step.
- const labels=c.unit.engine==='knn'?{'Решение':'Итог по всем k','Перевес A':'Итоговый перевес A'}:
-   c.unit.id==='03.11'?{'Без штрафа':'Лучший w без штрафа','Минимум по w':'Лучший w со штрафом','Сумма':'Q при выбранном w'}:{}
- $('#metrics').innerHTML=Object.entries(s.metrics).filter(([,v])=>!noStump||v!=null).map(([k,v])=>`<div><small>${esc(labels[k]??k)}</small><strong>${num(v)}</strong></div>`).join('')
+ const more=$('#moreKnobs')
+ if(more){
+   const vis=more.querySelectorAll('label:not([hidden])').length
+   more.hidden=vis===0
+   const badge=more.querySelector('summary small')
+   if(badge)badge.textContent=vis?`(${vis})`:''
+ }
+ $('#settingsTitle').textContent=all('#knobs label:not([hidden]),#moreKnobsList label:not([hidden])').length?'Настройки интерактива':'Результат шага'
+ const noStump=['adaboost','comboost'].includes(c.unit.engine)&&!s.metrics['Пней']
+ renderMetrics(c,s)
  $('#formula').innerHTML=box(s.formula)
  $('#explain').textContent=s.summary
- const count=c.unit.id==='03.01'&&!s.state.params.mode?6:c.unit.engine==='backprop'?Math.max(2,s.state.t):s.columns.length
+ const count=c.unit.engine==='backprop'?Math.max(2,s.state.t):s.columns.length
  const visible=row=>noStump?[...row.slice(0,4),row===s.columns?'Начальный вес':row.at(-1)]:c.unit.engine==='robust'&&![1,4].includes(s.state.params.mode)?[row[0],row[2],row[3],row[5]]:c.unit.engine==='memory'&&s.state.params.mode!==1?row.filter((_,i)=>i!==2):row.slice(0,count)
  $('#computation').innerHTML=(s.rows.length?table(visible(s.columns),s.rows.map(visible),s.activeRow??s.active):'')+(s.corpus?'<p>'+s.corpus.map(esc).join(' · ')+'</p>':'')
  if(s.historyTable?.rows.length){
@@ -303,69 +737,96 @@ function showResult(c,s){
    el.onmouseleave=()=>highlight(-1)
  }
  function highlight(i){
-   if(!s.clusterMode)all('#graphic .plot:first-child .dot').forEach((el,j)=>{el.style.strokeWidth=i===j?4:'';el.style.stroke=i===j?'#0c1826':''})
+   if(!s.clusterMode)all('#graphic [data-slot="main"] .dot').forEach((el,j)=>{el.style.strokeWidth=i===j?4:'';el.style.stroke=i===j?'#0c1826':''})
+ }
+ if(s.network?.playground){
+   all('#graphic .net-node[data-flat-id]').forEach(g=>{
+     const pick=()=>{
+       stop()
+       const id=Number(g.dataset.flatId),param=s.network.neuronParam||'neuron'
+       c.state.params[param]=c.state.params[param]===id?-1:id
+       updateKnobs();rerender(0)
+     }
+     g.onclick=pick
+     g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}}
+   })
+   all('#graphic .net-features [data-toggle-key]').forEach(btn=>{
+     btn.onclick=()=>{
+       stop()
+       const k=btn.dataset.toggleKey
+       c.state.params[k]=c.state.params[k]?0:1
+       updateKnobs();rerender(0)
+     }
+   })
+ }
+ if(s.outputBox){
+   const outMat=$('#graphic [data-output-matrix]')
+   if(outMat)outMat.querySelectorAll('tr').forEach((tr,r)=>tr.querySelectorAll('td').forEach((td,col)=>{
+     td.classList.add('output-cell');td.tabIndex=0;td.title='Выбрать это окно'
+     td.onclick=()=>{const ncols=tr.querySelectorAll('td').length;move(r*ncols+col,true,0)}
+     td.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();td.click()}}
+   }))
  }
  if(s.pixelEditor){
-    $('#editMode').hidden=true
+    if($('#editMode'))$('#editMode').hidden=true
     const tables=all('#graphic .matrix table')
-    tables.slice(0,2).forEach((el,k)=>el.querySelectorAll('td').forEach((cell,j)=>{
-       let id=k?49+j:j
-       cell.classList.add('pixel')
-       cell.tabIndex=0
-       cell.title=k?'Изменить значение ядра':'Изменить пиксель'
-       cell.onclick=()=>{
-         const input=prompt(k?'Коэффициент от −9 до 9':'Яркость от 0 до 1',cell.textContent)
-         if(!input)return
-         const value=Number(input.replace(',','.'))
-         if(!Number.isFinite(value)||value<(k?-9:0)||value>(k?9:1))return toast('Значение вне диапазона')
-         stop();c.undo.push(structuredClone(c.state));$('#undo').disabled=false
-         c.state.edits[id]=[value,0,0];rerender(0)
-       }
-       cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}
-    }))
+    if(tables[0]){
+      const t0=tables[0]
+      t0.querySelectorAll('td').forEach((cell,j)=>{
+        cell.classList.add('pixel','pixel-brush');cell.dataset.pixelId=String(j)
+        cell.tabIndex=0;cell.title='Нажмите или проведите кистью, чтобы переключить пиксель'
+        cell.onkeydown=e=>{
+          if(e.key==='Enter'||e.key===' '){
+            e.preventDefault();stop()
+            const curVal=Number(cell.textContent.replace(',','.'))||0,nextVal=curVal>0.5?0:1
+            c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+            c.state.edits[j]=[nextVal,0,0];rerender(0)
+          }
+        }
+      })
+      t0.onpointerdown=e=>{
+        const cell=e.target.closest('td.pixel-brush')
+        if(!cell)return
+        e.preventDefault();stop()
+        const curVal=Number(cell.textContent.replace(',','.'))||0,paintVal=curVal>0.5?0:1
+        const before=structuredClone(c.state)
+        const paint=td=>{
+          const id=+td.dataset.pixelId
+          if(Number.isNaN(id))return
+          c.state.edits[id]=[paintVal,0,0]
+          td.textContent=num(paintVal)
+          td.style.background=paintVal?'#69caa5c8':'#69caa514'
+        }
+        paint(cell)
+        t0.setPointerCapture(e.pointerId)
+        t0.onpointermove=ev=>{
+          const hit=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('td.pixel-brush')
+          if(hit&&t0.contains(hit))paint(hit)
+        }
+        const finish=()=>{t0.onpointermove=null;t0.onpointerup=null;t0.onpointercancel=null;c.undo.push(before);$('#undo').disabled=false;rerender(0)}
+        t0.onpointerup=finish;t0.onpointercancel=finish
+      }
+    }
+    if(tables[1]){
+      tables[1].querySelectorAll('td').forEach((cell,j)=>{
+        const id=49+j
+        cell.classList.add('pixel');cell.tabIndex=0;cell.title='Изменить значение ядра'
+        cell.onclick=async()=>{
+          const input=await uiPrompt('Коэффициент ядра','Введите коэффициент от −9 до 9',cell.textContent,val=>{
+            const v=Number(val.replace(',','.'))
+            return(!Number.isFinite(v)||v<-9||v>9)?'Введите число от −9 до 9':''
+          })
+          if(input==null)return
+          const value=Number(input.replace(',','.'))
+          stop();c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+          c.state.edits[id]=[value,0,0];rerender(0)
+        }
+        cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}
+      })
+    }
  }
- const plot=$('#graphic svg.edit')
- if(plot){
-   if(s.regression&&$('#editMode').options.length>3)$('#editMode').innerHTML='<option value="move">Двигать точки</option><option value="A">Добавить точку</option><option value="drop">Убрать точку</option>'
-   if(s.clusterMode){
-      const mode=$('#editMode'),choice=mode.value
-      mode.querySelector('[value=swap]').textContent='Сменить эталонную метку'
-      mode.querySelectorAll('[value^="center"]').forEach(el=>el.remove())
-      s.centers.forEach((v,j)=>mode.add(new Option('Задать центр '+(j+1),'center'+j)))
-      mode.value=choice;if(!mode.value)mode.value='move'
-   }
-   const bounds=JSON.parse(plot.dataset.bounds)
-   function pos(event){
-     const u=new DOMPoint(event.clientX,event.clientY).matrixTransform(plot.getScreenCTM().inverse())
-     return [bounds[0]+(bounds[1]-bounds[0])*Math.max(0,Math.min(1,(u.x-bounds[4])/bounds[5])),bounds[2]+(bounds[3]-bounds[2])*Math.max(0,Math.min(1,(bounds[6]-u.y)/bounds[7]))]
-   }
-   plot.onpointerdown=event=>{
-     stop()
-     const mode=$('#editMode').value
-     let i=event.target.dataset.point
-     let point=i!=null?s.points[i]:null
-     if(s.clusterMode&&point)point=[point[0],point[1],s.originalLabels[i]]
-     let id=point&&mode!=='A'&&mode!=='B'?s.ids[i]:1+Math.max(...s.ids,...Object.keys(c.state.edits).map(Number))
-     const before=structuredClone(c.state)
-     function apply(value){
-       c.state.edits[id]=value
-       $('#undo').disabled=false
-       c.undo.push(before)
-       rerender(0)
-     }
-     if(mode.startsWith('center')){id=-1-Number(mode.slice(6));c.state.t=0;return apply([...pos(event),0])}
-     if(mode==='drop'&&point&&s.points.length>2)return apply(null)
-     if(mode==='swap'&&point)return apply([point[0],point[1],1-point[2]])
-     if(mode==='A'||mode==='B')return apply([...pos(event),Number(mode==='B')])
-     if(mode!=='move'||!point)return
-     plot.setPointerCapture(event.pointerId)
-     const circle=document.createElementNS('http://www.w3.org/2000/svg','circle')
-     circle.setAttribute('r',7);circle.setAttribute('fill',color(point[2]));plot.append(circle)
-     plot.onpointermove=e=>{let u=new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse());circle.setAttribute('cx',u.x);circle.setAttribute('cy',u.y)}
-     plot.onpointerup=e=>{plot.onpointermove=null;plot.onpointerup=null;apply([...pos(e),point[2]])}
-   }
- }
- if(linked)all('#graphic .plot:first-child .dot').forEach((el,i)=>{
+ attachPlotGestures(c,s)
+ if(linked)all('#graphic [data-slot="main"] .dot').forEach((el,i)=>{
    const j=s.rowPoints?s.rowPoints.indexOf(i):i
    const row=$('#computation tr[data-i="'+j+'"]')
    el.onmouseenter=()=>row?.classList.add('active')
@@ -374,11 +835,223 @@ function showResult(c,s){
  clearTimeout(saveTimer)
  saveTimer=setTimeout(()=>remember(c),600)
 }
+function attachPlotGestures(c,s){
+ const quantize=(k,val)=>{
+   const spec=c.unit.controls[k]
+   if(!spec)return val
+   if(spec.length===3)return Math.min(spec[2].length-1,Math.max(0,Math.round(val)))
+   const [,,lo,hi,step]=spec
+   const v=Math.min(hi,Math.max(lo,lo+step*Math.round((val-lo)/step)))
+   return step===1?Math.round(v):+v.toFixed(9)
+ }
+ const setParam=(k,val)=>{
+   const v=quantize(k,val)
+   c.state.params[k]=v
+   if(c.unit.sweep===k){
+     const [,,lo,,step]=c.unit.controls[k]
+     const pos=Math.round((v-lo)/step)
+     c.state.t=c.unit.descending?c.unit.steps-pos:pos
+   }
+ }
+ const applyGrid=(spec,xVal,delay)=>{
+   if(typeof spec==='string'){
+     if(spec==='__t__')move(Math.round(xVal),true,delay)
+     else{setParam(spec,xVal);updateKnobs();rerender(delay)}
+   }else if(spec&&typeof spec==='object'){
+     if(spec.log10){
+       setParam(spec.param,Math.pow(10,xVal));updateKnobs();rerender(delay)
+     }else if(Array.isArray(spec.values)&&spec.values.length){
+       let best=0,bestD=Infinity
+       for(let i=0;i<spec.values.length;i++){const d=Math.abs(spec.values[i]-xVal);if(d<bestD){bestD=d;best=i}}
+       if(spec.param==='__t__')move(best,true,delay)
+       else{setParam(spec.param,spec.values[best]);updateKnobs();rerender(delay)}
+     }
+   }
+ }
+ const mainPlot=$('#graphic svg.edit')
+ if(mainPlot){
+   if(s.regression&&$('#editMode').options.length>3)$('#editMode').innerHTML='<option value="move">Двигать точки</option><option value="A">Добавить точку</option><option value="drop">Убрать точку</option>'
+   if(s.clusterMode){
+      const mode=$('#editMode'),choice=mode.value
+      mode.querySelector('[value=swap]').textContent='Сменить эталонную метку'
+      mode.querySelectorAll('[value^="center"]').forEach(el=>el.remove())
+      s.centers.forEach((v,j)=>mode.add(new Option('Задать центр '+(j+1),'center'+j)))
+      mode.value=choice;if(!mode.value)mode.value='move'
+   }
+ }
+ for(const wrap of all('#graphic .plot-wrap')){
+   const svgEl=wrap.querySelector('svg.plot'),meta=wrap._plotMeta
+   if(!svgEl||!meta)continue
+   const sub=meta.sub
+   const pos=event=>{
+     const bounds=JSON.parse(svgEl.dataset.bounds)
+     const u=new DOMPoint(event.clientX,event.clientY).matrixTransform(svgEl.getScreenCTM().inverse())
+     return [bounds[0]+(bounds[1]-bounds[0])*Math.max(0,Math.min(1,(u.x-bounds[4])/bounds[5])),bounds[2]+(bounds[3]-bounds[2])*Math.max(0,Math.min(1,(bounds[6]-u.y)/bounds[7]))]
+   }
+   const isMainEdit=wrap.dataset.slot==='main'&&svgEl.classList.contains('edit')&&!sub.pointDragParams
+   svgEl.onpointerdown=event=>{
+     const lh=event.target.closest('.line-handle')
+     const rh=event.target.closest('.radius-handle')
+     const ch=event.target.closest('.cursor-hit,.cursor-grip')
+     const fh=event.target.closest('.focus-handle')
+     const dot=event.target.closest('.dot')
+     const mode=isMainEdit?$('#editMode').value:null
+     const startDrag=(onMove,onUp)=>{
+       stop();wrap._dragging=true;wrap._hideCrosshair?.();svgEl.setPointerCapture(event.pointerId)
+       svgEl.onpointermove=onMove
+       const end=e=>{svgEl.onpointermove=null;svgEl.onpointerup=null;svgEl.onpointercancel=null;wrap._dragging=false;onUp(e)}
+       svgEl.onpointerup=end;svgEl.onpointercancel=end
+     }
+     if(lh&&sub.lineHandles){
+       const hIdx=+lh.dataset.handle,cfg=sub.lineHandles
+       const other=hIdx===0?cfg.p2:cfg.p1
+       const applyLine=(e,delay)=>{
+         const cur=pos(e),q1=hIdx===0?cur:other,q2=hIdx===0?other:cur
+         const u=new DOMPoint(e.clientX,e.clientY).matrixTransform(svgEl.getScreenCTM().inverse())
+         lh.setAttribute('cx',u.x);lh.setAttribute('cy',u.y)
+         if(cfg.kind==='normal_bias'){
+           const dx=q2[0]-q1[0],dy=q2[1]-q1[1],len=Math.hypot(dx,dy)||1
+           let wx=-dy/len,wy=dx/len
+           if(wx<0){wx=-wx;wy=-wy}
+           setParam(cfg.params[0],Math.atan2(wy,wx)*180/Math.PI)
+           setParam(cfg.params[1],-(wx*q1[0]+wy*q1[1]))
+         }else{
+           const dx=Math.abs(q2[0]-q1[0])<1e-4?(q2[0]>=q1[0]?1e-4:-1e-4):(q2[0]-q1[0])
+           const sl=(q2[1]-q1[1])/dx
+           setParam(cfg.params[0],sl);setParam(cfg.params[1],q1[1]-sl*q1[0])
+         }
+         if(cfg.activate)for(const [ak,av] of Object.entries(cfg.activate))setParam(ak,av)
+         updateKnobs();rerender(delay)
+       }
+       startDrag(e=>applyLine(e,45),e=>applyLine(e,0));return
+     }
+     if(rh&&sub.radiusParam&&sub.radiusCenter){
+       const [cx,cy]=sub.radiusCenter
+       const applyRad=(e,delay)=>{
+         const [px,py]=pos(e),r=Math.hypot(px-cx,py-cy)
+         setParam(sub.radiusParam,r);updateKnobs();rerender(delay)
+       }
+       startDrag(e=>applyRad(e,45),e=>applyRad(e,0));return
+     }
+     if(ch&&sub.cursorParam){
+       const applyCur=(e,delay)=>{
+         const u=new DOMPoint(e.clientX,e.clientY).matrixTransform(svgEl.getScreenCTM().inverse())
+         const line=svgEl.querySelector('.cursor-line')
+         if(line)line.setAttribute('d',`M${u.x} ${meta.top}V${meta.bottom}`)
+         applyGrid(sub.cursorParam,pos(e)[0],delay)
+       }
+       startDrag(e=>applyCur(e,45),e=>applyCur(e,0));return
+     }
+     if(fh&&sub.focusParam){
+       const applyFocus=(e,delay)=>{
+         const [px,py]=pos(e)
+         if(Array.isArray(sub.focusParam)){setParam(sub.focusParam[0],px);setParam(sub.focusParam[1],py);updateKnobs();rerender(delay)}
+         else applyGrid(sub.focusParam,px,delay)
+       }
+       startDrag(e=>applyFocus(e,45),e=>applyFocus(e,0));return
+     }
+     if(dot){
+       const i=+dot.dataset.point
+       if(sub.pointDragParams&&i<(sub.pointDragParams.params?.length||0)){
+         const cfg=sub.pointDragParams,[pxKey,pyKey]=cfg.params[i]
+         const applyPt=(e,delay)=>{
+           const [px,py]=pos(e)
+           setParam(pxKey,px);setParam(pyKey,py)
+           if(cfg.activate)for(const [ak,av] of Object.entries(cfg.activate))setParam(ak,av)
+           updateKnobs();rerender(delay)
+         }
+         startDrag(e=>applyPt(e,45),e=>applyPt(e,0));return
+       }
+       if(sub.dotAction==='flip'&&(!isMainEdit||mode==='move')){
+         stop()
+         const pt=sub.points[i],ids=sub.ids||sub.points.map((_,k)=>k),id=ids[i]
+         c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+         c.state.edits[id]=[pt[0],pt[1],1-pt[2]];rerender(0);return
+       }
+       if(isMainEdit){
+         stop()
+         let point=sub.points[i]
+         if(sub.clusterMode&&point)point=[point[0],point[1],sub.originalLabels[i]]
+         const ids=sub.ids||sub.points.map((_,k)=>k)
+         let id=point&&mode!=='A'&&mode!=='B'?ids[i]:1+Math.max(-1,...ids,...Object.keys(c.state.edits).map(Number))
+         const before=structuredClone(c.state)
+         const apply=value=>{c.state.edits[id]=value;$('#undo').disabled=false;c.undo.push(before);rerender(0)}
+         if(mode.startsWith('center')){id=-1-Number(mode.slice(6));c.state.t=0;return apply([...pos(event),0])}
+         if(mode==='drop'&&point){
+           if(sub.editableCount!=null&&i>=sub.editableCount)return
+           const editableTotal=sub.editableCount??sub.points.length
+           if(editableTotal>2)return apply(null)
+           return
+         }
+         if(mode==='swap'&&point)return apply([point[0],point[1],1-point[2]])
+         if(mode==='A'||mode==='B')return apply([...pos(event),Number(mode==='B')])
+         if(mode==='move'&&point){
+           if(sub.editableCount!=null&&i>=sub.editableCount){
+             if(sub.dotParam){
+               const idx=sub.dotMap?sub.dotMap[i]:i
+               if(idx!=null)applyGrid(sub.dotParam,idx,0)
+             }
+             return
+           }
+           const sx=event.clientX,sy=event.clientY;let moved=false
+           const circle=document.createElementNS('http://www.w3.org/2000/svg','circle')
+           circle.setAttribute('r',7);circle.setAttribute('fill',color(point[2]));circle.style.display='none';svgEl.append(circle)
+           startDrag(e=>{
+             if(!moved&&Math.hypot(e.clientX-sx,e.clientY-sy)>=4){moved=true;circle.style.display=''}
+             if(moved){let u=new DOMPoint(e.clientX,e.clientY).matrixTransform(svgEl.getScreenCTM().inverse());circle.setAttribute('cx',u.x);circle.setAttribute('cy',u.y)}
+           },e=>{
+             circle.remove()
+             if(!moved&&sub.dotParam){
+               const idx=sub.dotMap?sub.dotMap[i]:i
+               if(idx!=null)applyGrid(sub.dotParam,idx,0)
+               return
+             }
+             if(moved)apply([...pos(e),point[2]])
+           })
+           return
+         }
+       }else if(sub.dotParam){
+         stop()
+         const idx=sub.dotMap?sub.dotMap[i]:i
+         if(idx!=null)applyGrid(sub.dotParam,idx,0)
+         return
+       }
+     }
+     if(isMainEdit&&(mode==='A'||mode==='B'||mode.startsWith('center'))){
+       stop()
+       const ids=sub.ids||sub.points.map((_,k)=>k)
+       let id=mode.startsWith('center')?-1-Number(mode.slice(6)):1+Math.max(-1,...ids,...Object.keys(c.state.edits).map(Number))
+       if(mode.startsWith('center'))c.state.t=0
+       c.undo.push(structuredClone(c.state));$('#undo').disabled=false
+       c.state.edits[id]=[...pos(event),mode.startsWith('center')?0:Number(mode==='B')];rerender(0);return
+     }
+     if(sub.clickStart){
+       const applyStart=(e,delay)=>{const [px,py]=pos(e);setParam(sub.clickStart[0],px);setParam(sub.clickStart[1],py);updateKnobs();rerender(delay)}
+       startDrag(e=>applyStart(e,45),e=>applyStart(e,0));return
+     }
+     if(sub.focusParam&&(!isMainEdit||mode==='move')){
+       const applyFocus=(e,delay)=>{
+         const [px,py]=pos(e)
+         if(Array.isArray(sub.focusParam)){setParam(sub.focusParam[0],px);setParam(sub.focusParam[1],py);updateKnobs();rerender(delay)}
+         else applyGrid(sub.focusParam,px,delay)
+       }
+       startDrag(e=>applyFocus(e,45),e=>applyFocus(e,0));return
+     }
+     if(wrap.dataset.slot==='comparison'&&sub.cursorParam){
+       const applyCur=(e,delay)=>applyGrid(sub.cursorParam,pos(e)[0],delay)
+       startDrag(e=>applyCur(e,45),e=>applyCur(e,0))
+     }
+   }
+ }
+}
 function controls(c){
- const u=c.unit
- $('#knobs').innerHTML=Object.entries(u.controls).map(([k,a])=>`<label>${esc(a[0])} ${a.length===3?`<select data-key="${k}">${a[2].map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>`:`<output id="val-${k}"></output><input data-key="${k}" type="range" min="${a[2]}" max="${a[3]}" step="${a[4]}">`}</label>`).join('')
- if(u.id==='03.08')$('[data-key=mode] option[value="0"]').remove()
- if(u.id==='03.03')$('[data-key=mode] option[value="4"]').remove()
+ const u=c.unit,lockedKeys=locked[u.id]||[],entries=Object.entries(u.controls)
+ const unlocked=entries.filter(([k])=>!lockedKeys.includes(k)),lockedEntries=entries.filter(([k])=>lockedKeys.includes(k))
+ const primary=unlocked.slice(0,3),secondary=[...unlocked.slice(3),...lockedEntries]
+ const mkLabel=([k,a])=>`<label>${esc(a[0])} ${a.length===3?`<select data-key="${k}">${a[2].map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join('')}</select>`:`<output id="val-${k}"></output><input data-key="${k}" type="range" min="${a[2]}" max="${a[3]}" step="${a[4]}">`}</label>`
+ $('#knobs').innerHTML=primary.map(mkLabel).join('')
+ $('#moreKnobsList').innerHTML=secondary.map(mkLabel).join('')
+ $('#moreKnobs').hidden=!secondary.length
  for(let el of all('[data-key]'))el.oninput=()=>{
     stop()
     if(c.scene.clusterMode&&el.dataset.key==='start')for(let j=1;j<=5;j++)delete c.state.edits[-j]
@@ -386,9 +1059,9 @@ function controls(c){
       if(el.dataset.key==='pixel')delete c.state.edits[24]
       if(el.dataset.key==='kind')for(let i=49;i<58;i++)delete c.state.edits[i]
     }
-    c.state.params[el.dataset.key]=Number(el.value);updateKnobs();rerender()
+    c.state.params[el.dataset.key]=Number(el.value);updateKnobs();rerender(el.tagName==='SELECT'?0:90)
  }
- $('#step').oninput=e=>move(e.target.value)
+ $('#step').oninput=e=>move(e.target.value,true,90)
  $('#previous').onclick=()=>move(c.state.t-1)
  $('#next').onclick=()=>move(c.state.t+1)
  $('#play').onclick=()=>{
@@ -401,7 +1074,7 @@ function controls(c){
    play=setInterval(tick,Number($('#speed').value));playLabel()
    $('#speed').onchange=()=>{if(play){clearInterval(play);play=setInterval(tick,Number($('#speed').value))}}
  }
- $('#reset').onclick=()=>{stop();if($('#angle'))$('#angle').value=-26;c.state=structuredClone(c.initial);c.undo=[];$('#undo').disabled=true;updateKnobs();rerender(0)}
+ $('#reset').onclick=()=>{stop();if($('#angle'))$('#angle').value=VIEW_ANGLE;c.state=structuredClone(c.initial);c.undo=[];$('#undo').disabled=true;updateKnobs();rerender(0)}
  $('#undo').onclick=()=>{if(c.undo.length){c.state=c.undo.pop();rerender(0)}$('#undo').disabled=!c.undo.length}
  $('#zoom').onclick=()=>{
    const before=scrollY
@@ -431,8 +1104,10 @@ function controls(c){
    download(u.id+'.svg',copy.outerHTML,'image/svg+xml')
  }
  $('#pin').onclick=async()=>{
-   let label=prompt('Как назвать результат?',`Результат ${c.pins.length+1}`)
+   let label=await uiPrompt('Сохранить результат','Как назвать результат?',`Результат ${c.pins.length+1}`,v=>v.trim()?'':'Введите название результата')
    if(!label)return
+   label=label.trim()
+   if(c.pinScenes)c.pinScenes.set(JSON.stringify(c.scene.state),c.scene)
    if(c.demo)c.pins.unshift({label,state:structuredClone(c.scene.state),metrics:c.scene.metrics})
    else c.pins=(await call('pin',{label,state:c.scene.state})).pins
    pins(c);toast('Состояние и результаты сохранены')
@@ -445,110 +1120,222 @@ function sameResult(a,b){
 function pins(c){
  const box=$('#pins')
  box.hidden=!c.pins.length
- box.innerHTML=`<h3>Сравнение</h3><div class="row"><select id="pinA" aria-label="Первый результат"></select><select id="pinB" aria-label="Второй результат"></select><button id="recover">Восстановить первый</button></div><div id="differences"></div>`
+ box.innerHTML=`<h3>Сравнение</h3><div class="row"><select id="pinA" aria-label="Первый результат"></select><select id="pinB" aria-label="Второй результат"></select><button id="recover">Восстановить первый</button></div><div id="pinCharts" class="pinCompare"></div><div id="differences"></div>`
  if(!c.pins.length)return
  const options=c.pins.map((p,i)=>`<option value="${i}">${esc(p.label)}</option>`).join('')
  $('#pinA').innerHTML=options;$('#pinB').innerHTML='<option value="-1">Текущий</option>'+options
- const compare=()=>{
-    let a=c.pins[+$('#pinA').value],b=c.pins[+$('#pinB').value]||c.scene
-    $('#differences').innerHTML=table(['Показатель',a.label,b.label||'Текущий'],[...Object.keys(a.metrics).map(k=>[k,a.metrics[k],b.metrics[k]]),...Object.keys(a.state.params).map(k=>[c.unit.controls[k][0],a.state.params[k],b.state.params[k]])])
+ let compareEpoch=0
+ const miniPlot=(sc,unitId)=>cartesian(sc,false,isIsometric(unitId))||charts(sc,false,unitId)
+ const resolveScene=async(pin,isCurrent)=>{
+   if(isCurrent)return c.scene
+   if(pin.archived)return null
+   const key=JSON.stringify(pin.state)
+   if(c.pinScenes?.has(key))return c.pinScenes.get(key)
+   try{
+     const sc=await call('scene',{state:pin.state},c)
+     c.pinScenes?.set(key,sc)
+     return sc
+   }catch{return null}
+ }
+ const compare=async()=>{
+   const mine=++compareEpoch
+   let a=c.pins[+$('#pinA').value],b=c.pins[+$('#pinB').value]||c.scene,bIsCur=$('#pinB').value==='-1'
+   if(!a||!b)return
+   $('#differences').innerHTML=table(['Показатель',a.label,b.label||'Текущий'],[...Object.keys(a.metrics).map(k=>[k,a.metrics[k],b.metrics[k]]),...Object.keys(a.state.params).map(k=>[c.unit.controls[k]?.[0]??k,a.state.params[k],b.state.params[k]])])
+   if(c.scene)renderMetrics(c,c.scene)
+   const [sa,sb]=await Promise.all([resolveScene(a,false),resolveScene(b,bIsCur)])
+   if(mine!==compareEpoch||c!==current||!$('#pinCharts'))return
+   if(!sa||!sb){$('#pinCharts').innerHTML='';return}
+   let sbOverlay=sb
+   const shareAxes=!sa.diagram&&!sb.diagram&&sa.lines?.length&&sb.lines?.length&&(!sa.axes||!sb.axes||(sa.axes[0]===sb.axes[0]&&sa.axes[1]===sb.axes[1]))
+   if(shareAxes){
+     sbOverlay={...sb,lines:[...sb.lines,...sa.lines.map(l=>({...l,label:`${a.label}: ${l.label}`,dashed:true}))]}
+   }
+   $('#pinCharts').innerHTML=`<div class="pinCard"><h4>${esc(a.label)}</h4>${miniPlot(sa,c.unit.id)}</div><div class="pinCard"><h4>${esc(b.label||'Текущий')}${shareAxes?' · с пунктиром первого':''}</h4>${miniPlot(sbOverlay,c.unit.id)}</div>`
  }
  $('#pinA').onchange=$('#pinB').onchange=compare
  $('#recover').onclick=async()=>{
-    stop();clearTimeout(sceneTimer)
-    const n=++serial,pin=c.pins[+$('#pinA').value]
-    const result=await call('scene',{state:pin.state},c)
-    if(c!==current||n!==serial)return
-    showResult(c,result)
-    if(!sameResult(pin,result))toast('Модель обновлена. На графике новый расчёт, в сравнении остались сохранённые числа.')
+   stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null
+   const n=++serial,pin=c.pins[+$('#pinA').value]
+   if(pin.archived)return toast('Снимок из другой версии. Доступны исходные значения в таблице.')
+   const result=await call('scene',{state:pin.state},c)
+   if(c!==current||n!==serial)return
+   showResult(c,result)
+   if(!sameResult(pin,result))toast('Интерактив обновлён. На графике новый расчёт, в сравнении остались сохранённые числа.')
  }
  c.compare=compare;compare()
+}
+const routeNotes=[
+ 'Объект задаётся вектором признаков. Сначала измерим расстояния, затем свяжем расстояние до плоскости с шириной разделяющей полосы.',
+ 'Средний риск — средняя потеря на объектах. При логистической потере оптимизируем оценку до сигмоиды, то есть логит.',
+ 'От условной вероятности перейдём к плотности. Сначала сравним разные ковариации классов в QDA, затем общую в LDA.',
+ 'Настройки выбирайте на валидации. Для метода соседей исключайте сам проверяемый объект из кандидатов.',
+ 'Начните с признаков и цены ошибок. Затем сравните модели на одном разбиении и сохраните условия сравнения.',
+ 'Понадобятся операции NumPy по строкам и столбцам. Для каждой функции ниже указано, какую формулу стоит повторить.'
+]
+function routePrep(c){
+ const {custom,list,at}=itinerary(c)
+ if(!custom||c.demo)return ''
+ const missing=c.unit.recap.filter(r=>!list.slice(0,at).some(u=>u.id===r.id))
+ return `<details class="compact" ${missing.length?'open':''}><summary>Перед этим шагом маршрута</summary><p>${routeNotes[Number(c.hash.split('/')[2])]}</p>${missing.map(r=>line(unit(r.id))+'<p>'+inline(r.body)+'</p>').join('')}</details>`
+}
+// Stable fragment names also work when a link is reopened in another browser.
+function lessonSection(c){
+ const name=c.hash.split('/')[2]
+ const sections={'11.10':{lstm:0,gru:1},'11.11':{softmax:1,negative:2}}
+ const entries=Object.entries(sections[c.unit.id]||{})
+ const headings=all('#explanation>h3')
+ for(const [key,i] of entries){
+   if(!headings[i])continue
+   headings[i].id='part-'+key
+   if(key===name)return headings[i]
+ }
+}
+function slideActions(c){
+ const suffix=c.hash.split('/')[2]
+ const active=c.unit.slideActions.find(x=>suffix==='s'+x.slide.replace('/','-'))
+ if(!active)return ''
+ return `<section class="note" id="slideTask" tabindex="-1"><h3>${esc(active.slide)} · ${esc(active.topic)}</h3>
+ <p>${esc(active.action)}</p>${active.owner!==c.unit.id?`<a class="item" href="#lesson/${active.owner}">Место в программе · ${active.owner}</a>`:''}</section>`
 }
 function chapterText(u){
  let out='',lines=[]
  function flush(){if(lines.length)out+=paper(lines.splice(0).join('\n'))}
  for(const {kind,content} of u.blocks){
-   if(kind==='figure'){flush();out+=illustration(content)}
+   if(kind==='figure'){flush();out+=illustration(content,course.widgets)}
    if(kind==='scheme'){flush();out+='<ol class="scheme">'+content.map(step=>'<li>'+esc(step)+'</li>').join('')+'</ol>'}
    if(['heading','text','formula'].includes(kind))lines.push(content)
  }
  flush()
  return out
 }
+function observeWidths(){
+ const selector='.mathbox,.tablewrap,.reading pre,.reading p:has(.katex),#graphic .plot-wrap,.reading .scroll'
+ let queued=false
+ function resize(){
+   queued=false
+   for(const el of all(selector)){
+     if(el.closest('dialog')||!el.isConnected)continue
+     const wide=el.clientWidth>0&&el.scrollWidth>el.clientWidth+3
+     let hint=el.previousElementSibling
+     if(!hint?.classList.contains('scrollHint'))hint=null
+     if(!wide){
+       if(hint)hint.remove()
+       if(el.classList.contains('hasScrollHint')){
+         el.classList.remove('hasScrollHint')
+         if(!el.matches('.mathbox'))el.removeAttribute('tabindex')
+       }
+     }else if(!hint){
+       el.tabIndex=0;el.classList.add('hasScrollHint')
+       const label=document.createElement('span')
+       label.className='scrollHint'
+       label.textContent='Прокрутите по горизонтали или используйте ← →'
+       el.before(label)
+     }
+   }
+ }
+ const refresh=()=>{if(!queued){queued=true;requestAnimationFrame(resize)}}
+ document.addEventListener('toggle',refresh,true)
+ window.addEventListener('resize',refresh)
+ new ResizeObserver(refresh).observe(root)
+ document.fonts.ready.then(refresh)
+}
+observeWidths()
 function placeSections(c){
  const u=c.unit
  if(c.demo)return
  const lab=$('.lab'),ex=$('#explanation')
- $('#insertLab').append(lab)
- setupFigures(ex)
+ if(lab)$('#insertLab').append(lab)
+ setupFigures(ex,course.widgets)
  const toc=$('#localContents')
- const headings=all('#explanation>h3,#explanation>.mini h3,#modelTitle,#conclusion')
+ const headings=all('#explanation>h3,#explanation>.mini h3,#explanation>.derivation>h3,#modelTitle,#conclusion')
  headings.forEach((el,i)=>{
    const button=document.createElement('button')
-   button.textContent=el.id==='modelTitle'?'Интерактивная модель':el.textContent
+   button.textContent=el.id==='modelTitle'?'Интерактив':el.textContent
    button.onclick=()=>{toc.open=false;el.scrollIntoView({block:'start'});el.tabIndex=-1;el.focus({preventScroll:true})}
-   toc.append(button)
+   const deepLinks={'11.10':['lstm','gru'],'11.11':[null,'softmax','negative']}
+   const slug=deepLinks[c.unit.id]?.[all('#explanation>h3').indexOf(el)]
+   if(slug&&!itinerary(c).custom){
+     const link=document.createElement('a')
+     link.textContent=button.textContent
+     link.className='sectionLink'
+     link.href=`#lesson/${c.unit.id}/${slug}`
+     link.onclick=()=>{toc.open=false;if(c.hash===link.hash)button.onclick()}
+     toc.append(link)
+   }else toc.append(button)
  })
+}
+// Pages of a lesson. Python lives inside the practice page; demos keep a separate code page.
+function pagesOf(c){
+ const u=c.unit
+ return c.demo?[['theory','Сценарий'],['code','Python']]:u.lab?[['theory','Задача'],['tasks','Программа']]:[['theory','Теория'],['tasks','Практика']]
+}
+function sourcesLine(u){
+ const own=course.sources['teaching_'+u.reading.ref]
+ return `<p class="sources">${own?`Источник: <a href="${own.url}" target="_blank" rel="noopener">${esc(own.title)}</a> · `:''}<a href="#help">Все источники и лицензии</a></p>`
 }
 async function openLesson(key,demo=false,newTry=false){
  const expected=location.hash
  const r=await api(demo?'demo':newTry?'new':'open',{unit:key})
  if(location.hash!==expected)return
  if(r.progress)course.progress=r.progress
- const c=current={...r,demo,hash:location.hash,undo:[]},u=c.unit,a=c.attempt
+ const c=current={...r,demo,hash:location.hash,undo:[],pinScenes:new Map()},u=c.unit,a=c.attempt
 
- const initial=await call('scene',{state:{seed:demo?0:a.seed}})
- c.initial=structuredClone(initial.state)
- const result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
+ const interactive=u.interactive!==false
+ let result
+ if(interactive){
+   const initial=await call('scene',{state:{seed:demo?0:a.seed}})
+   c.initial=structuredClone(initial.state)
+   c.initialMetrics=structuredClone(initial.metrics)
+   c.pinScenes.set(JSON.stringify(initial.state),initial)
+   result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
+   c.pinScenes.set(JSON.stringify(result.state),result)
+ }
  if(current!==c)return
- const {list,at,part:m,to,custom}=itinerary(c),nextItem=list[at+1]
- document.title=key+' · '+u.title+' — MLCourse'
+ const {part:m}=itinerary(c)
+ document.title=key+' · '+u.title+' — ML Course'
  const back=backlinks.get(c.hash)
- root.className=demo?'demo':''
+ root.className=demo?(interactive?'demo':'demo staticLesson'):''
  root.innerHTML=`${directions(c)}<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
  <div class="row">${back?`<a id="lessonReturn" href="${esc(back)}">↩ Вернуться к ${unit(back.split('/')[1]).id}</a>`:''}
- ${custom?`<a href="#${demo?'demo':'lesson'}/${key}">Выйти из маршрута</a>`:''}${demo?`<a class="btn" id="leaveDemo" href="${esc(lastRead||'#lesson/'+key)}">← ${lastRead?'К занятию '+lastRead.split('/')[1]:'Открыть занятие '+key}</a><button id="fullscreen">На весь экран</button>`:''}</div></div>
- <div class="row spread intro"><h1>${key}　${esc(u.title)}</h1><span class="muted" id="phase">${demo?'Демонстрация · без сохранения':status(course.progress[key])+' · '+u.minutes+' мин'}</span></div>
+ ${itinerary(c).custom?`<a href="#${demo?'demo':'lesson'}/${key}">Выйти из маршрута</a>`:''}${demo?`<a class="btn" id="leaveDemo" href="${esc(lastRead||'#lesson/'+key)}">← ${lastRead?'К занятию '+lastRead.split('/')[1]:'Открыть занятие '+key}</a><button id="fullscreen">На весь экран</button>`:''}</div></div>
+ <div class="row spread intro"><h1>${key}　${esc(u.title)}</h1><span class="muted" id="phase">${demo?'Демонстрация · без сохранения':status(course.progress[key])+' · '+dur(u.minutes)}</span></div>
  <div class="study">${demo?'':`<aside id="rail" aria-label="Занятия раздела">${rail(c)}</aside>`}<div class="reading" tabindex="-1"><div class="panel">
- <div class="tabs">${(demo?[['theory','Сценарий'],['code','Python']]:[['theory',u.lab?'Работа':'Теория'],['code','Python'],['tasks',u.lab?'Проверка':'Практика'],['notes','Выводы']]).map(([k,s])=>`<button data-tab="${k}">${s}</button>`).join('')}</div>
  <div id="theory" data-page>
  ${!demo?`<details id="localContents"><summary>Разделы занятия</summary></details>`:''}
- ${!demo&&u.recap.length?`<details class="compact"><summary>Полезно вспомнить · ${u.recap.length}</summary>${u.recap.map(d=>line(unit(d.id))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
- ${u.lead?`<p class="lead">${inline(u.lead)}</p>`:''}
- ${!demo&&u.reading.example?`<div class="opening"><p>${inline(u.reading.example)}</p></div>`:''}
- ${u.lab?`<h2>Задача</h2><p>${esc(u.lab)}</p><button class="primary" data-goto="code">Открыть программу</button>`:''}
- ${demo?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка демонстрации · 3–7 мин</summary><p>Перед демонстрацией повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на обсуждение, 2–4 мин на эксперимент, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
- <div class="paper" id="explanation" ${demo?'hidden':''}>${chapterText(u)}
- ${demo?'':`<section class="studyGuide"><h3>Как читать модель</h3><p>${inline(u.reading.guide)}</p>${u.experiment?'<p>'+inline(u.experiment)+'</p>':''}</section><div id="insertLab"></div>`}
+ ${routePrep(c)}${slideActions(c)}
+ ${!demo&&!itinerary(c).custom&&u.recap.length?`<details class="compact"><summary>Полезно вспомнить · ${u.recap.length}</summary>${u.recap.map(d=>line(unit(d.id))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
+ ${u.lab?`<p class="lead">${inline(u.lead)}</p><h2>Задача</h2><p>${esc(u.lab)}</p>`:''}
+ ${demo&&interactive?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка демонстрации · 3–7 мин</summary><p>Перед демонстрацией повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на обсуждение, 2–4 мин на эксперимент, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
+ <div class="paper" id="explanation" ${demo&&interactive?'hidden':''}>${chapterText(u)}
+ ${demo||!interactive?'':`<section class="studyGuide"><h3 id="guideTitle">Интерактив</h3><p><strong>На графике.</strong> ${inline(u.reading.guide)}</p>${u.experiment?'<p><strong>Задание.</strong> '+inline(u.experiment)+'</p>':''}</section><div id="insertLab"></div>`}
  ${u.details.map(derivation).join("")}
- ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}
- ${u.example?`<details class="note"><summary>Вычисление на примере</summary><p>${esc(u.example.story)} ${esc(u.example.question)}</p><pre class="script">${esc(u.example.code)}</pre><b>Ответ　${u.example.answer}</b><p>${esc(u.example.reason)}</p></details>`:''}</div>
- ${demo?`<h3>Проверьте на модели</h3><p>${inline(u.reading.guide)}</p><p>${inline(u.experiment)}</p><button class="inspectModel">Перейти к модели</button>`:`<div class="row follow"><button data-goto="code">Открыть Python</button><button class="inspectModel">Вернуться к модели ↑</button></div>`}
- ${u.predict?`<div class="selfcheck"><strong>${demo?'Вопрос для обсуждения':'Вопрос для самопроверки'}</strong><p>${inline(u.predict)}</p></div>`:''}
- ${!demo?`<section class="takeaway"><h3 id="conclusion">Что мы выяснили</h3><p>${inline(u.reading.result)}</p></section>`:''}
- ${!demo&&deepening[key]?`<details class="branch"><summary>Углубление и практика по выбору</summary>${deepening[key].split(' ').map(id=>line(unit(id))).join('')}</details>`:''}
- <div class="row">${!demo?'<button class="primary" data-goto="tasks">К практике →</button>':''}<button id="references">Источники</button></div>
- ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict" class="section">Дополнительно · предположить результат</button><div id="forecast"></div></div>':''}
+ ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}</div>
+ ${demo&&interactive?`<h3>Проверьте на интерактиве</h3><p>${inline(u.reading.guide)}</p><p>${inline(u.experiment)}</p><button class="inspectModel">Перейти к интерактиву</button>`:''}
+ ${u.predict?selfCheck(demo?'Вопрос для обсуждения':'Вопрос для самопроверки',u.predict,u.reading.answer):''}
+ ${!demo?`<section class="takeaway"><h3 id="conclusion">Итоги занятия</h3><p>${inline(u.reading.result)}</p></section>${sourcesLine(u)}
+ <button class="primary toPractice" data-goto="tasks">${u.lab?'К программе →':'К практике →'}</button>`:''}
  </div>
- <div id="code" data-page hidden></div><div id="tasks" data-page hidden></div><div id="notes" data-page hidden></div></div>
- ${!demo?`<div class="row spread section"><button id="another">Новый вариант</button>${nextItem?`<a href="${to(nextItem.id)}">Далее · ${nextItem.id} →</a>`:'<a href="#home">К программе →</a>'}</div>`:''}
- </div><aside class="lab" tabindex="-1"><div class="panel">
- <div class="eyebrow">Интерактивная модель</div>
+ ${demo?'<div id="code" data-page hidden></div>':'<div id="tasks" data-page hidden></div>'}</div>
+ </div>${interactive?`<aside class="lab" tabindex="-1"><div class="panel">
+ <div class="eyebrow">Интерактив</div>
  <div class="row spread"><h2 id="modelTitle"></h2><div class="row"><button id="zoom">Крупнее</button><button id="reset">Сначала</button></div></div>
- <section class="timeline"><div class="player"><button id="previous" title="Шаг назад" aria-label="Шаг назад">‹</button><button id="play" title="Воспроизвести шаги">▶ Пуск</button><button id="next" title="Шаг вперёд" aria-label="Шаг вперёд">›</button><input id="step" aria-label="Шаг модели" type="range" min="0" max="${u.steps}"><small id="stepNumber"></small><select id="speed" aria-label="Скорость"><option value="2400">½×</option><option value="1200" selected>1×</option><option value="600">2×</option></select></div>
+ <section class="timeline"><div class="player"><button id="previous" title="Шаг назад" aria-label="Шаг назад">‹</button><button id="play" title="Воспроизвести шаги">▶ Пуск</button><button id="next" title="Шаг вперёд" aria-label="Шаг вперёд">›</button><input id="step" aria-label="Шаг интерактива" type="range" min="0" max="${u.steps}"><small id="stepNumber"></small><select id="speed" aria-label="Скорость"><option value="2400">½×</option><option value="1200" selected>1×</option><option value="600">2×</option></select></div>
  <div class="frame"><strong id="frameTitle"></strong> <span id="frameDetail"></span> <small id="frameEnd"></small></div></section>
  <div class="figure" id="graphic"></div>
- ${u.engine==='optimize'?'<label class="rotate">Повернуть поверхность<input id="angle" type="range" min="-55" max="60" value="-26"></label>':''}
- <div class="row" ${u.editable?'':'hidden'}><select id="editMode" aria-label="Редактирование"><option value="move">Двигать точки</option><option value="A">Добавить A</option><option value="B">Добавить B</option><option value="swap">Сменить класс</option><option value="drop">Убрать точку</option></select><button id="undo" disabled>Отменить правку</button></div>
- <h3 id="settingsTitle" tabindex="-1">Настройки модели</h3>
- <div class="knobs" id="knobs"></div>
+ ${['optimize','lr_schedule'].includes(u.engine)||result?.surface?`<label class="rotate">Повернуть поверхность<input id="angle" type="range" min="-180" max="180" value="${VIEW_ANGLE}"></label>`:''}
+ <div class="row" id="editRow" ${u.editable?'':'hidden'}><select id="editMode" aria-label="Редактирование"><option value="move">Двигать точки</option><option value="A">Добавить A</option><option value="B">Добавить B</option><option value="swap">Сменить класс</option><option value="drop">Убрать точку</option></select><button id="undo" disabled>Отменить правку</button></div>
+ <h3 id="settingsTitle" tabindex="-1">Параметры</h3>
+ <div class="knobs" id="knobs"></div><details class="moreKnobs" id="moreKnobs" hidden><summary>Дополнительно <small></small></summary><div class="knobs" id="moreKnobsList"></div></details>
  <div id="formula"></div><div class="metrics" id="metrics"></div><p id="explain" class="muted"></p>
+ ${!demo&&u.tasks.length?'<div id="predictBox"><button id="predict">Прогноз</button><div id="forecast"></div></div>':''}
+ ${!demo&&u.bonus?.live?'<div id="liveBonus"></div>':''}
  <details id="tablePanel" open><summary>Вычисления</summary><div id="computation"></div></details>
  <div class="row"><button id="pin">Сохранить результат</button><button id="exportData">Данные ↓</button><button id="importData">Воспроизвести</button><input id="importFile" type="file" accept=".json" hidden><button id="exportPic">График ↓</button></div><div id="pins"></div>
- </div></aside></div>`
+ </div></aside>`:''}</div>`
  placeSections(c)
- if(demo)setupFigures($('#explanation'))
- illustrate(key,$('#explanation .derivation'))
+ if(demo)setupFigures($('#explanation'),course.widgets)
+ all('#explanation .derivation').forEach((section,idx)=>illustrate(key,section,idx,course.widgets))
  $('#contents').onclick=()=>contents(c)
  $('#topLesson').onclick=()=>window.scrollTo(0,0)
  function jump(target){
@@ -557,27 +1344,34 @@ async function openLesson(key,demo=false,newTry=false){
    el.getAnimations().forEach(a=>a.cancel())
    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el.animate([{outline:'3px solid #228778'},{outline:'3px solid transparent'}],{duration:1200})
  }
- $('#toText').onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(busy)return;if(tab!=='theory')switchView('theory');else jump('.reading')}
- const modelJump=target=>{if(!demo&&tab!=='theory')goTab('theory');jump(target)}
- $('#toControls').onclick=()=>modelJump('#settingsTitle')
- $('#toPlot').onclick=$('.inspectModel').onclick=()=>modelJump('.lab')
+ if($('.inspectModel'))$('.inspectModel').onclick=()=>jump('.lab')
  if(!demo)all('#theory .item').forEach(el=>el.onclick=()=>backlinks.set(el.hash,c.hash))
  alignRail()
- $('#references').onclick=()=>modal('Источники',Object.entries(course.sources).filter(([id])=>!id.startsWith('teaching_')||id==='teaching_'+u.reading.ref).sort(([a],[b])=>Number(b.startsWith('teaching_'))-Number(a.startsWith('teaching_'))).map(([,s])=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')+'<a href="#help">Словарь и лицензии</a>')
- if(demo)$('#conceal').onclick=()=>{
+ if(demo&&interactive)$('#conceal').onclick=()=>{
    const hidden=root.classList.toggle('conceal')
    $('#conceal').textContent=hidden?'Показать ответ':'Скрыть ответ'
  }
- if(demo)$('#reveal').onclick=()=>{$('#explanation').hidden=!$('#explanation').hidden;$('#reveal').textContent=$('#explanation').hidden?'Открыть объяснение':'Скрыть объяснение'}
- else $('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!confirm('Сохранить текущую попытку и начать новую? Прежние подтверждения останутся.'))return;await remember();stop();await openLesson(key,false,true)}
- c.state=result.state;c.scene=result
-
- controls(c);showResult(c,result);editor(c);tasks(c);inlineTerms()
- if($('#predict'))$('#predict').onclick=()=>predict(c)
- all('[data-tab]').forEach(x=>x.onclick=()=>switchView(x.dataset.tab))
+ if(demo&&interactive)$('#reveal').onclick=()=>{$('#explanation').hidden=!$('#explanation').hidden;$('#reveal').textContent=$('#explanation').hidden?'Открыть объяснение':'Скрыть объяснение'}
+ c.state=result?.state??{}
+ if(interactive){
+   c.scene=result
+   controls(c);showResult(c,result)
+ }
+ tasks(c);editor(c);inlineTerms()
+ if($('#predict')){$('#predict').hidden=!c.scene?.poe;$('#predict').onclick=()=>predict(c)}
+ if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!(await uiConfirm('Новый вариант заданий','Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.','Начать')))return;if(await remember()===false)return;stop();await openLesson(key,false,true)}
+ all('[data-tab]').forEach(x=>x.onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(!busy)switchView(x.dataset.tab)})
  all('[data-goto]').forEach(x=>x.onclick=()=>switchView(x.dataset.goto))
- goTab('theory')
- if(!newTry)resumeView(c)
+ goTab(newTry?'tasks':'theory')
+ if(newTry)$('.intro').scrollIntoView({block:'start'})
+ else {
+   resumeView(c)
+   const destination=$('#slideTask')||(!c.demo&&lessonSection(c))
+   if(destination){
+     goTab('theory');destination.tabIndex=-1
+     destination.focus({preventScroll:true});destination.scrollIntoView({block:'center'})
+   }
+ }
 }
 function switchView(name){
  if(name===tab)return
@@ -586,65 +1380,120 @@ function switchView(name){
  y[tab]=scrollY
  goTab(name)
  if(y[name]!=null)scrollTo(0,y[name])
- else $('.reading').scrollIntoView({block:'start'})
+ else $('.intro').scrollIntoView({block:'start'})
 }
 function goTab(name){
+ changeView(name)
  tab=name
  if(course.pilot&&current&&!current.demo)call('activity',{action:'view'})
  all('[data-page]').forEach(x=>x.hidden=x.id!==name)
- all('[data-tab]').forEach(x=>x.classList.toggle('current',x.dataset.tab===name))
+ all('[data-tab]').forEach(x=>{x.classList.toggle('current',x.dataset.tab===name);x.setAttribute('aria-pressed',x.dataset.tab===name)})
 }
 
 
 function progress(c,values){
  course.progress=values
  if($('#rail')){$('#rail').innerHTML=rail(c);alignRail()}
- $('#phase').textContent=status(values[c.unit.id])+' · '+c.unit.minutes+' мин'
+ $('#phase').textContent=status(values[c.unit.id])+' · '+dur(c.unit.minutes)
 }
 function editor(c){
  const u=c.unit,required=u.tasks.find(q=>q.codeRequired)
- $('#code').innerHTML=`<h3>${esc(u.title)}</h3>${u.example&&!u.reading.code?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p>${required?'<pre class="script">'+esc(u.example.code)+'</pre>':''}<p>${esc(u.example.reason)} В примере получается ${esc(u.example.answer)}.</p>`:'<p>'+inline(u.reading.python||u.reading.guide)+'</p>'}<p>${u.lab?esc(u.lab):required?'В функции solve замените None выражением через аргументы.':'Запустите расчёт, затем измените только один из входных параметров. Объясните изменение числа в выводе.'}</p>${required?`<div class="note">${esc(required.story+' '+required.question)}<p>Запишите выражение для result через переменные. При запуске проверим ещё три набора значений.</p></div>`:''}
+ // In a lesson the editor sits inside the practice page: in the warm-up or under the required task.
+ const host=c.demo?$('#code'):$('#pythonBox')
+ const guided=u.example&&!u.reading.code&&!required&&!c.demo
+ const original=guided?u.example.code:u.reading.code
+ const intro=c.demo?'<p>'+inline(u.reading.python||u.reading.guide||u.reading.result)+'</p>':
+   u.lab?'':required?'<p>В функции solve замените None выражением через аргументы. При запуске проверим ещё три набора значений.</p>':
+   guided?`<p>${esc(u.example.story)} ${esc(u.example.question)}</p><p>Оцените результат, затем запустите программу. Измените одно исходное число и проверьте, как оно влияет на результат.</p>`:
+   '<p>'+inline(u.reading.python||'Запустите расчёт, затем измените один входной параметр и объясните изменение числа в выводе.')+'</p>'
+ host.innerHTML=`${intro}
  <textarea id="source" class="code" spellcheck="false" wrap="off" aria-label="Программа Python" ${c.demo?'readonly':''}></textarea>
- ${c.demo?'':`<div id="codeActions" class="row"><button id="run" class="primary">▶ Запустить</button>${u.lab?'<button id="assess">Проверить функцию</button>':''}<button id="halt" disabled>Стоп</button><button id="save">Сохранить</button><button id="reload">Перечитать</button><button id="folder">Папка</button><button id="selectEdit">К правке</button></div>
+ ${c.demo?'':`<div id="codeActions" class="row"><button id="run" class="primary">▶ Запустить</button>${u.lab?'<button id="assess">Проверить функцию</button>':''}<button id="halt" disabled>Стоп</button><button id="save">Сохранить</button><button id="reload">Перечитать</button><button id="folder">Папка</button><button id="selectEdit">К правке</button>${original?`<button id="originalCode" hidden>Исходный пример</button>`:``}</div>
  <small id="file"></small><p class="compact">Программа выполняется с вашими правами на этом компьютере. Запускайте только знакомый код. Лимит ${u.lab?60:20} с.</p>
  <pre class="script" id="console" role="status">Здесь появится результат запуска.</pre>
- <p>${inline(u.reading.result)}</p><div class="row"><button id="outputFolder" hidden>Файлы запуска</button><button data-goto="tasks">К проверке →</button></div>`}`
+ <div id="tracebackBar" class="tb-bar" hidden></div>
+ <div id="labPlots" hidden></div>
+ <div class="row"><button id="outputFolder" hidden>Файлы запуска</button></div>
+ ${guided?`<details class="reason"><summary>Сверить исходный расчёт</summary><p>${esc(u.example.reason)} Для исходных чисел получается ${esc(u.example.answer)}.</p></details>`:''}`}`
  const area=$('#source')
  area.value=c.source.text
+ if(!c.demo&&!required&&!u.lab)area.style.height=Math.min(16,area.value.trimEnd().split('\n').length+1)*23+28+'px'
+ const pyEd=mountEditor(area,{readOnly:Boolean(c.demo)})
+ c.pyEditor=pyEd
  if(c.demo)return
  const update=()=>{
     c.dirty=area.value!==c.source.text
+    if(original)$('#originalCode').hidden=area.value===original
     $('#file').textContent=(c.dirty?'Есть изменения · ':'')+c.source.path
+    if(required&&$('#codeStatus')){
+      if(c.dirty)$('#codeStatus').textContent='Есть несохранённые изменения. Запустите программу.'
+      else if(c.codePassed)$('#codeStatus').textContent='Есть сохранённый результат. Проверьте ответы.'
+    }
  }
- area.oninput=update;update()
- area.onkeydown=e=>{
-   if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();area.setRangeText('    ',area.selectionStart,area.selectionEnd,'end');update()}
+ area.addEventListener('input',update);update()
+ if(original)$('#originalCode').onclick=async()=>{
+   if(!(await uiConfirm('Исходный пример','Вернуть исходный пример в редактор? При запуске или сохранении он заменит вашу программу на диске.','Вернуть')))return
+   area.value=original;area.dispatchEvent(new Event('input',{bubbles:true}))
  }
  const select=()=>{
     const i=area.value.search(/None|raise NotImplementedError|# TODO|result = |state\["t"\]/)
     if(i<0)return area.focus()
     area.focus();area.setSelectionRange(i,area.value.startsWith('None',i)?i+4:area.value.indexOf('\n',i))
     area.scrollTop=Math.max(0,(area.value.substring(0,i).split('\n').length-6)*22)
+    pyEd.refresh()
  }
  $('#selectEdit').onclick=select
  $('#folder').onclick=()=>call('folder')
  $('#outputFolder').onclick=()=>call('folder',{job:c.job})
  $('#reload').onclick=async()=>{
-    if(c.dirty&&!confirm('Заменить изменения текстом с диска?'))return
-    c.source=await call('source');area.value=c.source.text;update()
+    if(c.dirty&&!(await uiConfirm('Перечитать файл','Заменить изменения текстом с диска?','Заменить')))return
+    c.source=await call('source');area.value=c.source.text;update();pyEd.refresh();saveDraft(c)
  }
  const save=async()=>{
     const src=await call('save',{text:area.value,hash:c.source.hash},c)
-    c.source=src;update()
+    c.source=src;update();saveDraft(c);await flushDraft(c)
  }
  $('#save').onclick=async()=>{await save();toast('Программа сохранена')}
+ const renderOutput=(log,header,output)=>{
+    const tb=parseTraceback(output||'')
+    let html=esc(header),pos=0
+    for(const f of tb.frames){
+      if(f.index<pos)continue
+      html+=esc(output.slice(pos,f.index))
+      const raw=output.slice(f.index,f.index+f.length)
+      html+=f.isSolution?`<button type="button" class="tb-jump" data-tb-line="${f.line}" title="Перейти к строке ${f.line}">${esc(raw)}</button>`:esc(raw)
+      pos=f.index+f.length
+    }
+    html+=esc(output.slice(pos))
+    log.innerHTML=html
+    log.querySelectorAll('.tb-jump').forEach(btn=>btn.onclick=()=>{
+      pyEd.jumpToLine(Number(btn.dataset.tbLine),{highlightError:true,focus:true})
+      area.scrollIntoView({block:'center'})
+    })
+    const tbBar=$('#tracebackBar')
+    if(tb.primaryLine!=null){
+      pyEd.setErrorLine(tb.primaryLine)
+      tbBar.innerHTML=`<span>Ошибка в строке ${tb.primaryLine}</span><button type="button" id="tbJumpBtn">Перейти к строке ${tb.primaryLine}</button>`
+      tbBar.hidden=false
+      $('#tbJumpBtn').onclick=()=>{
+        pyEd.jumpToLine(tb.primaryLine,{highlightError:true,focus:true})
+        area.scrollIntoView({block:'center'})
+      }
+    }else{
+      pyEd.setErrorLine(null)
+      tbBar.hidden=true;tbBar.replaceChildren()
+    }
+ }
  const run=async checking=>{
    if(busy)return
    disabled(true)
-   const log=$('#console')
+   const log=$('#console'),plotsEl=$('#labPlots'),tbBar=$('#tracebackBar')
    try{
      await save()
      $('#outputFolder').hidden=true
+     tbBar.hidden=true;tbBar.replaceChildren()
+     plotsEl.hidden=true;plotsEl.replaceChildren()
+     pyEd.setErrorLine(null)
      let j=await call('run',{checking},c)
      c.job=j.id
      while(j.status==='running'){
@@ -653,10 +1502,25 @@ function editor(c){
        j=await call('job',{job:c.job},c)
      }
      let state={ok:'Готово',timeout:'Время истекло',cancelled:'Остановлено',error:'Ошибка'}[j.status]
-     log.textContent=state+' · '+j.duration+' с\n'+j.output
+     renderOutput(log,state+' · '+j.duration+' с\n',j.output||'')
      $('#outputFolder').hidden=false
-     if(j.passed){progress(c,(await api('course')).progress);toast('Функция прошла проверку. Добавьте выводы в отчёт.')}
-     if(required)$('#codeStatus').textContent=j.status==='ok'?'Есть результат. Проверьте ответы.':'Исправьте программу и запустите ещё раз.'
+     if(Array.isArray(j.plots)&&j.plots.length){
+       plotsEl.innerHTML=j.plots.map(fn=>{
+         const src=`/job-files/${encodeURIComponent(u.id)}/${encodeURIComponent(c.job)}/${encodeURIComponent(fn)}`
+         return `<figure><img src="${src}" alt="${esc(fn)}"><figcaption>${esc(fn)}</figcaption></figure>`
+       }).join('')
+       plotsEl.hidden=false
+     }
+     if(j.passed){
+       c.attempt.phase=Math.max(c.attempt.phase||0,j.phase||2)
+       progress(c,(await api('course')).progress)
+       if($('#labStatus'))$('#labStatus').textContent=c.attempt.phase>=3?'✓ Функция проверена и отчёт сохранён. Лабораторная работа освоена.':'✓ Функция прошла проверку. Заполните сводку и наблюдения (от 50 знаков) для завершения.'
+       toast(c.attempt.phase>=3?'Лабораторная работа освоена.':'Функция прошла проверку. Заполните сводку и наблюдения для завершения.')
+     }
+     if(required){
+       c.codePassed=j.status==='ok'
+       $('#codeStatus').textContent=j.status==='ok'?'Есть результат. Проверьте ответы.':'Исправьте программу и запустите ещё раз.'
+     }
    }finally{disabled(false)}
  }
  $('#run').onclick=()=>run(false)
@@ -665,51 +1529,230 @@ function editor(c){
 }
 function tasks(c){
  if(c.demo)return
- const u=c.unit,a=c.attempt
- $('#notes').innerHTML=`<p>${inline(c.unit.reading.result)}</p><h3>Что вы заметили?</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="9" aria-label="Выводы"></textarea>
- ${u.route==='extra'?'<button class="primary" id="reflect">Завершить занятие</button>':'<button id="writeNote">Сохранить выводы</button>'}`
- $('#note').value=a.note
- $('#note').oninput=e=>{a.note=e.target.value;clearTimeout(saveTimer);saveTimer=setTimeout(()=>remember(c),600)}
- if($('#reflect'))$('#reflect').onclick=async()=>{progress(c,(await call('reflection',{note:a.note})).progress);toast('Наблюдение записано')}
- if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Выводы сохранены')}
+ const u=c.unit,a=c.attempt,{list,at,to}=itinerary(c),next=list[at+1]
+ const required=u.tasks.find(q=>q.codeRequired)
+ const savedSummary=a.answers?.summary||{}
+ const labReportHtml=`<section class="labReport" id="labReportSection"><h3>Структурированный отчёт по лабораторной</h3>
+ <p id="labStatus" class="feedback">${a.phase>=3?'✓ Функция проверена и отчёт сохранён. Лабораторная работа освоена.':a.phase>=2?'✓ Функция прошла проверку. Заполните сводку эксперимента и наблюдения (от 50 знаков) для завершения.':'Сначала проверьте функцию кнопкой «Проверить функцию», затем заполните сводку и наблюдения.'}</p>
+ <div class="labMetricsGrid">
+   <label>Выборка / данные<input id="labDataset" placeholder="Например, Iris / Power / синтетика" value="${esc(savedSummary.dataset??'')}"></label>
+   <label>Основная метрика<input id="labMetric" placeholder="Например, Accuracy / MSE / ARI" value="${esc(savedSummary.metric??'')}"></label>
+   <label>Полученное значение<input id="labValue" placeholder="Например, 0,96 или 0.012" value="${esc(savedSummary.value??'')}"></label>
+   <label>Сравнение / ориентир<input id="labBaseline" placeholder="Например, sklearn = 0,96" value="${esc(savedSummary.baseline??'')}"></label>
+ </div>
+ <label for="note"><strong>Наблюдения и выводы</strong> <span id="labNoteCount" class="labCounter">0 / 50 знаков</span></label>
+ <p class="compact">Опишите проведённый эксперимент, полученные метрики и причины различий (не меньше 50 знаков).</p>
+ <textarea maxlength="6000" id="note" rows="7" aria-label="Наблюдения"></textarea>
+ <div class="row"><button id="writeNote">Сохранить черновик</button><button class="primary" id="labSubmit">Завершить лабораторную</button></div>
+ <p id="labOutcome" role="status"></p></section>`
+ const notes=u.lab?labReportHtml:`<section class="notes"><h3>Наблюдения</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="7" aria-label="Наблюдения"></textarea>
+ ${u.route==='extra'?'<div class="row"><button class="primary" id="reflect">Завершить занятие</button></div><p id="reflectOutcome" role="status"></p>':'<button id="writeNote">Сохранить наблюдения</button>'}</section>`
+ const warmup=required?`<section class="warmup"><h3>Попробуйте посчитать самостоятельно</h3>
+   ${u.warmup?`<h4>Шаг перед функцией solve</h4><p>${esc(u.warmup.guide)}</p>
+   <pre class="script">${esc(u.warmup.code)}</pre><details><summary>Проверить промежуточный результат</summary><pre class="script">${esc(u.warmup.output)}</pre></details>`:''}
+   <p>${esc(u.example.story)} <strong>${esc(u.example.question)}</strong></p>
+   <details class="reason"><summary>Сверить решение на этих числах</summary><p>${esc(u.example.reason)}</p><pre class="script">${esc(u.example.code)}</pre><p>Результат — ${esc(u.example.answer)}.</p></details></section>`:
+   `<section class="warmup"><h3>Попробуйте в Python</h3><div id="pythonBox"></div></section>`
+ const extraChoices=!u.tasks.length&&!u.lab&&(u.choices||[]).length?`<section id="extraChoices"><h3>Вопросы для самопроверки</h3><p class="compact">Ответьте на вопросы по материалу и запишите наблюдение ниже.</p>${u.choices.map((q,i)=>`<div class="task choice"><h4>${i+1} · Выберите ответ</h4><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}><span>${inline(o)}</span></label>`).join('')}</div><button type="button" data-review="${i}">Проверить</button><div id="why${i}" role="status"></div></div>`).join('')}</section>`:''
  if(!u.tasks.length){
-   $('#tasks').innerHTML=u.lab?'<h3>Два этапа</h3><p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><p>'+inline(u.reading.result)+'</p><p>Запишите в выводах условия сравнения, численный результат и его объяснение.</p><button data-goto="code">К программе</button> <button data-goto="notes">Записать вывод</button>':`<p>${inline(u.experiment)}</p><p>Сохраните два эксперимента, сравните показатели. Чтобы закончить занятие, запишите наблюдение и его причину.</p><button data-goto="notes">Записать вывод</button>`
-   return
+   $('#tasks').innerHTML=u.lab?`<h2>Напишите и проверьте функцию</h2><p>${esc(u.lab)}</p><p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><div id="pythonBox"></div><p>${inline(u.reading.result)}</p>${notes}`:
+     `<h2>Сравните результаты и объясните различие</h2><p>${inline(u.experiment)}</p><p>${u.interactive!==false?'Сохраните в теории два состояния интерактива или измените параметр в программе. ':''}Для завершения ${extraChoices?'ответьте на вопросы для самопроверки и ':''}запишите наблюдение и его причину (не меньше 20 знаков).</p>${warmup}${extraChoices}${notes}`
+ }else{
+   const commonStory=u.tasks.every(q=>q.story===u.tasks[0].story)?u.tasks[0].story:''
+   $('#tasks').innerHTML=`<div class="practiceIntro"><h2>${esc(u.reading.practice)}</h2>
+   <p>${required?'Сначала потренируйтесь на примере. В третьем задании нужно дописать и запустить функцию.':'Начните с короткого расчёта в Python или сразу переходите к заданиям.'} Для зачёта выполните все задания (${u.tasks.length}) и ответьте верно на все вопросы (${u.choices.length}).</p>
+   <button id="toExercises">К самостоятельным заданиям ↓</button></div>
+   ${warmup}
+   <section id="exercises"><h2 tabindex="-1">Самостоятельные задания</h2>
+   ${commonStory?`<p>${esc(commonStory)}</p>`:''}
+   <p>Достаточно четырёх знаков после запятой. Проверяйте себя по ходу работы. В конце нажмите «Проверить всё и сохранить результат».</p>`+u.tasks.map((q,i)=>`<div class="task">
+   <h3>${i+1} · ${q.codeRequired?'Завершите программу':['Вычислите ответ','Объясните результат','Примените метод'][i]}</h3>
+   ${commonStory?'':`<p>${esc(q.story)}</p>`}<p><strong>${esc(q.question)}</strong>${i===1?' Объясните себе, чем определяется результат. При желании запишите объяснение в наблюдениях.':''}</p>
+   ${q.codeRequired?'<div id="pythonBox"></div>':''}<div class="row">
+   ${q.codeRequired?`<small id="codeStatus">${c.codePassed?'Есть сохранённый результат. Проверьте ответы.':'Запустите программу для этого варианта.'}</small>`:`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
+   <button data-review="${i}">Проверить</button><button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+
+   (u.choices||[]).map((q,i)=>`<div class="task choice"><h3>${4+i} · Выберите ответ</h3><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}><span>${inline(o)}</span></label>`).join('')}</div><button data-review="${u.tasks.length+i}">Проверить</button><div id="why${i}" role="status"></div></div>`).join('')+
+   `<button class="primary" id="submit">Проверить всё и сохранить результат</button><div id="afterCheck" role="status"></div></section>
+   <div class="variant row"><button id="another">Новый вариант заданий</button><small>Изменятся числа в заданиях. Статус занятия и прошлые попытки сохранятся.</small></div>${notes}`
+   $('#toExercises').onclick=()=>{
+     const heading=$('#exercises h2')
+     heading.scrollIntoView({block:'start'});heading.focus({preventScroll:true})
+   }
  }
- $('#tasks').innerHTML=`<p>У каждого пункта свои числа. Округляйте до четырёх знаков после запятой.</p>`+u.tasks.map((q,i)=>`<div class="task">
- <h3>${['1 · Расчёт','2 · Объяснение результата','3 · Перенос'][i]}</h3>
- <p>${esc(q.story)}</p><p><strong>${esc(q.question)}</strong>${i===1?' После расчёта объясните своими словами, почему получился такой результат. Объяснение можно записать в «Выводах».':''}</p><div class="row">
- ${q.codeRequired?'<button data-goto="code">Решить в Python</button><small id="codeStatus">Запустите программу для этого варианта.</small>':`<input id="answer${i}" aria-label="Ответ ${i+1}" placeholder="Число" value="${esc(a.answers[i]??'')}">`}
- <button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+'<button class="primary" id="submit">Проверить ответы</button>'
- if(u.bonus)bonus(c,u.bonus)
+ $('#note').value=a.note
+ const syncLabCounter=()=>{
+   if($('#labNoteCount')){
+     const len=$('#note').value.trim().length
+     $('#labNoteCount').textContent=`${len} / 50 знаков`
+   }
+ }
+ syncLabCounter()
+ $('#note').oninput=e=>{a.note=e.target.value;syncLabCounter();clearTimeout(saveTimer);saveTimer=setTimeout(()=>remember(c),600)}
+ if(u.lab){
+   all('#labReportSection input').forEach(inp=>inp.addEventListener('input',()=>{
+     c.attempt.labSummary=readLabSummary()
+     clearTimeout(saveTimer);saveTimer=setTimeout(()=>remember(c),600)
+   }))
+   $('#labSubmit').onclick=async()=>{
+     const summary=readLabSummary()
+     const filled=Object.values(summary||{}).filter(Boolean).length
+     const outcome=$('#labOutcome')
+     if((c.attempt.phase||0)<2){
+       outcome.className='feedback bad';outcome.textContent='Сначала пройдите проверку функции кнопкой «Проверить функцию».'
+       return toast('Сначала проверьте функцию.')
+     }
+     if(filled<2){
+       outcome.className='feedback bad';outcome.textContent='Заполните хотя бы два поля сводки эксперимента (выборка, метрика, значение, ориентир).'
+       return toast('Заполните сводку эксперимента.')
+     }
+     if(a.note.trim().length<50){
+       outcome.className='feedback bad';outcome.textContent=`Запишите наблюдения и выводы: сейчас ${a.note.trim().length} из 50 знаков.`
+       $('#note').focus();return toast('Нужно не меньше 50 знаков в наблюдениях.')
+     }
+     const r=await call('reflection',{note:a.note,summary,dirty:c.dirty})
+     c.attempt.phase=r.phase||3;c.attempt.labSummary=summary
+     progress(c,r.progress)
+     $('#labStatus').textContent='✓ Функция проверена и отчёт сохранён. Лабораторная работа освоена.'
+     outcome.className='feedback';outcome.textContent='✓ Отчёт сохранён. Лабораторная работа освоена.'
+     saveDraft(c);toast('Лабораторная работа освоена.')
+   }
+ }
+ all('#extraChoices .task').forEach(el=>el.addEventListener('change',()=>{
+   const fb=el.querySelector('[id^=why]')
+   if(fb){fb.className='';fb.textContent=''}
+   if($('#reflectOutcome')){$('#reflectOutcome').className='';$('#reflectOutcome').textContent=''}
+ }))
+ all('#extraChoices [data-review]').forEach(btn=>btn.onclick=async()=>{
+   const idx=Number(btn.dataset.review)
+   const picked=Object.fromEntries((u.choices||[]).map((_,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
+   const r=await call('review',{answers:{},choices:picked},c)
+   if(current!==c)return
+   const ok=Boolean(r.choices?.[idx]),el=$('#why'+idx)
+   if(el){el.className='feedback'+(ok?'':' bad');el.textContent=(ok?'✓ ':'')+(r.why?.[idx]||'')}
+ })
+ if($('#reflect'))$('#reflect').onclick=async()=>{
+   const picked=Object.fromEntries((u.choices||[]).map((_,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
+   const out=$('#reflectOutcome'),noteText=a.note.trim()
+   if((u.choices||[]).length&&Object.keys(picked).length<u.choices.length){
+     u.choices.forEach((_,i)=>{if(picked[i]==null){const el=$('#why'+i);if(el){el.className='feedback bad';el.textContent='Выберите вариант ответа.'}}})
+     if(out){out.className='feedback bad';out.textContent='Ответьте на все вопросы для самопроверки.'}
+     return toast('Ответьте на все вопросы для самопроверки.')
+   }
+   if(noteText.length<20){
+     if(out){out.className='feedback bad';out.textContent=`Нужно не меньше 20 знаков в наблюдении (сейчас ${noteText.length}).`}
+     $('#note').focus();return toast('Запишите наблюдение и его причину. Нужно хотя бы 20 знаков.')
+   }
+   try{
+     if((u.choices||[]).length){
+       const rev=await call('review',{answers:{},choices:picked},c)
+       if(current!==c)return
+       ;(rev.choices||[]).forEach((ok,i)=>{const el=$('#why'+i);if(el){el.className='feedback'+(ok?'':' bad');el.textContent=(ok?'✓ ':'')+(rev.why?.[i]||'')}})
+       if(!(rev.choices||[]).every(Boolean)){
+         if(out){out.className='feedback bad';out.textContent='Ответьте верно на все вопросы для самопроверки перед завершением занятия.'}
+         return toast('Ответьте верно на все вопросы для самопроверки.')
+       }
+     }
+     const r=await call('reflection',{note:a.note,choices:picked,answers:picked},c)
+     if(current!==c)return
+     ;(r.choices||[]).forEach((ok,i)=>{const el=$('#why'+i);if(el){el.className='feedback'+(ok?'':' bad');el.textContent=(ok?'✓ ':'')+(r.why?.[i]||'')}})
+     c.attempt.phase=r.phase||3
+     progress(c,r.progress)
+     if(out){out.className='feedback';out.textContent='✓ Наблюдение и ответы проверены. Занятие освоено.'}
+     saveDraft(c);toast('Наблюдение записано')
+   }catch(err){
+     if(out){out.className='feedback bad';out.textContent=err.message}
+     toast(err.message)
+   }
+ }
+ if($('#writeNote'))$('#writeNote').onclick=async()=>{if(await remember()!==false)toast('Наблюдения сохранены')}
+ $('#tasks').insertAdjacentHTML('afterbegin','<div id="draftStatus" role="status" class="compact"></div>')
+ $('#tasks').addEventListener('input',()=>saveDraft(c))
+ $('#tasks').addEventListener('change',()=>saveDraft(c))
+ if(u.bonus?.live)bonus(c,u.bonus)
+ if(!u.tasks.length)return
+ if(u.bonus&&!u.bonus.live)bonus(c,u.bonus)
+ $('#tasks').append($('#tasks .notes'),$('.variant'))
+ all('#exercises .task').forEach(el=>el.addEventListener('input',()=>{
+    const feedback=el.querySelector('[id^=result],[id^=why]')
+    feedback.className='';feedback.textContent=''
+    $('#afterCheck').replaceChildren()
+ }))
  all('[data-hint]').forEach(x=>x.onclick=async()=>{
    let i=x.dataset.hint,h=await call('hint',{stage:i})
-   $('#hint'+i).innerHTML=`<div class="note">Шаг ${h.level} из 4<p style="white-space:pre-wrap">${esc(h.hint)}</p></div>`
+   x.textContent=['Подсказать ход решения','Показать формулу','Показать пример решения','Все подсказки открыты'][h.level-1]
+   x.disabled=h.level===4
+   const hint=$('#hint'+i)
+   const label=['Данные','Идея','Запись в Python','Пример на других данных'][h.level-1]
+   hint.innerHTML=`<div class="note"><strong>${label} · ${h.level} из 4</strong><p style="white-space:pre-wrap">${esc(h.hint)}</p></div>`
  })
- $('#submit').onclick=async()=>{
+ // Local feedback is formative. Only a full check records progress.
+ all('[data-review]').forEach(x=>x.onclick=()=>checkAnswers(Number(x.dataset.review)))
+ $('#submit').onclick=()=>checkAnswers()
+ async function checkAnswers(only=null){
    let answers=Object.fromEntries(u.tasks.map((q,i)=>[i,$('#answer'+i)?.value||'']))
-   let r=await call('check',{answers,job:c.dirty?null:c.job})
+   let picked=Object.fromEntries((u.choices||[]).map((q,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
+   let r=await call(only===null?'check':'review',{answers,choices:picked,dirty:c.dirty,job:c.dirty?null:c.job},c)
+   if(current!==c)return
+   ;(r.choices||[]).forEach((v,i)=>{
+      if(only!==null&&only!==i+u.tasks.length)return
+      const el=$('#why'+i)
+      el.className='feedback'+(v?'':' bad')
+      el.textContent=(v?'✓ ':'')+r.why[i]
+   })
    r.verdict.forEach((v,i)=>{
+      if(only!==null&&only!==i)return
       const el=$('#result'+i)
       el.className='feedback'+(v?'':' bad')
-      el.textContent=v?'✓ Верно':u.tasks[i].codeRequired?'Запустите исправленный код и проверьте снова.':answers[i]?'Проверьте вычисление. Можно открыть подсказку.':'Введите ответ.'
+      const message=v?'✓ Верно. ':u.tasks[i].codeRequired?'Проверьте выражение и запустите функцию заново. ':answers[i].trim()?'Пересчитайте ответ. ':'Введите ответ.'
+      el.textContent=message+(v||answers[i].trim()||u.tasks[i].codeRequired?r.reasoning[i]:'')
    })
+   if(only!==null)return
    progress(c,r.progress)
-   if(r.verdict.every(Boolean))toast('Все три ответа верны. Занятие освоено.')
+   saveDraft(c)
+   const done=r.verdict.every(Boolean)&&(r.choices||[]).every(Boolean)
+   $('#afterCheck').innerHTML=done?`<p class="feedback">Все ответы верны. Занятие освоено.</p>${next?`<a class="btn primary" href="${to(next.id)}">Следующее занятие · ${next.id} →</a>`:'<a class="btn primary" href="#home">К программе курса →</a>'}`:''
+   if(done)toast('Все ответы верны. Занятие освоено.')
+   else{
+     const pending=all('#exercises .task:has(.bad)')
+     $('#afterCheck').innerHTML=`<button id="retry">Вернуться к заданию ${all('#exercises .task').indexOf(pending[0])+1} ↑</button> Осталось выполнить заданий — ${pending.length}.`
+     $('#retry').onclick=()=>{pending[0].scrollIntoView();pending[0].querySelector('input,textarea').focus({preventScroll:true})}
+   }
  }
+}
+async function getPrintCss(){
+ if(cachedPrintCss!==null)return cachedPrintCss
+ try{
+   const res=await fetch('/app.css')
+   if(res.ok){cachedPrintCss=(await res.text()).replace(/<\/style/gi,'<\\/style');return cachedPrintCss}
+ }catch{}
+ cachedPrintCss=''
+ return cachedPrintCss
 }
 function reportBody(data){
  let n=core().filter(u=>data.progress[u.id]===3).length
  const date=t=>new Date(t*1000).toLocaleString('ru-RU')
- return `<h1>Машинное обучение · отчёт</h1><p>MLCourse ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>
+ const who=data.profile?.name?`<p><strong>Обучающийся:</strong> ${esc(data.profile.name)}${data.profile.email?' · '+esc(data.profile.email):''}</p>`:''
+ const summaryBlock=a=>{
+   const s=a.answers?.summary
+   if(!s||typeof s!=='object')return ''
+   const labels={dataset:'Данные',metric:'Метрика',value:'Значение',baseline:'Ориентир'}
+   const rows=Object.entries(s).filter(([,v])=>v).map(([k,v])=>[labels[k]||k,String(v)])
+   return rows.length?table(['Поле отчёта','Значение'],rows):''
+ }
+ const caseRuns=data.caseRuns||[]
+ const casesHtml=caseRuns.length?`<h2 class="section">Инженерные задачи · ${caseRuns.length}</h2><section class="panel">${table(['Дата','Набор','Тип','Итог'],caseRuns.map(r=>[date(r.created),course.cases[r.name]?.[0]||r.name,r.type==='check'?'Вопросы':(r.kind||'сравнение'),r.type==='check'?((r.verdict||[]).every(Boolean)?'Все верны':'Есть ошибки'):`Контроль ${num(r.metrics?.['Контроль'])}`]))}</section>`:''
+ const diagInfo=data.diagnostic?.completed?`<p><strong>Входная диагностика:</strong> ${data.diagnostic.score} из ${data.diagnostic.total} · рекомендация ${esc(data.diagnostic.recommended)}</p>`:''
+ return `<h1>Машинное обучение · отчёт</h1>${who}<p>ML Course ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>${diagInfo}
  <div class="panel"><h2>Прогресс</h2>${table(['Занятие','Тема','Результат'],course.units.filter(i=>i.route==='core'||i.id in data.progress).map(i=>[i.id,i.title,status(data.progress[i.id])]))}</div>
- <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p><p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
+ <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(a.title||'Прежняя редакция')}${a.archived?' · Архив':''}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${esc(a.revision)}${a.accepted_job?' · Проверенная программа '+esc(a.accepted_job):''}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p>${summaryBlock(a)}<p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
+ ${casesHtml}
  <h2 class="section">Сохранённые результаты</h2>${data.pins.map(p=>`<section class="panel"><h3>${p.unit} · ${esc(p.label)}</h3><p>${date(p.created)} · шаг ${p.state.t} · вариант ${p.state.seed}</p><p>${esc(Object.entries(p.state.params).map(([k,v])=>k+' = '+num(v)).join(', '))}</p>${table(['Показатель','Значение'],Object.entries(p.metrics))}${p.figure?`<div class="shot">${p.figure}</div>`:''}</section>`).join('')}`
 }
 async function report(){
  let data={},body='',epoch=0
+ const cssPromise=getPrintCss()
  root.innerHTML=`<div class="wrap report"><div class="panel noprint" id="reportOptions">
- <div class="row"><label><input id="also" type="checkbox" checked> Дополнения и работы</label><label><input id="notesOpt" type="checkbox" checked> Выводы</label>
+ <div class="row"><label><input id="also" type="checkbox" checked> Дополнения и работы</label><label><input id="notesOpt" type="checkbox" checked> Наблюдения</label>
  <label><input type="checkbox" id="codeOpt"> Мой код</label><label><input type="checkbox" id="drawOpt" checked> Результаты с графиками</label></div>
  <div class="row section"><button id="html">Скачать HTML</button><button id="json">JSON с состояниями</button><button id="print">Печать / PDF</button></div></div><div id="preview"></div></div>`
  const refresh=async()=>{
@@ -719,19 +1762,26 @@ async function report(){
     const opt={extra:$('#also').checked,notes:$('#notesOpt').checked,code:$('#codeOpt').checked,draw:$('#drawOpt').checked}
     const raw=await api('report',{code:opt.code})
     const include=id=>opt.extra||unit(id)?.route==='core'
-    const attempts=raw.attempts.filter(a=>include(a.unit))
+    const attempts=raw.attempts.filter(a=>(a.archived?opt.extra:include(a.unit)))
     if(!opt.notes)attempts.forEach(a=>delete a.note)
-    const pins=raw.pins.filter(p=>opt.draw&&include(p.unit))
+    const pins=raw.pins.filter(p=>opt.draw&&(p.archived?opt.extra:include(p.unit)))
     const progress=Object.fromEntries(Object.entries(raw.progress).filter(([id])=>include(id)))
-    for(const p of pins){
-      if(epoch!==mine||!preview.isConnected)return
-      try{
-        const s=await api('scene',{unit:p.unit,state:p.state})
-        p.figure=sameResult(p,s)?charts(s,false,p.unit):'Модель изменилась. Сохранены исходные числа без повторно рассчитанного графика.'
-      }catch{p.figure='Состояние создано в другой версии.'}
+    const CONCURRENCY=5
+    let idx=0
+    const worker=async()=>{
+      while(idx<pins.length){
+        if(epoch!==mine||!preview.isConnected)return
+        const p=pins[idx++]
+        if(p.archived){p.figure='Архивный снимок. Приведены исходные значения.';continue}
+        try{
+          const s=await api('scene',{unit:p.unit,state:p.state})
+          p.figure=sameResult(p,s)?charts(s,false,p.unit):'Интерактив изменился. Сохранены исходные числа без повторно рассчитанного графика.'
+        }catch{p.figure='Состояние создано в другой версии.'}
+      }
     }
+    await Promise.all(Array.from({length:Math.min(CONCURRENCY,pins.length)},worker))
     if(epoch!==mine||!preview.isConnected)return
-    data={progress,attempts,pins,date:new Date().toISOString()}
+    data={profile:raw.profile,progress,attempts,pins,caseRuns:raw.caseRuns||[],diagnostic:raw.diagnostic||null,date:new Date().toISOString()}
     body=reportBody(data);preview.innerHTML=body
     buttons.forEach(el=>el.disabled=false)
  }
@@ -740,25 +1790,93 @@ async function report(){
  if(!$('#html'))return
  $('#print').onclick=()=>window.print()
  $('#json').onclick=()=>download('MLCourse.json',JSON.stringify({version:course.version,...data},(k,v)=>k==='figure'?undefined:v,2))
- $('#html').onclick=()=>download('MLCourse.html',`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Отчёт MLCourse</title><style>pre{white-space:pre-wrap}svg{width:100%;max-height:430px}.observations{display:grid;grid-template-columns:repeat(6,1fr)}.observations span{display:block}.observations .mistake{color:#994411}.observations .alarm{border-top:3px solid #183735}.bars div{display:flex;gap:12px}.bars b{height:8px}.swatch{display:inline-block;width:10px;height:10px}body{font:16px/1.5 system-ui;max-width:900px;margin:auto;padding:2em;color:#183735;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:6px;border-bottom:1px solid #ccc;text-align:left}section,tr{break-inside:avoid}h2{margin-top:2em;color:#086456}</style>${body}</html>`,'text/html')
+ $('#html').onclick=async()=>{
+   const css=await cssPromise
+   download('MLCourse.html',`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт ML Course</title><style>${css}\nbody{background:#fff}main{width:min(960px,100%);margin:24px auto}</style></head><body><main class="wrap report">${body}</main></body></html>`,'text/html')
+ }
 }
 $('#options').onclick=async()=>{
  if(busy||current?.dirty)return toast('Закончите запуск и сохраните программу.')
- const {preview}=await api('storage')
- modal('MLCourse　'+course.version,`${course.tray?'<p><strong>MLCourse работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
+ const {preview}=await api('storage'),log=await api('journal',{action:'info'}),me=course.profile||{}
+ modal('ML Course　'+course.version,`<h3>Профиль</h3><p>${esc(me.name||'Не указан')}${me.email?' · '+esc(me.email):''}　<button id="editProfile">Изменить</button></p>
+ <h3>Служебный журнал · ${num(Math.round(log.bytes/1024))} КБ</h3><p>Журнал записывает переходы по курсу, действия, ответы системы, ошибки и зависания страницы. Текст программ, выводов и ответов в него не попадает. Перед отправкой проверьте содержимое файла. В нём есть имя, почта, если она указана, и локальные пути.</p>
+ <div class="row"><button id="journalSave">Скачать журнал</button>${log.canOpen?'<button id="journalFolder">Открыть папку</button>':''}</div><small>${esc(log.folder)}</small>
+ <h3>Данные курса</h3>${course.tray?'<p><strong>ML Course работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
  <details><summary>Предыдущие запуски · ${preview.length} · ${num(preview.reduce((s,p)=>s+p[2],0)/1024)} КБ</summary>
  ${table(['Занятие','Запуск','Байт'],preview)}<button id="clean">Очистить перечисленные журналы и копии</button></details>
  <div class="row section"><button id="clear">Сбросить прогресс</button><button id="exit">Завершить сервис</button></div>`)
- $('#clean').onclick=async()=>{if(confirm('Удалить копии кода и вывод перечисленных запусков?')){const r=await api('storage',{preview,delete:true});dlg.close();toast(r.deleted===undefined?'Список изменился. Откройте настройки снова.':'Очищено запусков　'+r.deleted)}}
+ $('#editProfile').onclick=()=>profileForm(false)
+ $('#journalSave').onclick=async()=>{const r=await api('journal',{action:'export'});download('MLCourse-журнал.jsonl',r.text,'application/x-ndjson')}
+ if($('#journalFolder'))$('#journalFolder').onclick=()=>api('journal',{action:'folder'})
+ $('#clean').onclick=async()=>{if(await uiConfirm('Очистить копии запусков','Удалить копии кода и вывод перечисленных запусков?','Удалить')){const r=await api('storage',{preview,delete:true});toast(r.deleted===undefined?'Список изменился. Откройте настройки снова.':'Очищено запусков　'+r.deleted)}}
  $('#clear').onclick=async()=>{
-   const confirm=prompt('Введите СБРОС, чтобы обнулить результаты и журнал.')
-   if(confirm!=='СБРОС')return
-   await remember();current=null;stop();const r=await api('reset',{confirm});course.progress={};views.clear();backlinks.clear();lastRead=null
+   const word=await uiPrompt('Сброс прогресса','Введите СБРОС, чтобы обнулить учебные результаты. Профиль и служебный журнал сохранятся.','',v=>v==='СБРОС'?'':'Для подтверждения введите СБРОС','Сбросить')
+   if(word!=='СБРОС')return
+   if(await remember()===false)return;current=null;stop();const r=await api('reset',{confirm:word});course.progress={};course.caseRuns=[];course.diagnostic=null;views.clear();backlinks.clear();lastRead=null
    history.replaceState(null,'','#home');await navigate();toast('Копия сохранена　'+r.backup)
  }
- $('#exit').onclick=async()=>{await remember();stop();current=null;await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
+ $('#exit').onclick=async()=>{if(await remember()===false)return;stop();current=null;leave();await flush();await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
+}
+async function watchInstaller(){
+ const tab=crypto.randomUUID()
+ let preparing='',leaving=false
+ const banner=document.createElement('p')
+ banner.className='updateBanner';banner.hidden=true;banner.setAttribute('role','status')
+ document.body.append(banner)
+ const freeze=flag=>{
+   root.inert=flag;dlg.inert=flag;$('header').inert=flag
+   banner.hidden=!flag
+   banner.textContent='Сохраняем работу перед обновлением ML Course…'
+ }
+ const pulse=async()=>{
+   try{
+     if(leaving)return
+     const {request}=await api('update-page',{tab,ack:preparing})
+     if(leaving)return
+     if(!request){if(preparing)freeze(false);preparing='';return}
+     if(preparing===request)return
+     // The editor text is stored in the draft. Do not overwrite an external file.
+     const c=current
+     if(busy)return
+     // Blurring a number field may fire a final change event on this tab.
+     document.activeElement?.blur()
+     freeze(true)
+     if(!await flushDraft(c)||c!==current||c?.dirty&&(await call('source',{},c)).hash!==c.source.hash||
+         dlg.open&&dlg.querySelector('input,textarea')||
+         all('[data-case-q]').some(x=>x.type==='radio'?x.checked:x.value)){
+       freeze(false)
+       await api('update-page',{tab,ack:'conflict'})
+       return
+     }
+     const remembered=c&&!c.demo&&c.state?await remember(c):true
+     if(remembered===false||current!==c||!await flushDraft(c)||c?.conflict){
+       freeze(false)
+       await api('update-page',{tab,ack:'conflict'})
+       return
+     }
+     banner.textContent='Работа сохранена. После обновления откройте ML Course через ярлык.'
+     preparing=request
+     await api('update-page',{tab,ack:request})
+   }catch{
+     if(preparing){banner.textContent='Нет связи с курсом. После обновления откройте ML Course через ярлык.'}
+     else freeze(false)
+   }
+ }
+ await pulse()
+ let polling=false
+ setInterval(async()=>{if(!polling){polling=true;try{await pulse()}finally{polling=false}}},900)
+ window.addEventListener('pagehide',()=>{
+   leaving=true
+   if(!current?.pending&&!current?.conflict)api('update-page',{tab,leave:true}).catch(()=>{})
+   else flushDraft(current).then(ok=>{if(ok)return api('update-page',{tab,leave:true})}).catch(()=>{})
+ })
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 }
 course=await api('course')
+if(course.tray)await watchInstaller()
+showLearner()
+$('#learner').onclick=()=>profileForm(false)
+if(!course.profile?.name)await profileForm(true)
 let lastInput=Date.now(),tick=Date.now()
 for(const event of ['pointerdown','keydown','scroll','input','pointermove'])window.addEventListener(event,()=>lastInput=Date.now(),{passive:true})
 if(course.pilot){
@@ -772,53 +1890,115 @@ if(course.pilot){
 await navigate()
 
 
+function showLearner(){
+ const p=course.profile||{},el=$('#learner')
+ el.textContent=p.name||'';el.hidden=!p.name
+}
+// The first start asks for a name; the e-mail is optional. Both stay on this computer.
+function profileForm(first){
+ const p=course.profile||{}
+ return new Promise(done=>{
+   dlg.innerHTML=`<form id="profileForm" class="profile"><h2>${first?'Знакомство':'Профиль'}</h2>
+   <p>${first?'Представьтесь, чтобы курс подписывал ваш отчёт. ':''}Имя и почта хранятся только на этом компьютере и попадают в отчёт и служебный журнал.</p>
+   <label>Имя<input id="learnerName" required maxlength="80" autocomplete="name" value="${esc(p.name||'')}"></label>
+   <label>Электронная почта · необязательно<input id="learnerEmail" type="email" maxlength="120" autocomplete="email" value="${esc(p.email||'')}"></label>
+   <p id="profileError" class="feedback bad" role="status" hidden></p>
+   <div class="row"><button class="primary">${first?'Начать':'Сохранить'}</button>${first?'':'<button type="button" id="profileCancel">Отмена</button>'}</div></form>`
+   dlg.oncancel=e=>{if(first)e.preventDefault()}
+   if(!first)$('#profileCancel').onclick=()=>{dlg.close();done()}
+   $('#profileForm').onsubmit=async e=>{
+     e.preventDefault()
+     try{
+       const r=await api('profile',{name:$('#learnerName').value,email:$('#learnerEmail').value})
+       course.profile=r.profile;showLearner();dlg.oncancel=null;dlg.close();done()
+     }catch(err){$('#profileError').textContent=err.message;$('#profileError').hidden=false}
+   }
+   if(!dlg.open)dlg.showModal()
+   $('#learnerName').focus()
+ })
+}
 async function predict(c){
  stop()
  let base=c.scene,controls=c.unit.controls
  const panel=$('#forecast')
  const n=c.challenge=(c.challenge||0)+1
- const metrics=Object.keys(base.metrics).filter(k=>Number.isFinite(base.metrics[k]))
- const keys=all('#knobs label:not([hidden]) [data-key]').map(el=>el.dataset.key)
- const state=structuredClone(base.state)
- if(!metrics.length)return toast('Выберите исходные настройки модели.')
- let pick=(n+c.attempt.seed)%keys.length,key=keys[pick],spec=controls[key],x=state.params[key]
- const isMenu=spec.length===3
- let vals=isMenu?spec[2].map((s,i)=>i):[spec[2],spec[3],spec[1]]
- const others=vals.filter(v=>v!==x)
- if(!others.length)return
- const v=state.params[key]=others[n%others.length]
- const display=z=>isMenu?esc(spec[2][z]):num(z)
- panel.innerHTML='<p>Вычисляем результат…</p>'
- const future=await call('scene',{state},c)
- if(!panel.isConnected||n!==c.challenge)return
- const usable=metrics.filter(k=>Number.isFinite(future.metrics[k]))
- const changes=usable.filter(k=>num(base.metrics[k])!==num(future.metrics[k]))
- const pool=(changes.length&&n%4!==0)?changes:usable
- if(!pool.length){panel.textContent='Измените настройки и попробуйте ещё раз.';return}
- const name=pool[n%pool.length],before=base.metrics[name],after=future.metrics[name]
+ if(!base.poe){panel.textContent='Для этой темы используйте вопросы в практике.';return}
+ panel.innerHTML='<p>Готовим фиксированный пример…</p>'
+ const {before:beforeScene,after:future}=await call('forecast',{},c)
+ if(!panel.isConnected||n!==c.challenge||base!==c.scene)return
+ const poe=beforeScene.poe
+ const name=poe.metric
+ const param=poe.targetParam
+ const spec=controls[param]
+ const display=scene=>{
+   if(!param)return 'кадр '+scene.state.t
+   const value=scene.state.params[param]
+   return spec.length===3?esc(spec[2][value]):num(value)
+ }
+ const promptText=`${param?'«'+esc(spec[0])+'»':'Переход'} · ${display(beforeScene)} → ${display(future)}`
+ const before=beforeScene.metrics[name],after=future.metrics[name]
  const options=['Уменьшится','Сохранится','Увеличится']
- const good=num(before)===num(after)?1:after>before?2:0
- panel.innerHTML=`<div class="note"><p>Изменим только «${esc(spec[0])}» с ${display(x)} на ${display(v)}. Как изменится «${esc(name)}» относительно ${num(before)} при точности панели?</p>
- <div class="row">${options.map((v,i)=>`<button data-v="${i}">${v}</button>`).join('')}</div><div id="judgement"></div></div>`
- panel.querySelectorAll('button').forEach(el=>el.onclick=()=>{
+ const direction=(a,b)=>num(a)===num(b)?1:b>a?2:0
+ const good=direction(before,after)
+ const second=poe.secondMetric
+ const secondBefore=beforeScene.metrics[second],secondAfter=future.metrics[second]
+ const original=base
+ showResult(c,beforeScene)
+ base=c.scene
+ panel.innerHTML=`<div class="note" id="poeCard"><div class="poeStep">Шаг 1 из 3 · Прогноз</div>
+ <p>Фиксированный пример. ${promptText}. ${esc(poe.question)}</p>
+ ${second?`<label>${esc(second)} · сейчас ${num(secondBefore)} <select id="secondPrediction"><option value="">Выберите прогноз</option>${options.map((v,i)=>`<option value="${i}">${v}</option>`).join('')}</select></label>`:''}
+ <p>${esc(name)} · сейчас ${num(before)}. Как изменится показатель?</p>
+ <div class="row">${options.map((v,i)=>`<button type="button" data-v="${i}">${v}</button>`).join('')}</div><div id="judgement"></div></div>`
+ panel.querySelectorAll('button[data-v]').forEach(el=>el.onclick=async()=>{
     if(base!==c.scene)return toast('Условия изменились. Запросите новый прогноз.')
-    panel.querySelectorAll('button').forEach(btn=>btn.disabled=true)
-    const right=+el.dataset.v===good
-    if(!c.demo&&course.pilot)call('activity',{action:'prediction'})
-    $('#judgement').innerHTML=`<p><b>${right?'Верно.':'Сверьте с расчётом.'}</b> ${options[good]} при данных условиях. Было ${num(before)}, стало ${num(after)}.</p><button id="compareNow">Показать изменение</button>`
-    $('#compareNow').onclick=()=>{
-      stop();clearTimeout(sceneTimer);serial++
-      c.undo.push(c.state);c.pins.unshift({state:base.state,label:'До прогноза',metrics:base.metrics})
-      pins(c);showResult(c,future);$('#compareNow').disabled=true
-    }
+    const choice=$('#secondPrediction')
+    if(choice&&choice.value===''){choice.focus();return toast('Выберите прогноз по числу ошибок.')}
+    if(choice)choice.disabled=true
+    const secondOK=!choice||+choice.value===direction(secondBefore,secondAfter)
+    panel.querySelectorAll('button[data-v]').forEach(btn=>btn.disabled=true)
+    const right=+el.dataset.v===good&&secondOK
+    stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;serial++
+    c.undo.push(original.state);$('#undo').disabled=false
+    c.pinScenes?.set(JSON.stringify(beforeScene.state),beforeScene)
+    c.pinScenes?.set(JSON.stringify(future.state),future)
+    if(c.demo)c.pins.unshift({state:structuredClone(beforeScene.state),label:'До прогноза',metrics:beforeScene.metrics})
+    else c.pins=(await call('pin',{label:'До прогноза',state:beforeScene.state},c)).pins
+    if(!panel.isConnected||n!==c.challenge)return
+    pins(c);showResult(c,future)
+    const diff=after-before,sign=diff>0?'+':diff<0?'−':''
+    const explainList=(poe?.explain?.length===3)?poe.explain:[
+      'Новое значение параметра изменило баланс модели и сдвинуло показатель.',
+      'В данной конфигурации изменение не затронуло расчёт этого показателя.',
+      'Случайный разброс перекрыл влияние настройки.'
+    ]
+    const correctExplain=(poe?.explain?.length===3&&poe.correctExplain!=null)?poe.correctExplain:(good===1?1:0)
+    const whyText=poe?.why||`Показатель «${name}» ${options[good].toLowerCase()}: с ${num(before)} до ${num(after)}.`
+    $('#judgement').innerHTML=`<div class="poeStep" style="margin-top:10px">Шаг 2 из 3 · Наблюдение</div>
+    <p><b>${right?'Прогноз совпал.':'Сверьте с расчётом.'}</b> ${esc(name)} · ${options[good]}: было ${num(before)}, стало ${num(after)}${Math.abs(diff)>1e-12?` (Δ ${sign}${num(Math.abs(diff))})`:''}. ${second?esc(second)+" · "+num(secondBefore)+" → "+num(secondAfter)+(secondOK?" ✓. ":" — сверьте ответ. "):""}Исходное состояние сохранено в «До прогноза».</p>
+    <div class="poeStep">Шаг 3 из 3 · Объяснение</div><p>Выберите точную причину такого изменения:</p>
+    <div class="poeExplain">${explainList.map((txt,idx)=>`<button type="button" data-explain="${idx}">${esc(txt)}</button>`).join('')}</div>
+    <div id="explainOutcome"></div>`
+    $('#judgement').querySelectorAll('button[data-explain]').forEach(btn=>btn.onclick=()=>{
+      const chosen=+btn.dataset.explain,explainRight=chosen===correctExplain
+      $('#judgement').querySelectorAll('button[data-explain]').forEach((b,idx)=>{
+        b.disabled=true
+        if(idx===correctExplain)b.classList.add('good')
+        else if(idx===chosen)b.classList.add('wrong')
+      })
+      if(!c.demo&&course.pilot)call('activity',{action:'prediction'})
+      note('poe',{unit:c.unit.id,predict:right,explain:explainRight})
+      $('#explainOutcome').innerHTML=`<p class="feedback ${explainRight?'':'bad'}" style="margin-top:8px">${explainRight?'✓ Верное объяснение. ':'Сверьте причину. '}${esc(whyText)}</p>`
+    })
  })
 }
 
 
-function applied(){
+function applied(initialCase=null){
  const methods={const:'Постоянный класс',tree:'Дерево',forest:'Лес · 60 деревьев',knn:'5 соседей',logit:'Логистическая регрессия',lda:'LDA · автоматическое сжатие',qda:'QDA · добавка 0,2'}
+ const splitLabels={random:'Стратификация',group:'Группы',time:'Порядок'}
  const opts=d=>Object.entries(d).map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')
- root.innerHTML=`<div class="wrap"><h1>Инженерные задачи</h1><p>Сравнивайте модели на одних и тех же контрольных блоках. Таблица результатов сохраняется до выхода из раздела.</p>
+ root.innerHTML=`<div class="wrap"><h1>Инженерные задачи</h1><p>Сравнивайте модели на одних и тех же контрольных блоках. Результаты сравнений и проверок сохраняются в вашем профиле.</p>
  <div class="panel"><div class="knobs"><label>Данные<select id="dataset">${opts(Object.fromEntries(Object.entries(course.cases).map(([k,a])=>[k,a[0]])))}</select></label>
  <label>Модель<select id="estimator">${opts(methods)}</select></label>
  <label id="splitGroup">Разбиение<select id="split"><option value="random">Случайное</option><option value="group">Группы одинаковых измерений</option><option value="time">По порядку наблюдений</option></select></label>
@@ -827,16 +2007,65 @@ function applied(){
  <label id="penaltyGroup">Цена пропуска<input id="penalty" type="number" value="8" min="1" max="100" step="1"></label></div>
  <div id="caseInfo"></div><div class="row"><button id="estimate" class="primary">Проверить на пяти блоках</button><button id="caseSave" disabled>Скачать сравнение</button></div>
  <p class="muted" id="caseJob"></p></div><div id="caseHistory"></div><div id="caseResult"></div></div>`
- const history=[]
+ if(initialCase&&course.cases[initialCase])$('#dataset').value=initialCase
+ const sessionHistory=[]
+ const renderHistory=()=>{
+   const saved=(course.caseRuns||[]).filter(r=>r.type==='compare')
+   $('#caseSave').disabled=!sessionHistory.length&&!saved.length
+   if(!saved.length){$('#caseHistory').innerHTML='';return}
+   $('#caseHistory').innerHTML=`<div class="panel"><h2>Сравнение</h2>${table(['Набор','Модель','Разбиение','Порог','Обучение','Контроль','F1 макро','Цена'],saved.map(r=>{
+     const title=course.cases[r.name]?.[0]||r.name
+     const kind=r.kind||r.params?.kind||''
+     const depth=r.params?.depth
+     const desc=(methods[kind]||kind)+(kind==='tree'&&depth!=null?' · '+depth:'')
+     const thr=r.name==='ai4i'?(r.params?.threshold??'—'):'—'
+     return [title,desc,splitLabels[r.split||'random']||r.split,thr,r.metrics?.['Обучение'],r.metrics?.['Контроль'],r.metrics?.['Macro-F1'],r.metrics?.['Стоимость']??'—']
+   }))}</div>`
+ }
+ const renderQuiz=k=>{
+   const qs=course.caseQuestions?.[k]||[]
+   if(!qs.length)return ''
+   const lastCheck=(course.caseRuns||[]).find(r=>r.type==='check'&&r.name===k)
+   return `<div class="caseQuiz"><h3>Проверка понимания набора</h3>${qs.map((q,idx)=>{
+     const prev=lastCheck?.answers?.[q.id]
+     const control=q.type==='choice'
+       ?`<div class="stack">${(q.options||[]).map((o,j)=>`<label><input type="radio" name="case_q_${esc(q.id)}" value="${j}" ${String(prev)===String(j)?'checked':''}><span>${inline(o)}</span></label>`).join('')}</div>`
+       :`<input type="text" data-case-q="${esc(q.id)}" placeholder="Число" value="${esc(prev??'')}">`
+     const v=lastCheck?.verdict?.[idx]
+     const statusLine=lastCheck?(v?'✓ Верно':'Ответ не совпал'):''
+     return `<div class="caseQuestion"><p><strong>${idx+1}. ${inline(q.prompt)}</strong></p>${control}<div id="caseWhy_${esc(q.id)}" class="feedback ${lastCheck&&!v?'bad':''}" role="status">${esc(statusLine)}</div></div>`
+   }).join('')}<div class="row"><button type="button" id="caseCheckBtn">Проверить ответы по набору</button></div><div id="caseCheckStatus" role="status"></div></div>`
+ }
  const draw=()=>{
     const k=$('#dataset').value,[title,links,question]=course.cases[k]
+    if(location.hash!=='#cases/'+k)history.replaceState(null,'','#cases/'+k)
     $('#splitGroup').hidden=!k.startsWith('robot')
     $('#depthGroup').hidden=$('#estimator').value!=='tree'
     $('#cutoffGroup').hidden=$('#penaltyGroup').hidden=k!=='ai4i'
-    $('#caseInfo').innerHTML=`<p>${esc(question)}</p><p class="row">Связанные занятия　${links.split(' ').map(id=>`<a href="#lesson/${id}">${id}</a>`).join('')}</p>`
+    $('#caseInfo').innerHTML=`<p>${esc(question)}</p><p class="row">Связанные занятия　${links.split(' ').map(id=>`<a href="#lesson/${id}">${id}</a>`).join('')}</p>${renderQuiz(k)}`
+    if($('#caseCheckBtn'))$('#caseCheckBtn').onclick=async()=>{
+      const qs=course.caseQuestions?.[k]||[],answers={}
+      for(const q of qs){
+        if(q.type==='choice')answers[q.id]=$(`input[name="case_q_${q.id}"]:checked`)?.value??''
+        else answers[q.id]=$(`[data-case-q="${q.id}"]`)?.value??''
+      }
+      const res=await api('case_check',{name:k,answers})
+      if(res.caseRuns)course.caseRuns=res.caseRuns
+      qs.forEach((q,idx)=>{
+        const el=$(`#caseWhy_${q.id}`),ok=Boolean(res.verdict?.[idx])
+        el.className='feedback'+(ok?'':' bad')
+        el.textContent=(ok?'✓ ':'')+(res.why?.[idx]||'')
+      })
+      const st=$('#caseCheckStatus')
+      st.className='feedback'+(res.passed?'':' bad')
+      st.textContent=res.passed?'✓ Все ответы по набору верны.':'Проверьте отмеченные пункты.'
+    }
  }
- $('#dataset').onchange=$('#estimator').onchange=draw;draw()
- $('#caseSave').onclick=()=>download('MLCourse-сравнение.json',JSON.stringify(history,null,2))
+ $('#dataset').onchange=$('#estimator').onchange=draw;draw();renderHistory()
+ $('#caseSave').onclick=()=>{
+   const payload=sessionHistory.length?sessionHistory:(course.caseRuns||[]).filter(r=>r.type==='compare')
+   download('MLCourse-сравнение.json',JSON.stringify(payload,null,2))
+ }
  $('#estimate').onclick=async()=>{
     const name=$('#dataset').value,kind=$('#estimator').value,split=name.startsWith('robot')?$('#split').value:'random'
     const numbers=all('.knobs label:not([hidden]) input')
@@ -850,9 +2079,9 @@ function applied(){
        const title=course.cases[name][0],desc=methods[kind]+(kind==='tree'?' · '+args.depth:'')
        const source=course.sources[r.source]
        currentJob.textContent='Готово. Для следующего сравнения измените один параметр.'
-       history.unshift({args,r,title,desc})
-       $('#caseSave').disabled=false
-       $('#caseHistory').innerHTML=`<div class="panel"><h2>Сравнение</h2>${table(['Набор','Модель','Разбиение','Порог','Обучение','Контроль','F1 макро','Цена'],history.map(({args:a,r:z,title,desc})=>[title,desc,{random:'Стратификация',group:'Группы',time:'Порядок'}[a.split],a.name==='ai4i'?a.threshold:'—',z.metrics['Обучение'],z.metrics['Контроль'],z.metrics['Macro-F1'],z.metrics['Стоимость']??'—']))}</div>`
+       sessionHistory.unshift({args,r,title,desc})
+       course.caseRuns=[{id:r.runId,created:Math.floor(Date.now()/1000),type:'compare',name,kind,split,params:args,metrics:r.metrics},...(course.caseRuns||[])]
+       renderHistory()
        $('#caseResult').innerHTML=`<div class="panel"><h2>${title} · ${desc}</h2>${r.lowRank?'<p class="warn">В одном или нескольких классах недостаточно независимых наблюдений для оценки полной ковариации. Сравните с LDA и проверьте устойчивость QDA.</p>':''}<p>Среднее по пяти блокам. ${{random:'Стратификация с перемешиванием, random_state=42.',group:'Одинаковые векторы признаков остаются в одном блоке.',time:'Обучаемся на прошлом и проверяем на следующих строках.'}[split]} Стандартизация для kNN, логистической модели и дискриминантного анализа оценивается на обучающей части каждого блока.</p>
        <div class="metrics">${Object.entries(r.metrics).map(([k,v])=>`<div><small>${esc(k)}</small><strong>${num(v)}</strong></div>`).join('')}</div>
        ${table(['Блок','В обучении','В контроле','Accuracy обучения','Accuracy контроля','F1 макро'],r.rows)}
@@ -869,7 +2098,9 @@ function bonus(c,q){
  let controls=''
  if(q.options)controls=`<div class="stack">${q.options.map((v,i)=>`<label><input name="variant" value="${i}" type="radio"> ${esc(v)}</label>`).join('')}</div>`
  if(q.count)controls=`<div class="bonusFields" style="grid-template-columns:repeat(${q.cols},1fr)">${Array.from({length:q.count},(_,i)=>`<input aria-label="Ячейка ${i+1}">`).join('')}</div>`
- $('#tasks').insertAdjacentHTML('beforeend',`<div class="note" id="bonus"><strong>Дополнительная задача</strong><p style="white-space:pre-line">${esc(q.prompt)}</p>${controls}
+ const host=q.live&&$('#liveBonus')?$('#liveBonus'):$('#tasks')
+ const heading=q.live?'Задание к интерактиву':'Дополнительная задача'
+ host.insertAdjacentHTML('beforeend',`<div class="note" id="bonus"><div class="row spread"><strong>${heading}</strong><span id="bonusDone" class="bonusDone" hidden>Выполнено ✓</span></div><p style="white-space:pre-line">${esc(q.prompt)}</p>${controls}
  <button id="tryBonus">${q.live?'Проверить настройки':'Сверить решение'}</button><p id="bonusResult" role="status"></p></div>`)
  $('#tryBonus').onclick=async()=>{
     const values=all(q.options?'#bonus input:checked':'#bonus input').map(x=>x.value)
@@ -877,6 +2108,7 @@ function bonus(c,q){
     const target=$('#bonusResult')
     target.textContent=(result.correct?'Верно. ':'Пока не получилось. ')+result.why
     target.className=result.correct?'feedback':'feedback bad'
+    if($('#bonusDone'))$('#bonusDone').hidden=!result.correct
  }
 }
 
@@ -887,7 +2119,7 @@ function itinerary(c){
  const pair=Object.entries(course.routes)[Number(slug)],custom=pair?.[1].split(' ').includes(k)
  const list=custom?pair[1].split(' ').map(unit):c.unit.route==='core'?core():group(part)
  const at=list.findIndex(i=>i.id===k),to=id=>'#'+(c.demo?'demo':'lesson')+'/'+id+(custom?'/'+slug:'')
- const title=c.demo?'Демонстрация':custom?pair[0]:c.unit.route==='core'?'Основной курс':part==='P'?'Практикум':part==='X'?'Углубление':'Дополнение '+part
+ const title=c.demo?'Демонстрация':custom?pair[0]:c.unit.route==='core'?'Основной курс':part==='P'?'Лабораторные работы':part==='X'?'Углубление':'Дополнение '+part
  return {list,at,part,custom,title,to}
 }
 function directions(c){
@@ -897,29 +2129,19 @@ function directions(c){
    if(!u)return dir<0?'':`<a id="lessonNext" class="btn primary" href="${c.demo?'#demo':part==='P'&&!custom?'#labs':'#home'}">К списку ↑</a>`
    return `<a id="${id}" class="btn ${dir>0?'primary':''}" aria-label="${esc(caption)}" title="${esc(caption)}" href="${to(u.id)}">${dir<0?'← Назад':''}<span>${u.id}</span>${dir>0?'Далее →':''}</a>`
  }
+ const place=c.demo?title:part==='X'||part==='P'||custom?title:'Лекция '+part
  return `<div class="journey noprint" role="navigation" aria-label="Навигация по занятиям">
  <button id="contents" aria-haspopup="dialog">☰ Содержание</button>
- <button id="topLesson" title="К заголовку занятия"><strong>${esc(title)}</strong><span>${at+1} из ${list.length}</span><b>${c.unit.id}</b></button>
- <div class="jumps" role="group" aria-label="Перейти внутри занятия"><button id="toText" title="Перейти к объяснению">${c.demo?'К сценарию':c.unit.lab?'К задаче':'К теории'}</button><button id="toPlot" title="Перейти к интерактивной модели">К модели</button><button id="toControls" title="Прокрутить к настройкам модели">К настройкам</button></div>
+ <button id="topLesson" title="К заголовку занятия"><strong>${esc(place)}</strong><span>${at+1} из ${list.length}</span><b>${c.unit.id}</b></button>
+ <div class="switch" role="group" aria-label="Часть занятия">${pagesOf(c).map(([k,name])=>`<button data-tab="${k}" aria-pressed="false">${name}</button>`).join('')}</div>
  ${link(-1,'lessonPrev','Предыдущее')}${link(1,'lessonNext','Следующее')}</div>`
 }
-function quickSections(c){
- if(c.demo)return ''
- return '<div class="quickSections">'+[['theory','Чтение'],['code','Python'],['tasks','Практика'],['notes','Выводы']].map(([key,title])=>'<button data-quick="'+key+'">'+title+'</button>').join('')+'</div>'
-}
-document.addEventListener('click',e=>{
- const target=e.target.closest('button[data-quick]')
- if(!target||!current||busy)return
- if(dlg.open)dlg.close()
- if(root.classList.contains('full'))$('#zoom').click()
- switchView(target.dataset.quick)
-})
 function rail(c){
  const {list,at,title,to,custom,part}=itinerary(c),section=custom?list:group(part)
  const n=section.filter(u=>course.progress[u.id]===3).length
  const name=custom?title:part==='X'||part==='P'?title:'Лекция '+part
  return `<div class="sidehead"><b>${esc(name)}</b> <small>${n} / ${section.length}</small></div>${pct(n,section.length)}
- ${quickSections(c)}<div class="outline">${section.map(u=>`<a href="${to(u.id)}" ${u.id===list[at].id?'aria-current="page"':''}><b>${course.progress[u.id]===3?'✓ ':''}${u.id}</b>${esc(u.title)}</a>`).join('')}</div>
+ <div class="outline">${section.map(u=>`<a href="${to(u.id)}" ${u.id===list[at].id?'aria-current="page"':''}><b>${course.progress[u.id]===3?'✓ ':''}${u.id}</b>${esc(u.title)}</a>`).join('')}</div>
  <div class="sidelinks">${custom?`<a href="#lesson/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Словарь и источники</a><a href="#home">Все лекции</a></div>`
 }
 function alignRail(){
@@ -929,15 +2151,15 @@ function alignRail(){
 function contents(c){
  const {list,to,part,custom,title}=itinerary(c),mode=c.demo?'demo':'lesson'
  const sections=[...new Set(course.units.map(u=>u.id.split('.')[0]))]
- modal('Содержание курса',`${quickSections(c)}<input type="search" id="findLesson" placeholder="Тема, занятие или слайд 07/24" aria-label="Поиск занятия">
+ modal('Содержание курса',`<input type="search" id="findLesson" placeholder="Тема, занятие или слайд 07/24" aria-label="Поиск занятия">
  <div class="row spread compact"><a href="#${c.demo?'demo':'home'}">${c.demo?'Все демонстрации':'Программа курса'}</a>${custom?`<a href="#${mode}/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Справочник</a></div><div id="found"></div>`)
  const input=$('#findLesson')
  input.oninput=()=>{
     const q=input.value.toLowerCase().trim()
     const html=(items,name,open,route=false)=>{
-      const matches=items.filter(u=>[u.id,u.title,name,...(course.detailTitles[u.id]||[])].join(' ').toLowerCase().includes(q))
+      const matches=items.filter(u=>[u.id,u.title,u.lead,name,...(course.detailTitles[u.id]||[])].join(' ').toLowerCase().includes(q))
       if(!matches.length)return ''
-      return `<details class="chapter" ${open||q?'open':''}><summary>${esc(name)} · ${matches.length}</summary>${matches.map(u=>line(u,mode,route?to(u.id):null)).join('')}</details>`
+      return `<details class="chapter" ${open||q?'open':''}><summary>${esc(name)} · ${matches.length}</summary>${matches.map(u=>line(u,mode,route?to(u.id):null,true)).join('')}</details>`
     }
     const pos=q.match(/^(\d{1,2})\s*\/\s*(\d*)$/)
     const deck=pos?.[1].padStart(2,'0')
@@ -947,32 +2169,137 @@ function contents(c){
     const pages=hits.length?`<details class="chapter" ${pos?'open':''}><summary>Слайды · ${hits.length}</summary>${hits.map(([page,[study,topic,shown,owner]])=>{
        const u=unit(study==='-'?owner:study)
        const tags=[shown?'':'скрытый',study==='-'?'без отдельного разбора':'',u.route==='extra'?'дополнение':''].filter(Boolean)
-       return `<a class="item" href="#${mode}/${u.id}"><span class="num">${page}</span><span>${esc(topic)}<br><small>${esc(u.title)}${tags.length?' · '+tags.join(' · '):''}</small></span><b>${u.id}</b></a>`
+       return `<a class="item" href="#${mode}/${u.id}${course.slideActions.includes(page)?'/s'+page.replace('/','-'):''}"><span class="num">${page}</span><span>${esc(topic)}<br><small>${esc(u.title)}${tags.length?' · '+tags.join(' · '):''}</small></span><b>${u.id}</b></a>`
     }).join('')}</details>`:''
     $('#found').innerHTML=((custom&&!q?html(list,title,true,true):'')+sections.map(s=>html(group(s),s+' · '+group(s)[0].module,!custom&&s===part)).join('')+pages)||'<p>Совпадений нет.</p>'
     all('#found a').forEach(a=>a.onclick=()=>{
-       if(!c.demo&&a.hash!==c.hash&&unit(a.hash.split('/')[1]).route!==c.unit.route)backlinks.set(a.hash,c.hash)
+       if(!c.demo&&a.hash!==c.hash)backlinks.set(a.hash,c.hash)
        dlg.close()
     })
  }
  input.oninput();input.focus()
 }
+function draftStatus(c,message,action){
+ if(c!==current)return
+ const el=$('#draftStatus')
+ if(!el)return
+ el.textContent=message
+ if(action){
+   const b=document.createElement('button')
+   b.textContent='Разобраться';b.onclick=action;el.append(' ',b)
+ }
+}
+function compareDraft(c){
+ modal('Две версии черновика',`<p>Прежде чем перечитать изменения, скопируйте нужные данные из своей версии.</p>
+ <label>Моя версия<textarea id="mine" rows="6" readonly></textarea></label>
+ <label>Сохранённая версия<textarea id="theirs" rows="6" readonly></textarea></label>
+ <div class="row"><button id="copyDraft">Скопировать свою</button><button id="readDraft">Перечитать сохранённую</button></div>`)
+ $('#mine').value=JSON.stringify(c.pending,null,2);$('#theirs').value=JSON.stringify(c.conflict.draft,null,2)
+ $('#copyDraft').onclick=async()=>{await navigator.clipboard.writeText($('#mine').value);toast('Скопировано')}
+ $('#readDraft').onclick=async()=>{
+   if(c.conflict.file){
+     const result=await call('draft',{draft:{...c.draft,editor:undefined},owner:c.owner,version:c.version},c)
+     if(result.conflict){c.conflict=result;return compareDraft(c)}
+   }
+   sessionStorage.removeItem(draftKey(c));c.pending=null;c.conflict=null;c.dirty=false
+   dlg.close();views.delete(c.attempt.id);openLesson(c.unit.id)
+ }
+}
+function saveDraft(c){
+ if(c!==current||!c?.owner||!c.attempt?.id||!$('#note'))return
+ const answers=Object.fromEntries(all('#tasks input[id^=answer]').map(el=>[el.id,el.value]))
+ const picks=all('#tasks input[type=radio]:checked').map(el=>[el.name,el.value])
+ const draft={answers,picks,note:$('#note').value,labSummary:c.unit.lab?readLabSummary():null}
+ if(c.dirty)draft.editor={text:$('#source').value,base:c.source.hash}
+ // A delayed change event on blur must not replace a more recent draft from another tab.
+ if(!c.pending&&JSON.stringify(draft)===JSON.stringify(c.draft))return
+ c.pending=draft
+ try{sessionStorage.setItem(draftKey(c),JSON.stringify({version:c.version,draft}))}catch{}
+ if(c.conflict)return
+ draftStatus(c,'Сохраняем черновик…')
+ clearTimeout(c.draftTimer);c.draftTimer=setTimeout(()=>flushDraft(c),300)
+}
+async function flushDraft(c){
+ if(!c?.owner)return true
+ clearTimeout(c.draftTimer)
+ if(c.writing)return c.writing
+ c.writing=(async()=>{
+   try{
+     while(c.pending&&!c.conflict){
+       const draft=c.pending
+       const r=await call('draft',{draft,version:c.version,owner:c.owner},c)
+       if(r.conflict){
+         c.conflict=r
+         draftStatus(c,'Есть изменения в другой вкладке.',()=>compareDraft(c))
+         break
+       }
+       c.version=r.version;c.draft=draft
+       if(c.pending===draft){
+          c.pending=null
+          try{sessionStorage.removeItem(draftKey(c))}catch{}
+          draftStatus(c,'Черновик сохранён в профиле')
+       }
+     }
+     return !c.pending
+   }catch{
+     draftStatus(c,'Черновик не сохранён. Проверьте соединение.',()=>flushDraft(c))
+     return false
+   }
+ })()
+ try{return await c.writing}finally{c.writing=null}
+}
 function capture(c){
  if(c?.demo||!c?.state||c!==current)return
  const answers=Object.fromEntries(all('#tasks input[id^=answer]').map(el=>[el.id,el.value]))
- views.set(c.attempt.id,{illustration:$('.mathExplore input')?.value,answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
+ const illustrations=all('.mathExplore input').map(el=>el.value)
+ views.set(c.attempt.id,{positions:c.positions,picks:all('#tasks input[type=radio]:checked').map(el=>[el.name,el.value]),illustration:illustrations[0],illustrations,answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
 }
 function resumeView(c){
  if(c.demo)return
  const v=views.get(c.attempt.id)
+ let draft=c.draft||{}
+ try{
+   const unsent=JSON.parse(sessionStorage.getItem(draftKey(c))||'null')
+   if(unsent){
+     c.pending=unsent.draft
+     if(unsent.version!==c.version){
+       c.conflict={draft};draftStatus(c,'Осталась несохранённая версия.',()=>compareDraft(c))
+     }else draft=c.pending
+     if(!c.conflict)draftStatus(c,'Черновик ожидает сохранения.',()=>flushDraft(c))
+   }
+ }catch{}
+ if(draft.editor&&$('#source')){
+   if(draft.editor.base===c.source.hash){
+     $('#source').value=draft.editor.text;c.dirty=draft.editor.text!==c.source.text;c.pyEditor.refresh()
+     if(c.dirty)$('#file').textContent='Восстановлен черновик · '+c.source.path
+   }else if(draft.editor.text!==c.source.text){
+     c.pending=draft;c.conflict={draft:{editor:c.source.text},file:true}
+     draftStatus(c,'Файл изменился вне курса.',()=>compareDraft(c))
+   }
+ }
+ const src=draft
  lastRead=c.hash
- if(!v)return
- for(const [id,value] of Object.entries(v.answers))if($('#'+id))$('#'+id).value=value
- if(v.job&&$('#codeStatus')){c.job=v.job;$('#codeStatus').textContent='Для проверки доступен предыдущий запуск.'}
- if(restoreReading){
+ if(!src)return
+ for(const [id,value] of Object.entries(src.answers||{}))if(/^answer\d+$/.test(id)&&$('#'+id))$('#'+id).value=value
+ if(v)c.positions=v.positions
+ for(const [name,value] of (src.picks||[])){const el=all('#tasks input[type=radio]').find(el=>el.name===name&&el.value===value);if(el)el.checked=true}
+ if(draft?.labSummary){
+   const s=draft.labSummary
+   if($('#labDataset')&&s.dataset!=null)$('#labDataset').value=s.dataset
+   if($('#labMetric')&&s.metric!=null)$('#labMetric').value=s.metric
+   if($('#labValue')&&s.value!=null)$('#labValue').value=s.value
+   if($('#labBaseline')&&s.baseline!=null)$('#labBaseline').value=s.baseline
+ }
+ if(draft?.note!=null&&$('#note')&&draft.note!==c.attempt.note){
+   $('#note').value=draft.note;c.attempt.note=draft.note
+   if($('#labNoteCount'))$('#labNoteCount').textContent=`${draft.note.trim().length} / 50 знаков`
+ }
+ if(v?.job&&$('#codeStatus')){c.job=v.job;$('#codeStatus').textContent='Для проверки доступен предыдущий запуск.'}
+ if(v&&restoreReading){
    goTab(v.tab)
-   const slider=$('.mathExplore input')
-   if(slider&&v.illustration!==undefined){slider.value=v.illustration;slider.oninput()}
+   const sliders=all('.mathExplore input')
+   if(v.illustrations?.length)sliders.forEach((s,i)=>{if(v.illustrations[i]!==undefined){s.value=v.illustrations[i];s.oninput()}})
+   else if(sliders[0]&&v.illustration!==undefined){sliders[0].value=v.illustration;sliders[0].oninput()}
    all('.reading details').forEach((el,i)=>el.open=!!v.open[i])
    document.fonts.ready.then(()=>{if(c===current)window.scrollTo(0,v.y)})
  }

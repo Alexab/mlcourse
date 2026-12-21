@@ -15,7 +15,7 @@ namespace MLCourse.Setup
     /// <summary>Stable entry point shared by the console, Learn, docs and uninstall shortcuts.</summary>
     internal static class Program
     {
-        const string Title = "MLCourse";
+        const string Title = "ML Course";
         static bool quiet;
         static string sourceRoot;
 
@@ -48,7 +48,7 @@ namespace MLCourse.Setup
                 else
                 {
                     record=InstallRecord.Load(programDir);
-                    if (record==null) return Fail("Не найден файл установки MLCourse. Запустите восстановление.");
+                    if (record==null) return Fail("Не найден файл установки ML Course. Запустите восстановление.");
                     home = args.Length>1 && args[1]!="/quiet" ? Path.GetFullPath(args[1]) : record.ResolveUserDir();
                     if (command=="console" || command=="doctor")
                     {
@@ -66,7 +66,16 @@ namespace MLCourse.Setup
                     else if (command=="docs") route="help";
                     else if (command=="report") route="history";
                     else if (command=="learn") route=args.Length>2?args[2]:"";
-                    else if (command!="background") return Fail("Неизвестная команда MLCourse.");
+                    else if (command!="background") return Fail("Неизвестная команда ML Course.");
+                }
+                if (sourceRoot==null)
+                {
+                    using (var guard=new Mutex(false,@"Local\MLCourse-Switch-"+record.InstallId))
+                    {
+                        try { if (!guard.WaitOne(0)) return Fail("Дождитесь окончания обновления ML Course."); }
+                        catch(AbandonedMutexException) { }
+                        guard.ReleaseMutex();
+                    }
                 }
                 if (!ValidRoute(route)) return Fail("Неверная ссылка на занятие.");
                 Directory.CreateDirectory(home);
@@ -89,7 +98,7 @@ namespace MLCourse.Setup
                 if (!created)
                 {
                     if (background || LearnTrayControl.Send("course", workspace, "open:" + route, 65000)) return 0;
-                    return Fail("Служба MLCourse уже запущена, но не ответила.");
+                    return Fail("Служба ML Course уже запущена, но не ответила.");
                 }
 
                 string logs = Path.Combine(workspace,"logs");
@@ -134,8 +143,9 @@ namespace MLCourse.Setup
                     string url = Json.Str(data, "url"), token = Json.Str(data, "token");
                     if (!IsLoopbackUrl(url) || string.IsNullOrWhiteSpace(token))
                         throw new InvalidOperationException("Помощник вернул некорректный адрес или токен.");
-                    writeLog("Служба MLCourse запущена. " + url);
+                    writeLog("Служба ML Course запущена. " + url);
                     var context = new LearningTrayContext(workspace, pipeName, url, token, process, mutex, logPath);
+                    if (sourceRoot==null) context.ListenForSetup(record,Json.Str(data,"update"));
                     if (!background) context.OpenBrowser(route);
                     Application.Run(context);
                     return 0;
@@ -172,13 +182,13 @@ namespace MLCourse.Setup
                 var menu = BuildMenu();
                 using (var stream = typeof(Program).Assembly.GetManifestResourceStream("app.ico"))
                     icon = new NotifyIcon { Icon = new Icon(stream, SystemInformation.SmallIconSize),
-                        Text="MLCourse — машинное обучение",ContextMenuStrip=menu,Visible=true };
+                        Text="ML Course — машинное обучение",ContextMenuStrip=menu,Visible=true };
                 icon.DoubleClick += (s,e)=>OpenBrowser("");
                 server.Exited += (s,e)=> {
                     try { dispatcher.BeginInvoke((Action)ExitThread); } catch (InvalidOperationException) { }
                 };
                 server.EnableRaisingEvents = true;
-                new Thread(PipeLoop) { IsBackground = true, Name = "MLCourse tray pipe" }.Start();
+                new Thread(PipeLoop) { IsBackground = true, Name = "ML Course tray pipe" }.Start();
             }
 
             ContextMenuStrip BuildMenu()
@@ -189,7 +199,7 @@ namespace MLCourse.Setup
                 menu.Items.Add("Отчёт и прогресс", null, (s,e)=>OpenBrowser("history"));
                 menu.Items.Add("Справочник", null, (s,e)=>OpenBrowser("help"));
                 menu.Items.Add(new ToolStripSeparator());
-                menu.Items.Add("Открыть папку MLCourse", null, (s,e)=>OpenFolder());
+                menu.Items.Add("Открыть папку ML Course", null, (s,e)=>OpenFolder());
                 menu.Items.Add("Остановить задание", null, (s,e)=>StopJob());
                 menu.Items.Add("Открыть журнал", null, (s,e)=>OpenLog());
                 menu.Items.Add("Сбросить прогресс курса…", null, (s,e)=>ResetProgress());
@@ -205,6 +215,56 @@ namespace MLCourse.Setup
             }
             void OpenFolder() { try { Process.Start(new ProcessStartInfo("explorer.exe", Proc.Quote(workspace)) { UseShellExecute = false }); } catch (Exception e) { MessageBox.Show(e.Message, Title); } }
             void OpenLog() { try { Process.Start(new ProcessStartInfo(logPath) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(e.Message, Title); } }
+
+            // The updater never sends the ordinary tray shutdown (which can kill a hung child).
+            public void ListenForSetup(InstallRecord record,string updateToken)
+            {
+                string name=LearnTrayControl.UpdatePipe(record.InstallId,Process.GetCurrentProcess().Id);
+                new Thread(()=>{
+                    while (!server.HasExited)
+                    {
+                        try
+                        {
+                            var security=new PipeSecurity();
+                            security.SetAccessRuleProtection(true,false);
+                            security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,
+                                PipeAccessRights.FullControl,AccessControlType.Allow));
+                            using (var pipe=new NamedPipeServerStream(name,PipeDirection.InOut,1,
+                                   PipeTransmissionMode.Byte,PipeOptions.Asynchronous,0,0,security))
+                            {
+                                pipe.WaitForConnection();
+                                using (var input=new StreamReader(pipe,Encoding.UTF8,true,1024,true))
+                                using (var output=new StreamWriter(pipe,new UTF8Encoding(false),1024,true))
+                                {
+                                    output.AutoFlush=true;
+                                    output.WriteLine("ML1\t"+record.InstallId+"\t"+record.RuntimeId+"\t"+workspace);
+                                    while (true)
+                                    {
+                                        var read=input.ReadLineAsync();
+                                        if (!read.Wait(12000) || read.Result==null) break;
+                                        string[] cmd=read.Result.Split(' ');
+                                        Guid op;
+                                        if (cmd.Length!=2 || !Guid.TryParseExact(cmd[1],"N",out op) ||
+                                            !Array.Exists(new[]{"prepare","commit","cancel"},x=>x==cmd[0])) break;
+                                        var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create(url.TrimEnd('/')+"/api/update");
+                                        req.Method="POST"; req.ContentType="application/json"; req.Timeout=3500;
+                                        req.Proxy=null; req.AllowAutoRedirect=false;
+                                        req.Headers["X-MLCourse"]=token; req.Headers["X-Update"]=updateToken;
+                                        byte[] data=Encoding.UTF8.GetBytes("{\"request\":\""+cmd[1]+"\",\"action\":\""+cmd[0]+"\"}");
+                                        req.ContentLength=data.Length;
+                                        using (var stream=req.GetRequestStream()) stream.Write(data,0,data.Length);
+                                        using (var rsp=req.GetResponse())
+                                        using (var sr=new StreamReader(rsp.GetResponseStream()))
+                                            output.WriteLine(Json.Str(Json.Parse(sr.ReadToEnd()),"state"));
+                                        if (cmd[0]!="prepare") break;
+                                    }
+                                }
+                            }
+                        }
+                        catch (Exception) { Thread.Sleep(150); }
+                    }
+                }){ IsBackground=true,Name="ML Course setup pipe" }.Start();
+            }
 
             void PipeLoop()
             {
@@ -244,7 +304,7 @@ namespace MLCourse.Setup
 
             void ResetProgress()
             {
-                using (var prompt=new Form{ Text="Сброс прогресса MLCourse",StartPosition=FormStartPosition.CenterScreen,
+                using (var prompt=new Form{ Text="Сброс прогресса ML Course",StartPosition=FormStartPosition.CenterScreen,
                     Font=SystemFonts.MessageBoxFont,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
                     MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog })
                 {
@@ -330,7 +390,7 @@ namespace MLCourse.Setup
                 Process.Start(new ProcessStartInfo(copy,rest){UseShellExecute=false,WorkingDirectory=Path.GetTempPath()});
                 return 0;
             }
-            if (!quiet && MessageBox.Show("Удалить MLCourse " + record.Version + "?\n\nУчебные данные в «" +
+            if (!quiet && MessageBox.Show("Удалить ML Course " + record.Version + "?\n\nУчебные данные в «" +
                 record.ResolveUserDir() + "» останутся.", Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 5;
             var log = new List<string>();
             bool ok=false;
@@ -338,10 +398,10 @@ namespace MLCourse.Setup
             {
                 bool acquired;
                 try { acquired=guard.WaitOne(0); } catch(AbandonedMutexException) { acquired=true; }
-                if (!acquired) return Fail("Дождитесь завершения установки MLCourse.");
+                if (!acquired) return Fail("Дождитесь завершения установки ML Course.");
                 ok=Uninstaller.Remove(record, log.Add);
             }
-            if (!quiet) MessageBox.Show(ok ? "MLCourse удалён. Рабочие данные сохранены." : "Удаление не завершено. Закройте MLCourse через значок в области уведомлений и повторите попытку.\n"+target+"\n"+string.Join("\n",log),
+            if (!quiet) MessageBox.Show(ok ? "ML Course удалён. Рабочие данные сохранены." : "Удаление не завершено. Закройте ML Course через значок в области уведомлений и повторите попытку.\n"+target+"\n"+string.Join("\n",log),
                 Title, MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             return ok ? 0 : 1;
         }

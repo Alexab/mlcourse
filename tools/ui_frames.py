@@ -13,6 +13,7 @@ def check():
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         server=create_server(Path(home))
+        server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         p=browser.new_page(viewport={'width':1366,'height':825})
@@ -26,11 +27,11 @@ def check():
         def open_page(key,demo=True):
             p.goto(origin+('#demo/' if demo else '#lesson/')+key)
             p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=key)
-            p.wait_for_selector('#formula .katex')
+            p.wait_for_selector('#formula .katex' if UNITS[key].get('interactive',True) else '#explanation table')
 
         report={}
         try:
-            open_page('01.03',False)
+            open_page('01.04',False)
             assert not p.locator('#root a[href^="#demo/"]').count()
             assert 'Ваш прогноз' not in p.inner_text('#root')
             assert 'Средняя абсолютная ошибка' in p.inner_text('#explanation')
@@ -38,7 +39,7 @@ def check():
             assert 'Среднее абсолютное' in p.inner_text('dialog')
             p.click('#closeDialog')
             p.click('header a[href="#demo"]')
-            p.click('main a[href="#demo/01.06"]')
+            p.click('main a[href="#demo/01.07"]')
             p.wait_for_selector('#leaveDemo')
             before=p.inner_text('.matrix')
             p.click('#play')
@@ -46,10 +47,13 @@ def check():
             p.click('#play')
             assert p.locator('.observations>div').count()==12
             p.click('#leaveDemo')
-            p.wait_for_selector('#another')
-            assert p.url.endswith('#lesson/01.03')
+            p.wait_for_selector('#another',state='attached')
+            assert p.url.endswith('#lesson/01.04')
             for k in UNITS:
                 open_page(k)
+                if not UNITS[k].get('interactive',True):
+                    assert not p.locator('.lab').count()
+                    continue
                 # Exercise the real playback timer, then advance manually.
                 if p.is_visible('#play'):
                     p.select_option('#speed','600')
@@ -59,13 +63,13 @@ def check():
                   let graphic,description
                   for(let i=0;i<130;i++){
                     if(i){
-                      const old=el('#graphic').firstElementChild
+                      const oldSeq=el('#graphic').getAttribute('data-render-seq')
                       if(i===1){
                         if(!el('#play').innerText.includes('Пуск'))throw Error('Missing start')
                         el('#play').click()
                       }else el('#next').click()
                       const end=performance.now()+8000
-                      while(old===el('#graphic').firstElementChild){
+                      while(oldSeq===el('#graphic').getAttribute('data-render-seq')){
                         if(performance.now()>end)throw new Error('No step '+i)
                         await new Promise(r=>setTimeout(r,5))
                       }
@@ -91,22 +95,24 @@ def check():
                 report[k]=result
                 if result['same'] or result['invalid'] or result['noGraphChange']:
                     print(k,result,flush=True)
-                if k in ['01.04','01.06','03.01','03.02','02.06','07.02','08.02','09.08','11.04']:
-                    p.click('#toPlot')
+                if k in ['01.05','01.07','03.01','03.02','02.06','07.02','08.03','04.09','11.04']:
+                    p.locator('.lab').scroll_into_view_if_needed()
                     p.screenshot(path=out/('end-'+k+'.png'))
-                if k=='03.08':
-                    p.select_option('[data-key=mode]','2')
-                    p.wait_for_selector('.player',state='hidden')
-                    assert not p.locator('[data-key=mode] option[value="0"]').count()
                 if k=='03.09':
-                    assert not p.is_visible('[data-key=mode]')
+                    p.wait_for_selector('.player',state='hidden')
+                    assert p.locator('[data-key=mode] option').all_text_contents()==['Softmax','Независимые сигмоиды']
+                    p.select_option('[data-key=mode]','1')
+                    p.wait_for_function("()=>document.querySelector('#metrics')?.textContent.includes('1,707')")
+                    p.wait_for_selector('.player',state='hidden')
+                if k=='03.10':
+                    assert not p.locator('[data-key=mode]').count()
                     p.wait_for_selector('.player')
-            for key,step in [('01.03',1),('01.04',11),('01.06',11),('03.01',6),('03.02',8),('11.03',3)]:
+            for key,step in [('01.04',1),('01.05',9),('01.07',11),('03.01',6),('03.02',8),('11.03',3)]:
                 open_page(key,False)
                 p.locator('#step').evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input'))}",step)
                 p.wait_for_function("n=>document.querySelector('#stepNumber').textContent.startsWith(n+' /')&&document.querySelector('#computation .active')",arg=step)
                 p.wait_for_timeout(300)
-                p.click('#toPlot')
+                p.locator('.lab').scroll_into_view_if_needed()
                 p.wait_for_timeout(1300)
                 p.screenshot(path=out/('read-'+key+'.png'))
             print('Playback:',len(report),'pages,',sum(r['played'] for r in report.values()),'timers,',sum(r['frames'] for r in report.values()),'frames. Errors:',errors[:8])

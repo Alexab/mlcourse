@@ -50,6 +50,10 @@ def inspect(folder,topics=False):
                 if shown and no not in ('00','09'):
                     assert u['route']=='core' and lesson.startswith(no+'.'),(key,u['id'])
                     counts['visible core']+=1
+                elif shown and no=='09':
+                    # Lecture 09 has no module: its slides are distributed over other lessons.
+                    assert not lesson.startswith('09.'),(key,u['id'])
+                    counts['visible distributed']+=1
                 elif shown:
                     assert u['route']=='extra'
                     counts['visible extra']+=1

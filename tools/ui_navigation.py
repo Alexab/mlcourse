@@ -11,6 +11,7 @@ def check():
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         server=create_server(Path(home))
+        server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         p=browser.new_page(viewport={'width':1366,'height':768})
@@ -39,39 +40,52 @@ def check():
             p.wait_for_function('document.querySelector(".journey").getBoundingClientRect().top<=1')
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(p.url,width)
             assert p.is_visible('#rail')==(width>=1220)
-            for s in ('#contents','#lessonPrev','#lessonNext','#toText','#toPlot'):
+            for s in ('#contents','#lessonPrev','#lessonNext','[data-tab=theory]','[data-tab=tasks]'):
                 a=p.locator(s).bounding_box()
                 assert a and 0<=a['x'] and a['x']+a['width']<=width and 0<=a['y']<105,(s,a,width)
-            for btn,target in [('#toPlot','.lab'),('#toText','.reading')]:
-                p.click(btn)
-                assert p.locator(target).evaluate('e=>e.getBoundingClientRect().top>=document.querySelector(".journey").getBoundingClientRect().bottom-1'),width
+            # Playwright's click scrolls even a visible sticky button into view.
+            # Click at the student's viewport coordinates to test actual restoration.
+            def switch(name):
+                rect=p.locator(f'[data-tab={name}]').bounding_box()
+                p.mouse.click(rect['x']+rect['width']/2, rect['y']+rect['height']/2)
+                assert p.is_visible('#'+name),(width,name)
+            start=p.evaluate('scrollY')
+            switch('tasks')
+            assert p.locator('.intro').evaluate('e=>e.getBoundingClientRect().top>=document.querySelector(".journey").getBoundingClientRect().bottom-1'),width
+            switch('theory')
+            assert abs(p.evaluate('scrollY')-start)<3,width
 
         try:
-            go('01.01')
-            for pos,dest in [('7/024','07.04'),('05/51','X.08'),('09/47','09.07'),('09/54','04.07')]:
+            go('01.08')
+            p.click('#contents')
+            assert p.locator('#found .synopsis').first.inner_text().strip()
+            p.click('#closeDialog')
+            for pos,dest in [('7/024','07.05'),('05/51','05.07'),('09/47','02.09'),('09/54','04.08')]:
                 p.click('#contents')
                 p.fill('#findLesson',pos)
                 assert p.locator('#found a').count()==1,pos
                 if pos=='05/51':
                     assert 'скрытый' in p.inner_text('#found')
-                p.click(f'#found a[href="#lesson/{dest}"]')
+                suffix='/s09-54' if pos=='09/54' else ''
+                p.click(f'#found a[href="#lesson/{dest}{suffix}"]')
+                if suffix:assert '09/54' in p.inner_text('#slideTask')
                 lesson(dest)
             p.click('#contents')
             p.fill('#findLesson','07/')
             assert p.locator('#found a').count()==77
             p.fill('#findLesson','Новикова')
-            p.click('#found a[href="#lesson/03.06"]')
-            lesson('03.06')
-            p.locator('.derivation summary').first.click()
+            p.click('#found a[href="#lesson/03.07"]')
+            lesson('03.07')
+            assert p.locator('.derivation > h3').first.is_visible()
             p.locator('.mathExplore input').press('End')
             assert 'Противоречие' in p.inner_text('.mathExplore')
-            jump('lessonNext','03.07')
+            jump('lessonNext','03.08')
             p.go_back()
-            lesson('03.06')
+            lesson('03.07')
             assert p.is_visible('.mathExplore') and p.input_value('.mathExplore input')=='24'
-            go('02.07')
+            go('02.10')
             jump('lessonNext','03.01')
-            jump('lessonPrev','02.07')
+            jump('lessonPrev','02.10')
             p.click('#rail a[href="#lesson/02.02"]')
             lesson('02.02')
             p.screenshot(path=out/'navigation.png')
@@ -103,7 +117,7 @@ def check():
             for size in [(1920,1080),(1366,768),(1280,720),(1024,650),(910,512),(671,620),(390,844),(360,700),(320,640)]:
                 layout(*size)
             p.set_viewport_size(dict(width=390,height=844))
-            p.click('#toPlot')
+            p.locator('.lab').scroll_into_view_if_needed()
             p.screenshot(path=out/'navigation-phone.png')
             p.set_viewport_size(dict(width=1366,height=768))
             go('00.02')
@@ -111,20 +125,15 @@ def check():
             assert '@@' not in p.locator('#explanation').inner_text()
             go('00.04')
             assert p.get_attribute('#lessonNext','href')=='#home'
-            go('09.08')
+            go('11.12')
             assert p.get_attribute('#lessonNext','href')=='#home'
-            go('07.05')
+            go('07.08')
             assert p.locator('#graphic .plot').count()==2
-            p.click('.branch summary')
-            p.click('.branch a[href="#lesson/X.13"]')
-            lesson('X.13')
-            jump('lessonReturn','07.05')
-            assert p.locator('.branch').evaluate('e=>e.open')
-            go('07.04')
+            go('X.13')
             p.click('#next')
             p.wait_for_selector('#computation tr.active')
             assert p.locator('.matrix').count()==2
-            p.click('#toPlot')
+            p.locator('.lab').scroll_into_view_if_needed()
             p.screenshot(path=out/'linkage.png')
             go('X.08')
             p.select_option('[data-key=mode]','2')
@@ -133,37 +142,45 @@ def check():
             p.select_option('[data-key=mode]','1')
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Порог и ориентация')")
             go('X.10')
+            if not p.is_visible('[data-key=xor]'):
+                p.click('#moreKnobs summary')
             p.select_option('[data-key=xor]','1')
             p.wait_for_function("()=>document.querySelector('#metrics').textContent.includes('все равны')")
             assert 'Δ уровня' in p.inner_text('#computation')
-            go('09.07')
+            go('02.09')
             p.select_option('[data-key=mode]','4')
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('LOO исключает')")
             assert 'Следующий вес' in p.inner_text('#computation')
             p.click('#next')
             p.wait_for_function("()=>document.querySelector('#step').value==='1'")
-            go('08.05')
+            go('08.06')
             assert p.input_value('[data-key=kind]')=='1'
             p.click('#next')
             p.wait_for_selector('#computation h3')
             p.select_option('[data-key=kind]','2')
             p.wait_for_function("()=>document.querySelector('#explain').textContent.includes('Следующий интервал')")
-            go('03.06')
+            go('03.07')
             assert p.locator('#graphic .plot').count()==2
-            p.goto(origin+'#demo/07.04')
-            lesson('07.04')
+            p.goto(origin+'#demo/07.05')
+            lesson('07.05')
             assert not p.is_visible('#explanation')
             p.click('#reveal')
-            p.locator('.derivation summary').first.click()
+            assert p.locator('.derivation > h3').first.is_visible()
             assert p.is_visible('.mathExplore')
             p.click('#conceal')
             assert not p.is_visible('.reason')
             p.click('#contents')
             p.fill('#findLesson','08/32')
-            p.click('#found a[href="#demo/08.06"]')
-            lesson('08.06')
-            jump('lessonNext','11.01')
-            assert '#demo/11.01' in p.url and not p.is_visible('#rail')
+            p.click('#found a[href="#demo/08.08"]')
+            lesson('08.08')
+            jump('lessonNext','08.09')
+            assert '#demo/08.09' in p.url and not p.is_visible('#rail')
+            p.click('#contents')
+            p.fill('#findLesson','08/36')
+            p.click('#found a[href="#demo/08.07"]')
+            lesson('08.07')
+            jump('lessonNext','08.08')
+            assert '#demo/08.08' in p.url and not p.is_visible('#rail')
             assert not errors,errors[:5]
             print('OK: 9 viewports, lesson boundaries, route, branch, draft, scroll, dictionary, slide search, demo, tree, missing values, LOO and figures')
         finally:

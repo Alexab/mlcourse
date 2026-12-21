@@ -5,10 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mlcourse"
 dynamic = ["version"]
-description = "MLCourse · Интерактивный курс машинного обучения"
+description = "ML Course · Интерактивный курс машинного обучения"
 readme = "README.md"
 requires-python = ">=3.10,<3.14"
 dependencies = ["tomli>=2; python_version < '3.11'","numpy>=1.26,<3","scipy>=1.13,<2","scikit-learn>=1.7,<1.8","pandas>=2.2,<3","matplotlib>=3.9,<4","Markdown>=3.7,<4"]
+
+[project.urls]
+Homepage = "https://github.com/aicommunity/mlcourse"
+Repository = "https://github.com/aicommunity/mlcourse"
+Documentation = "https://github.com/aicommunity/mlcourse/blob/refactoring/README.md"
+Issues = "https://github.com/aicommunity/mlcourse/issues"
 
 [project.optional-dependencies]
 test = ["pytest", "playwright", "build", "wheel", "setuptools>=69"]
@@ -20,6 +26,6 @@ namespaces = true
 [tool.setuptools.dynamic]
 version = {attr = "mlcourse.__version__"}
 [tool.setuptools.package-data]
-mlcourse = ["windows/*.cs","windows/*.manifest","windows/*.ico","ui/*","ui/katex/*","ui/katex/fonts/*","course/*.txt","course/*.toml","course/*.md","course/*.json","course/*.tsv","data/*","*.md"]
+mlcourse = ["windows/*.cs","windows/*.manifest","windows/*.ico","ui/*","ui/fig/*","ui/katex/*","ui/katex/fonts/*","course/*.txt","course/*.toml","course/choices/*.toml","course/*.md","course/*.json","course/*.tsv","data/*","experiments/*.json","*.md"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]

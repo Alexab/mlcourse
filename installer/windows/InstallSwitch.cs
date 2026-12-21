@@ -103,10 +103,10 @@ namespace MLCourse.Setup
                 {
                     string target = (string)item["target"];
                     string name=Path.GetFileName(target);
-                    bool shortcut=name.StartsWith("MLCourse — ") && name.EndsWith(".lnk");
+                    bool shortcut=(name.StartsWith("MLCourse — ") || name.StartsWith("ML Course — ")) && name.EndsWith(".lnk");
                     bool metadata=Engine.SameDirectory(Path.GetDirectoryName(target),programDir)
                         && new[]{"install.json","MLCourse-current.txt","launcher.exe","uninstall.exe","mlcourse.ico"}.Contains(name);
-                    if (!shortcut && !metadata) throw new IOException("Проверьте журнал переключения MLCourse.");
+                    if (!shortcut && !metadata) throw new IOException("Проверьте журнал переключения ML Course.");
                     if (Convert.ToBoolean(item["existed"]))
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -122,7 +122,7 @@ namespace MLCourse.Setup
                 {
                     RegistryKey root = Convert.ToBoolean(registry["all_users"]) ? Registry.LocalMachine : Registry.CurrentUser;
                     string path = (string)registry["path"];
-                    if (path!=Uninstaller.ArpPath) throw new IOException("Проверьте запись MLCourse в журнале.");
+                    if (path!=Uninstaller.ArpPath) throw new IOException("Проверьте запись ML Course в журнале.");
                     root.DeleteSubKeyTree(path, false);
                     if (Convert.ToBoolean(registry["existed"]))
                         using (var key = root.CreateSubKey(path))

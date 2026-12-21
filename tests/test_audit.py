@@ -15,10 +15,9 @@ def test_routes_and_defaults():
     for path in ROUTES.values():
         ids=path.split()
         assert len(ids)==len(set(ids)) and set(ids)<=set(UNITS)
-    assert view('07.05')['state']['params']['labels']>0
-    assert view('08.05')['state']['params']['kind']==1
-    assert view('09.08')['state']['params']['mode']==2
-    assert view('03.02')['state']['params']['mode']==1
+    assert view('07.08')['state']['params']['labels']>0
+    assert view('08.06')['state']['params']['kind']==1
+    assert view('03.03')['state']['params']['mode']==2
 
 
 def test_voting_conventions_and_gaussian_underflow():
@@ -33,11 +32,11 @@ def test_voting_conventions_and_gaussian_underflow():
 
 def test_sgd_replay_and_normalization():
     eta=.13
-    m=view('03.02',7,mode=1,shape=0,eta=eta,batch=7,noise=.8)
+    m=view('03.03',7,mode=1,shape=0,eta=eta,batch=7,noise=.8)
     rows=np.array(m['rows'])
     np.testing.assert_allclose(rows[:-1,1:3]-eta*rows[:-1,-2:],rows[1:,1:3],atol=2e-8)
-    full=np.array(view('03.01',6,eta=eta,shape=0)['rows'])
-    clean=np.array(view('03.02',6,eta=eta,shape=0,batch=32,noise=0)['rows'])
+    full=np.array(view('03.03',6,mode=0,eta=eta,shape=0)['rows'])
+    clean=np.array(view('03.03',6,mode=1,eta=eta,shape=0,batch=32,noise=0)['rows'])
     np.testing.assert_allclose(full,clean)
     np.testing.assert_allclose(full[:,1],-2*(1-eta)**np.arange(7))
 
@@ -45,10 +44,10 @@ def test_sgd_replay_and_normalization():
 def test_logistic_and_perceptron():
     for y in (0,1):
         for w in (-2,.3,2):
-            r=view('03.07',y=y,w1=w)['rows'][0]
+            r=view('X.04',y=y,w1=w)['rows'][0]
             loss=lambda a:math.log1p(math.exp(-(2*y-1)*2*a))
             assert r[6]==pytest.approx((loss(w+1e-5)-loss(w-1e-5))/2e-5,abs=1e-7)
-    s=view('03.06',m=-.1)
+    s=view('03.07',m=-.1)
     assert s['metrics']['Логистическая']<1<s['metrics']['Логистическая']/math.log(2)
     assert s['comparison']['focus']==[-.1,1.1]
 
@@ -64,16 +63,16 @@ def test_svm_kernel_reconstruction(kind):
 
 
 def test_tree_and_validation():
-    r=view('05.05',kind=1)['rows'][2]
+    r=view('X.10',kind=1)['rows'][2]
     entropy=-.2*math.log2(.2)-.8*math.log2(.8)
     assert r[-1]==pytest.approx(1-5/8*entropy)
-    assert view('05.06')['metrics']['Тест леса']=='скрыт'
-    assert 0<=view('05.06',final=1)['metrics']['Тест леса']<=1
+    assert view('05.08')['metrics']['Тест леса']=='скрыт'
+    assert 0<=view('05.08',final=1)['metrics']['Тест леса']<=1
 
 
 @pytest.mark.parametrize('mode',[0,1,2])
 def test_lda_qda_manual_inversion(mode):
-    s=view('06.08',29,mode=mode,lam=.05,out=6)
+    s=view('06.09',29,mode=mode,lam=.05,out=6)
     points=np.array(s['points'])
     expected=[]
     for j in (0,1):
@@ -98,7 +97,7 @@ def test_lda_qda_manual_inversion(mode):
 @pytest.mark.parametrize('kind',range(5))
 def test_dynamic_linkage(kind):
     for t in range(10):
-        s=view('07.04',t,kind=kind)
+        s=view('X.13',t,kind=kind)
         assert s['labels']==list(range(10))
         matrix=np.array(s['distances']['values'])
         assert matrix.shape==(10-t,10-t)
@@ -114,7 +113,7 @@ def test_dynamic_linkage(kind):
 
 def test_ada_product_and_weights():
     for seed in range(8):
-        s=view('08.02',8,seed=seed,noise=1)
+        s=view('08.03',8,seed=seed,noise=1)
         z=1.
         for _,_,error,alpha,normalizer,loss,risk in s['historyTable']['rows']:
             z*=normalizer
@@ -125,14 +124,14 @@ def test_ada_product_and_weights():
         weights=np.exp(-np.array(s['rows'])[:,3])
         np.testing.assert_allclose(weights/weights.sum(),np.array(s['rows'])[:,-1],atol=1e-7)
     for seed in range(120):
-        task,answer,*_=problem('08.02',seed,2)
+        task,answer,*_=problem('08.03',seed,2)
         d=task['variables']['d']
         assert 0<answer/math.sqrt(d)<=1/(1+d)
 
 
 @pytest.mark.parametrize('p',[.1,.35,.5,.8,.9])
 def test_quantile_really_minimizes_pinball(p):
-    rows=np.array(view('09.08',q=p,h=.85)['rows'])
+    rows=np.array(view('02.09',mode=2,q=p,h=.85)['rows'])
     for x,_,_,f,*_ in rows:
         local=rows[abs(rows[:,0]-x)<=.85,2]
         loss=lambda v:np.maximum(p*(local-v),(p-1)*(local-v)).sum()
@@ -164,7 +163,7 @@ def test_pca_and_embedding_objective():
 
 def test_forbidden_merges():
     for t in (0,1,6,12):
-        s=view('07.05',t)
+        s=view('07.08',t)
         labels=np.array(s['originalLabels'])
         known=np.array(s['emphasis'])>0
         groups=np.array(s['comparison']['assignment'])
@@ -176,8 +175,8 @@ def test_forbidden_merges():
 
 def test_committee_search():
     for t in (1,2,4,6):
-        prev=view('08.05',t-1,kind=2,noise=1)
-        s=view('08.05',t,kind=2,noise=1)
+        prev=view('08.06',t-1,kind=2,noise=1)
+        s=view('08.06',t,kind=2,noise=1)
         old=np.array(prev['rows'])[:,2]
         new=np.array(s['rows'])[:,2]
         assert set(abs(old-new))=={1}
@@ -186,13 +185,13 @@ def test_committee_search():
 
 
 def test_xr_and_pruning():
-    s=view('07.08',9,mode=1,subgroup=1)
+    s=view('07.11',9,subgroup=1)
     x=np.array(s['points'])[:,0]
     p=np.mean(1/(1+np.exp(s['metrics']['Порог']-x[x>=0])))
     assert p==pytest.approx(s['metrics']['Средняя P(B)'])
     for a in (-1.5,.4,2):
-        initial=view('X.21',4,w1=a)['metrics']
-        removed=view('X.21',4,w1=0)['metrics']
+        initial=view('11.05',4,w1=a)['metrics']
+        removed=view('11.05',4,w1=0)['metrics']
         assert initial['ΔL при удалении']==pytest.approx(removed['L']-initial['L'],abs=2e-8)
 
 
@@ -204,19 +203,55 @@ def test_python_lessons():
 
 
 def test_outlier_screen_and_penalties():
-    s=view('06.08',out=6,trim=1)
+    s=view('06.09',out=6,trim=1)
     assert s['metrics']['Исключено']==2 and s['emphasis'][0]==1
     x=np.array(s['points'])[:22,:2]
     np.testing.assert_allclose(s['rows'][0][1:3],x[1:].mean(0),atol=2e-8)
-    cmp=view('04.06',mu=1)['comparison']['lines']
+    cmp=view('04.07',mu=1)['comparison']['lines']
     curves=[dict(c['xy']) for c in cmp]
-    assert curves[2][1]==1 and curves[2][2]==2.5
+    assert curves[2][1]==2 and curves[2][2]==5
     assert curves[3][2]==pytest.approx(math.log(5))
 
 
 def test_step_limits():
-    for key,kw,n in [('02.02',dict(k=10),3),('05.06',dict(n=1),0),
-                      ('11.06',dict(stride=2),8),('06.03',dict(dup=3),3)]:
+    for key,kw,n in [('02.02',dict(k=10),3),('05.08',dict(n=1),0),
+                      ('11.07',dict(stride=2),8),('06.03',dict(dup=3),3)]:
         s=view(key,100,**kw)
         assert s['state']['t']==s['stepLimit']==n
         assert s==view(key,n,**kw)
+
+
+@pytest.mark.parametrize('cp,cm',[(1,4),(1,1),(3,1)])
+def test_regression_losses_quantile_line(cp,cm):
+    s=view('04.09',3,cplus=cp,cminus=cm)
+    x,y=np.array(s['points'])[:,:2].T
+    slope,shift=s['rows'][2][1:3]
+    r=slope*x+shift-y
+    q=cm/(cm+cp)
+    pin=lambda r:np.where(r>0,cp*r,-cm*r).sum()
+    best=pin(r)
+    for d in (-.05,.05):
+        assert pin(r+d)>=best-1e-9
+        assert pin(r+d*x)>=best-1e-9
+    assert np.mean(r>-1e-6)>=q-1e-9
+
+
+def test_six_slide_points_follow_slide_order():
+    # Slides 25–27: merge order for single, complete and average linkage.
+    expect={0:['{3}{6}','{2}{5}','{3, 6}{2, 5}','{4}{2, 3, 5, 6}','{1}{2, 3, 4, 5, 6}'],
+            1:['{3}{6}','{2}{5}','{4}{3, 6}','{1}{2, 5}','{3, 4, 6}{1, 2, 5}'],
+            2:['{3}{6}','{2}{5}','{4}{3, 6}','{2, 5}{3, 4, 6}','{1}{2, 3, 4, 5, 6}']}
+    for kind,order in expect.items():
+        s=view('07.05',5,kind=kind)
+        assert [r[1]+r[2] for r in s['rows']]==order
+        assert len(s['lines'])==5 and s['metrics']['Кластеров']==1
+
+
+def test_tsvm_is_not_convex_and_moves_the_boundary():
+    s=view('07.10',0,gamma=1)
+    q=np.array(s['comparison']['lines'][0]['xy'])[:,1]
+    svm=np.array(s['comparison']['lines'][1]['xy'])[:,1]
+    local=[i for i in range(1,len(q)-1) if q[i]<q[i-1] and q[i]<q[i+1]]
+    assert len(local)>=2
+    assert abs(s['metrics']['Лучший угол, °'])<abs(-90+5*int(np.argmin(svm)))
+    assert view('07.10',0,gamma=0)['metrics']['Лучший угол, °']==-90+5*int(np.argmin(svm))

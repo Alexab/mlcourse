@@ -29,16 +29,16 @@ def test_singular_shrinkage_matches_table(rho, lam):
 
 def test_examples_are_counted_only_at_completed_updates():
     for step in (0, 1, 7, 8, 9, 16):
-        m = view('03.02', step, batch=4)['metrics']
+        m = view('03.03', step, mode=1, eta=.17, batch=4, noise=.3)['metrics']
         assert m['Примеров'] == 4*step
         assert m['Полных шагов'] == step//8
 
 
 def test_two_equal_columns_and_distinct_penalties():
-    for t, (u, v, l1, square) in enumerate(view('04.06')['rows']):
+    for t, (u, v, l1, square) in enumerate(view('04.07')['rows']):
         assert u + v == l1 == 2
         assert square == 2 + 2*(u-1)**2
-        assert view('04.06', t)['metrics']['L2²'] == square
+        assert view('04.07', t)['metrics']['L2²'] == square
 
 
 def test_kmeans_movement_is_simultaneous():
@@ -74,8 +74,8 @@ def test_weights_before_and_after_boosting():
 
 def test_pruning_does_not_train_other_weights():
     for idx in range(9):
-        old = view('X.21', 4, edge=idx)
-        new = view('X.21', 5, edge=idx)
+        old = view('11.05', 4, edge=idx)
+        new = view('11.05', 5, edge=idx)
         expected = old['network']['weights'].copy()
         expected[idx] = 0
         assert new['network']['weights'] == expected

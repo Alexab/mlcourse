@@ -5,19 +5,19 @@ from mlcourse.courseware import UNITS, READING, SOURCES
 
 
 BASE=Path('artifacts')
-SPLIT={"01.04":2,
+SPLIT={"01.05":2,
        "02.05":2,
        "03.02":3,
-       "03.06":2,
        "03.07":2,
+       "03.08":2,
        "04.05":2,
        "05.02":2,
-       "06.05":3,
-       "07.07":2,
-       "08.03":2,
+       "06.06":3,
+       "07.10":2,
+       "08.05":2,
        "11.04":2,
-       "11.07":3,
-       "11.08":2}
+       "11.08":3,
+       "11.09":2}
 PREVIOUS={}
 for key in UNITS:
     name=key.split('.')[0]
@@ -45,7 +45,7 @@ def generate():
     data=[]
     for k,u in UNITS.items():
         r=READING[k]
-        data.append(dict(id=k,title=u['title'],old=PREVIOUS[k],guide=r['guide'],outcome=r['result'],
+        data.append(dict(id=k,title=u['title'],old=PREVIOUS[k],guide=r.get('guide',''),outcome=r['result'],
                          source=SOURCES['teaching_'+r['ref']]['title'],
                          before=capture('dev5',PREVIOUS[k]),after=capture('dev6',k)))
     assert len(set(PREVIOUS.values()))==103

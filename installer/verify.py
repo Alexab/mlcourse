@@ -47,6 +47,9 @@ def verify(variant):
     py=folder/'python'/'python.exe'
     wheel=f'mlcourse-{__version__}-py3-none-any.whl'
     assert (folder/wheel).read_bytes()==(OUT/wheel).read_bytes()
+    import zipfile
+    from installer.build import validate_course
+    with zipfile.ZipFile(folder/wheel) as z:validate_course(z)
     subprocess.run([py,'-I','-m','pip','--version'],cwd=folder,check=True)
     print('setup',round(time.monotonic()-t,1),folder,flush=True)
     verify_package(py,folder,target)
@@ -75,7 +78,8 @@ def verify_package(py,folder,target):
                 req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLCourse':session})
                 return json.load(urllib.request.urlopen(req,timeout=40))
             items=api('course')['units']
-            assert len(items)==119
+            from mlcourse.courseware import UNITS
+            assert [u['id'] for u in items]==list(UNITS)
             assert api('case',name='iot',kind='forest')['metrics']['Контроль']==.56
             assert api('case',name='meter',kind='qda')['lowRank']
             for u in items:
@@ -88,7 +92,7 @@ def verify_package(py,folder,target):
                 time.sleep(.2)
                 j=api('job',job=j['id'],**b)
             assert j['status']=='ok',j
-            print('119 scenes, Python:',j['output'][-90:])
+            print(len(items),'scenes, Python:',j['output'][-90:])
             api('shutdown')
             assert app.wait(timeout=12)==0
         finally:

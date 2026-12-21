@@ -49,7 +49,7 @@ def first_fit(rng,t,e,n,shift):
     a,b=np.linalg.lstsq(np.c_[x[:n],np.ones(n)],train,rcond=None)[0]
     fit=a*x+b
     shown=np.r_[train,y[n:]]
-    return scene('Совпадают ли строки?','Круги — переданные в обучение ответы, квадраты — неизменённый контроль. Сдвиг циклически переставляет только метки обучения. Длины таблиц остаются прежними.',
+    return scene('Соответствие признаков и ответов','Круги — переданные в обучение ответы, квадраты — неизменённый контроль. Сдвиг циклически переставляет только метки обучения. Длины таблиц остаются прежними.',
                  rf'\hat y={a:.3f}x+({b:.3f})',
                  {'MSE на контроле':np.mean((fit[n:]-y[n:])**2),'MSE среднего':np.mean((train.mean()-y[n:])**2)},
                  ['x','Исходный y','Переданный y','Прогноз','Часть'],
@@ -60,8 +60,7 @@ def first_fit(rng,t,e,n,shift):
 
 _line=dict(b=('Свободный член',1,-2,3,.01),a=('Наклон',1,-1,3,.01))
 
-@register('09.01',7,**_line,sigma=('σ шума',.5,.1,2,.1))
-@register('09.02',7,**_line)
+@register('X.25',7,**_line,sigma=('σ шума',.5,.1,2,.1))
 def least(rng,t,e,a,b,sigma=None):
     x=np.linspace(-2,2,8)
     X=np.c_[x,np.ones(8)]
@@ -88,9 +87,7 @@ _rho=('Сходство',.97,0,1,.01)
 _rank=('Число компонент',1,1,3,1)
 _lam=('Штраф λ',.1,0,1,.01)
 
-@register('09.03',35,rho=_rho,rank=_rank,inverse=('Обратные множители',1,['Скрыть','Показать']))
-@register('09.04',35,rho=_rho,lam=('Штраф λ',.1,0,4,.01))
-@register('09.05 X.24',35,rho=_rho,rank=_rank)
+@register('X.24',35,rho=_rho,rank=_rank)
 @register('X.19',35,rho=_rho,lam=_lam,rank=_rank)
 def svd(rng,t,e,rho,lam=None,rank=None,inverse=False):
     from sklearn.linear_model import Lasso
@@ -109,7 +106,7 @@ def svd(rng,t,e,rho,lam=None,rank=None,inverse=False):
         full=np.linalg.pinv(x)@y
         lasso=Lasso(alpha=lam/len(x),max_iter=15000).fit(x,y).coef_ if lam else full
         preds=np.array([x@w for w in (full,ridge,lasso)])
-        return scene('Как штраф меняет прогнозы','На горизонтали номер наблюдения, точки показывают ответы. Линии соединяют прогнозы в порядке строк. Следите за разницей прогнозов и за весами под графиком.',
+        return scene('Влияние штрафа на прогнозы','На горизонтали номер наблюдения, точки показывают ответы. Линии соединяют прогнозы в порядке строк. Следите за разницей прогнозов и за весами под графиком.',
             r'w_\lambda=V\,\mathrm{diag}\left(\frac{s_j}{s_j^2+\lambda}\right)U^\top y' if lam else r'w_0=X^+y',
             {'Эффективная размерность':s@filt,'Пример':t+1,'МНК':preds[0,t],'Ridge':preds[1,t],'LASSO':preds[2,t]},
             ['№','s','Фильтр Ridge','МНК w','Ridge w','LASSO w'],zip(range(1,4),s,filt,full,ridge,lasso),activeRow=-1,
@@ -124,7 +121,7 @@ def svd(rng,t,e,rho,lam=None,rank=None,inverse=False):
         filt=np.divide(s,s*s+lam,out=np.zeros_like(s),where=s>1e-10)
         spectrum.update({'Усечение':((np.arange(3)<rank)&(s>1e-10)).astype(int),'Ridge':s*filt})
     proj=U[:,:rank]@np.diag(s[:rank])@V[:rank]
-    return scene('Что осталось после проекции?','Кольцо отмечает исходную точку, крест — восстановление. Видны две координаты из трёх. Ошибка учитывает все три, включая скрытую.',
+    return scene('Восстановление данных по проекции','Кольцо отмечает исходную точку, крест — восстановление. Видны две координаты из трёх. Ошибка учитывает все три, включая скрытую.',
         rf'X_{{{rank}}}=U_{{{rank}}}\Sigma_{{{rank}}}V_{{{rank}}}^\top',
         {'Доля дисперсии':sum(s[:rank]**2)/sum(s*s),'Ошибка восстановления':np.mean((proj-x)**2),'Пример':t+1,'MSE объекта':np.mean((proj[t]-x[t])**2)},
         list(spectrum),zip(*spectrum.values()),active=t,activeRow=-1,
@@ -132,7 +129,6 @@ def svd(rng,t,e,rho,lam=None,rank=None,inverse=False):
         points=np.c_[x[:,:2],np.zeros(len(x))],links=list(zip(x[:,:2],proj[:,:2])),focus=proj[t,:2],bars=list(zip(['s₁','s₂','s₃'],s)) if lam is None else [(f'{label} {i+1}',v) for i in range(3) for label,v in [('Оставили',int(i<rank and s[i]>1e-10)),('Ridge',s[i]*filt[i])]],barScale=None if lam is None else 1)
 
 
-@register('09.06',10,method=('Шаг',0,['Гаусс — Ньютон','Ньютон']),initial=('Начало',1,-1,2,.1))
 def newton(rng,t,e,method,initial):
     x=np.linspace(0,1,20)
     y=np.exp(.6*x)+rng.normal(0,.05,len(x))
@@ -152,7 +148,7 @@ def newton(rng,t,e,method,initial):
         r'w^+=w-\frac{J^\top r}{H}',{'w':w,'RSS':r@r,'Q':.5*r@r},['Шаг','w','Q','g','H'],rows,activeRow=i,stepLimit=i if done else 10,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('exp(wx)',x,a)])
 
 
-@register('09.07 09.08',8,mode=('Метод',0,['LOWESS','Backfitting','Квантиль','Медиана','Окно с исключением (LOO)']),h=('Окно',.85,.2,2,.05),q=('Квантиль',.8,.1,.9,.05),out=('Добавить выброс',3,0,6,.1))
+@register('02.09',8,mode=('Метод',0,['LOWESS','Backfitting','Квантиль','Медиана','Окно с исключением (LOO)']),h=('Окно',.85,.2,2,.05),q=('Квантиль',.8,.1,.9,.05),out=('Добавить выброс',3,0,6,.1))
 def robust(rng,t,e,mode,h,q,out):
     x=np.linspace(-3,3,40)
     v=rng.uniform(-1,1,len(x))
@@ -232,7 +228,6 @@ def robust(rng,t,e,mode,h,q,out):
        [r'\hat y=f(x)',r'\hat y=f(x)+\beta v',rf'\hat y=Q_{{{q}}}(Y\mid |X-x|\le {h})',r'\hat y=Q_{0.5}(Y\mid |X-x|\le h)'][mode],metrics,['x','v','y','f','βv','Вес'],zip(x,v-v.mean() if mode==1 else v,y,a,b,r),**window,points=np.c_[x,y,np.zeros(len(x))],lines=[curve('f',x,a)])
 
 
-@register('X.20',8,ridge=('Штраф',.1,.01,2,.01))
 def irls(rng,t,e,ridge):
     x=np.linspace(-3,3,32)
     y=(rng.random(len(x))<expit(x)).astype(int)
@@ -276,3 +271,50 @@ def duplicate_columns(rng,t,e,total):
         lines=[curve('Квадрат нормы',grid,norm2(grid))],focus=[u,cost],axes=['Коэффициент w₁','Квадрат нормы'],
         caption=['Перераспределяем веса',f'Сумма {u:g} + ({v:g}) = {total}. Квадрат нормы {cost:g}. '+
                  ('Минимум достигается при равных весах.' if t==4 else 'Прогноз совпадает с ответом на обеих строках.')])
+
+
+def _ridge_path(rng,rho):
+    x=rng.normal(size=(36,3))
+    x[:,1]=rho*x[:,0]+np.sqrt(1-rho*rho)*x[:,1]
+    y=x[:,0]-x[:,1]+.3*x[:,2]+rng.normal(0,.5,len(x))
+    xv=np.random.default_rng(7).normal(size=(400,3))
+    xv[:,1]=rho*xv[:,0]+np.sqrt(1-rho*rho)*xv[:,1]
+    yv=xv[:,0]-xv[:,1]+.3*xv[:,2]+np.random.default_rng(8).normal(0,.5,400)
+    m,my=x.mean(0),y.mean()
+    U,s,V=np.linalg.svd(x-m,full_matrices=False)
+    taus=np.r_[0,np.exp(np.linspace(np.log(.01),np.log(1000),60))]
+    rows=[]
+    for tau in taus:
+        w=V.T@((s/(s*s+tau))*(U.T@(y-my)))
+        b=my-m@w
+        rows.append([tau,np.mean((x@w+b-y)**2),np.mean((xv@w+b-yv)**2),np.linalg.norm(w),s*s@(1/(s*s+tau))])
+    return np.array(rows),s
+
+
+@register('03.13',35,view=('Показать',0,['Проекция и нормальная система','Сингулярное разложение','Ridge и LASSO','Ошибка от τ']),a=_line['a'],b=_line['b'],rho=_rho,rank=_rank,lam=('Штраф λ',.1,0,4,.01))
+def linreg(rng,t,e,view,a,b,rho,rank,lam):
+    """Lecture 09 slides 9–23 in one lesson: normal equations, SVD, ridge/LASSO, choosing τ."""
+    if view==0:
+        return dict(least(rng,min(t,7),e,a,b),stepLimit=7)
+    if view==1:
+        return svd(rng,t,e,rho,rank=rank,inverse=True)
+    if view==2:
+        return svd(rng,t,e,rho,lam=lam)
+    rows,s=_ridge_path(rng,rho)
+    k=min(t,len(rows)-1)
+    best=int(np.argmin(rows[:,2]))
+    lt=np.log10(np.maximum(rows[:,0],.005))
+    return scene('Выбор коэффициента регуляризации','36 обучающих объектов и 400 контрольных. По горизонтали — lg τ. Ошибка на обучении растёт с τ, на контроле сначала падает, затем растёт. Эффективная размерность Σλⱼ/(λⱼ+τ) убывает от 3 к 0. Все решения получены из одного сингулярного разложения.',
+        r'w_\tau=V\,\mathrm{diag}\!\left(\frac{\sqrt{\lambda_j}}{\lambda_j+\tau}\right)U^\top y,\qquad n_{\rm eff}=\sum_j\frac{\lambda_j}{\lambda_j+\tau}',
+        {'τ':rows[k,0],'MSE обучения':rows[k,1],'MSE контроля':rows[k,2],'‖w‖':rows[k,3],'Эффективная размерность':rows[k,4],'Лучшее τ на контроле':rows[best,0]},
+        ['τ','Обучение','Контроль','‖w‖','n_eff'],rows[::3],activeRow=k//3,
+        comparison=dict(title='Ошибка от коэффициента регуляризации',lines=[curve('Обучение',lt,rows[:,1]),curve('Контроль',lt,rows[:,2])],bounds=[lt.min(),3,0,max(rows[:,2])*1.05],axes=['lg τ','MSE'],cursor=lt[k],focus=[lt[k],rows[k,2]]),
+        lines=[curve('n_eff',lt,rows[:,4]),curve('‖w‖',lt,rows[:,3])],axes=['lg τ','Значение'],
+        caption=['Увеличиваем τ',f'τ = {rows[k,0]:.3g}. Обучение {rows[k,1]:.3f}, контроль {rows[k,2]:.3f}, эффективная размерность {rows[k,4]:.2f}.'])
+
+
+@register('03.14',10,view=('Показать',0,['Ньютон и Гаусс — Ньютон','IRLS для логистической регрессии']),method=('Шаг',0,['Гаусс — Ньютон','Ньютон']),initial=('Начало',1,-1,2,.1),ridge=('Штраф',.1,.01,2,.01))
+def nonlinear(rng,t,e,view,method,initial,ridge):
+    if view:
+        return irls(rng,min(t,8),e,ridge)
+    return newton(rng,t,e,method,initial)
