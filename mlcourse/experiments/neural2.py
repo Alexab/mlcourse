@@ -207,9 +207,9 @@ def playground(rng,t,e,kind,width,depth,act=0,f_x1sq=0,f_x2sq=0,f_cross=0,neuron
     net=dict(playground=True,layerSizes=sizes,inputLabels=input_labels,activation=ACTS[act],selected=selected,neuronParam='neuron',
              featureToggles=[{'key':'f_x1sq','label':'x₁²','active':bool(f_x1sq)},{'key':'f_x2sq','label':'x₂²','active':bool(f_x2sq)},{'key':'f_cross','label':'x₁x₂','active':bool(f_cross)}],
              layers=net_layers,edges=edges)
-    hint=('Один скрытый слой из двух нейронов задаёт пересечение двух полуплоскостей: кольцо так не вырезать.' if kind==0 and depth==1 and width<3 and not (f_x1sq or f_x2sq or f_cross) else
-          'Три и более нейрона уже дают выпуклый многоугольник вокруг внутреннего кольца.' if kind==0 and depth==1 else
-          'Двух нейронов достаточно (XOR — разность ИЛИ и И), но градиент застрял в локальном минимуме — недостаток обратного распространения.' if kind==1 and width>=2 and t==len(EPOCHS)-1 and tr>.1 else
+    hint=('Сравните изгиб границы с пересечением двух полуплоскостей. Где остаются ошибки?' if kind==0 and depth==1 and width<3 and not (f_x1sq or f_x2sq or f_cross) else
+          'Проверьте, окружила ли граница внутреннее кольцо и сколько внешних точек осталось внутри.' if kind==0 and depth==1 else
+          'Двух нейронов достаточно (XOR — разность ИЛИ и И), но этот запуск не нашёл хороших весов. По одной кривой причину определить нельзя.' if kind==1 and width>=2 and t==len(EPOCHS)-1 and tr>.1 else
           'Двух нейронов достаточно: XOR — разность ИЛИ и И.' if kind==1 and width>=2 else
           'Спирали требуют многих нейронов или нескольких слоёв.' if kind==2 else 'Сравните с другими настройками.')
     return scene('Ширина и глубина сети',f'{NAMES[kind]}: 160 обучающих точек, 80 контрольных. Нажимайте на скрытый нейрон на схеме ниже, чтобы увидеть его полуплоскость, и включайте нелинейные признаки x₁², x₂², x₁x₂.',

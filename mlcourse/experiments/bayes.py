@@ -197,10 +197,15 @@ def _parzen_gamma(x,y,u,h,kind,k,exclude=False):
         width=np.sort(d,1)[:,k][:,None]   # h_k(u): distance to the (k+1)-th neighbour over the whole sample
     else:
         width=h
-    w=kernel(d/np.maximum(width,1e-9),kind)
-    if kind==4:w=np.exp(-.5*(d/np.maximum(width,1e-9))**2)/np.sqrt(2*np.pi)
-    n=np.bincount(y)
-    return np.c_[w[:,y==0].sum(1)/n[0],w[:,y==1].sum(1)/n[1]]*(n/len(y))
+    r=d/np.maximum(width,1e-9)
+    if kind==4:
+        # A common factor cancels in classification. Keep the nearest vote
+        # representable even when every Gaussian density would underflow.
+        square=r**2
+        w=np.exp(-.5*(square-square.min(axis=1,keepdims=True)))
+    else:
+        w=kernel(r,kind)
+    return np.c_[w[:,y==0].sum(1),w[:,y==1].sum(1)]
 
 
 @register('06.05',11,kind=('Ядро',4,KERNELS),window=('Окно',0,['Фиксированное h','По соседям h_k(x)']),k=('Соседей k',8,1,40,1))
@@ -210,21 +215,29 @@ def parzen_bayes(rng,t,e,kind,window,k):
     kk=k if window else 0
     loo=[]
     for hh in H_GRID:
-        g=_parzen_gamma(x,y,x,hh,kind,kk,True)
+        g=_parzen_gamma(x,y,x,hh,kind,0,True)
         loo.append(np.mean(g.argmax(1)!=y))
     g=_parzen_gamma(x,y,x,h,kind,kk,True)
     err=np.mean(g.argmax(1)!=y)
-    def margin(z):
-        G=_parzen_gamma(x,y,z,h,kind,kk)
-        return (G[:,1]-G[:,0])/np.maximum(G.sum(1),1e-12)
+    def vote(z):
+        return _parzen_gamma(x,y,z,h,kind,kk).argmax(1)
     best=H_GRID[int(np.argmin(loo))]
-    return scene('Парзеновский классификатор','82 объекта двух классов, у класса A два сгущения. Фон — нормированная разность Γ_B − Γ_A: насколько точка погружена в свой класс. Шаг увеличивает ширину окна h.',
-        r'a(x)=\arg\max_y\lambda_y\frac{P(y)}{\ell_y}\sum_{i:y_i=y}K\Big(\frac{\rho(x,x_i)}{h}\Big)',
-        {'h':None if window else h,'k':kk or None,'LOO':err,'Лучшая h по LOO':None if window else best},
-        ['h','LOO'],list(zip(H_GRID,loo)),activeRow=t,
-        points=np.c_[x,y],heat=field(lambda z:(margin(z)>0).astype(int),(-4,4,-4,4)),
-        comparison=dict(title='Ошибка скользящего контроля LOO(h)',axes=['lg h','LOO'],cursor=float(np.log10(h)),cursorParam={'param':'__t__','values':[float(v) for v in np.log10(H_GRID)]},lines=[curve('LOO',np.log10(H_GRID),loo)]),
-        caption=['Меняем ширину окна',_ru(f'Окно по {kk} соседям: ширина своя в каждой точке, LOO = {err:.3f}.' if window else f'h = {h:g}: LOO = {err:.3f}. '+('Узкое окно: решение определяет ближайший объект.' if t<3 else 'Широкое окно: побеждает более многочисленный класс.' if t>8 else 'Минимум LOO при h = '+f'{best:g}.'))])
+    log_h=np.log10(H_GRID)
+    lines=[curve('Фиксированное окно',log_h,loo)]
+    if window:
+        lines.append(curve(f'По соседям, k = {kk}',log_h,np.full_like(log_h,err)))
+    note=(f'Фон для k = {kk}, ошибка {err:.3f}. ' if window else '')
+    return scene('Парзеновский классификатор',
+        '82 объекта двух классов, у класса A два сгущения. Фон показывает класс с большей суммой голосов. При равенстве выбираем A. Шаг перемещает указатель по кривой фиксированного окна.',
+        r'a(x)=\arg\max_y\sum_{i:y_i=y}K\Big(\frac{\rho(x,x_i)}{'+(r'h_k(x)' if window else 'h')+r'}\Big)',
+        {'h':None if window else h,'k':kk or None,'LOO':err,'Без голосов (LOO)':int((g.sum(1)==0).sum()),
+         'Лучшая h по LOO':best},
+        ['h','LOO при h'],list(zip(H_GRID,loo)),activeRow=t,
+        points=np.c_[x,y],classNames=['A','B'],heat=field(vote,(-4,4,-4,4)),
+        comparison=dict(title='Ошибка скользящего контроля LOO(h)',axes=['lg h','LOO'],cursor=float(log_h[t]),
+                        cursorParam={'param':'__t__','values':log_h.tolist()},lines=lines),
+        caption=['Сравниваем окна',_ru(note+f'При фиксированной ширине h = {h:g} ошибка {loo[t]:.3f}. Минимум на сетке при h = {best:g}.')])
+
 
 
 QDA_CASES=[

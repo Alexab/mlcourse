@@ -97,6 +97,8 @@ python -m mlcourse report
 
 ## Материалы и проверка
 
+[Вычитка всех 134 занятий и результаты проверок](docs/COURSE_PROOFREADING.ru.md)
+
 [Сверка с планом исправлений от 19 декабря](docs/REFACTORING_REVIEW.ru.md)
 
 [Отчёт dev6](docs/DEV6.ru.md) · [Методика и время занятий](docs/METHODS.ru.md) · [Проверка занятий и графиков dev5](docs/LESSON_REVIEW.ru.md) · [Подробный план](docs/PLAN.ru.md) · [Матрица лекций](docs/COVERAGE.md) · [Сверка 706 слайдов и изменения dev3](docs/VISUAL_AUDIT.ru.md) · [Указатель по слайдам](mlcourse/course/slide_review.tsv) · [Руководство преподавателя](docs/TEACHER.md) · [Пилот](docs/PILOT.md) · [Аудит и приёмка dev2](docs/AUDIT.ru.md) · [Первичная приёмка dev1](docs/ACCEPTANCE.md) · [Сведения об авторстве](THIRD_PARTY_NOTICES.md) · [Данные и ссылки](mlcourse/course/sources.toml).

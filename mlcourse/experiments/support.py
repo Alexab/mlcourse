@@ -276,13 +276,21 @@ def gamma_moons(rng,t,e,kind,C):
         rows.append((g,len(m.support_),1-m.score(x,y),_cv_error(lambda:make(g),x,y)))
     g=grid[t];m=make(g).fit(x,y)
     lg=np.log10(grid);r=np.array(rows)
-    return scene('Ширина ядра как параметр сложности','150 точек «двух лун» из демо лекции. Шаг увеличивает γ в 10^0,5 раз. Большое γ делает ядро узким: каждая опора влияет только на свою окрестность.',
+    explanation=[
+        'Линейное ядро не использует γ. При фиксированном C строки таблицы совпадают. Измените C или выберите другое ядро.',
+        'В полиномиальном ядре γ масштабирует скалярное произведение перед прибавлением единицы и возведением в куб.',
+        'При росте γ ядро RBF становится уже. Влияние каждой опорной точки быстрее убывает с расстоянием.',
+    ][kind]
+    metrics={'Опорных':len(m.support_),'Ошибка обучения':rows[t][2],'Ошибка CV':rows[t][3]}
+    if kind:
+        metrics={'γ':g,**metrics,'Лучшее γ по CV':grid[int(np.argmin(r[:,3]))]}
+    return scene('Параметры ядра и граница классов','150 точек из двух групп в форме полумесяцев. '+explanation,
         rf"K(x,x')=\exp(-{g:.3g}\|x-x'\|^2)" if kind==2 else (r"K(x,x')=\langle x,x'\rangle" if kind==0 else rf"K(x,x')=({g:.3g}\langle x,x'\rangle+1)^3"),
-        {'γ':g,'Опорных':len(m.support_),'Ошибка обучения':rows[t][2],'Ошибка CV':rows[t][3],'Лучшее γ по CV':grid[int(np.argmin(r[:,3]))]},
+        metrics,
         ['γ','Опорных','Ошибка обучения','Ошибка CV'],rows,activeRow=t,
         **cloud(x,y,list(range(len(y))),heat=field(m.predict),emphasis=np.isin(np.arange(len(y)),m.support_).astype(float)),
         comparison=dict(title='Ошибки при разных γ',axes=['lg γ','Доля ошибок'],cursor=lg[t],cursorParam={'param':'__t__','values':[float(v) for v in lg]},lines=[curve('Обучение',lg,r[:,2]),curve('Скользящий контроль',lg,r[:,3])]),
-        caption=['Увеличиваем γ',_ru(f'γ = {g:.3g}: опорных {len(m.support_)}, ошибка CV {rows[t][3]:.3f}. '+('Узкое ядро: граница обходит отдельные точки, обучение почти без ошибок, контроль хуже.' if kind==2 and t>6 else 'Широкое ядро ведёт себя почти как линейное.' if kind==2 and t<2 else 'Сравните ошибку обучения и контроля.'))])
+        caption=['Линейное ядро',explanation] if not kind else ['Увеличиваем γ',_ru(f'γ = {g:.3g}: опорных {len(m.support_)}, ошибка CV {rows[t][3]:.3f}. '+('Узкое ядро. Проверьте, остались ли ошибки на обучении и как изменилась ошибка контроля.' if kind==2 and t>6 else 'Широкое ядро. Сравните изгиб границы с линейным ядром при том же C.' if kind==2 and t<2 else 'Сравните ошибку обучения и контроля.'))])
 
 
 def _rvm(phi,target,iterations):

@@ -138,7 +138,9 @@ def memorize(rng,t,e,mode,q):
     new=np.mean((predict(shown)-v[:t])**2) if t else 'шаг 1'
     rows=[[i+1,a,b,predict(a),(predict(a)-b)**2] for i,(a,b) in enumerate(zip(u[:t],v[:t]))]
     return scene('Запоминание выборки и прогноз между узлами','Синие точки — 10 известных измерений. Шаг добавляет новое измерение (оранжевый квадрат), которого не было в выборке. Крест — ответ в выбранной точке x.',
-        r'\hat y(x)=\begin{cases}\text{значение из таблицы},&x=x_i\\\text{?}&x\ne x_i\end{cases}' if mode<2 else r'\hat y(x)=w_0+w_1x+w_2x^2+w_3x^3',
+        (r'\hat y=y_i+(y_{i+1}-y_i)\frac{x-x_i}{x_{i+1}-x_i},\quad x_i\le x\le x_{i+1}',
+         r'\hat y=y_j,\quad j=\min\arg\min_i |x-x_i|',
+         r'\hat y(x)=w_0+w_1x+w_2x^2+w_3x^3')[mode],
         {'MSE на известных точках':np.mean((predict(x)-y)**2),'MSE на новых точках':new,'Ответ в x':float(predict(q))},
         ['№','x','Измерение','Ответ','Квадрат ошибки'],rows,activeRow=max(0,t-1),
         classNames=['Известные','Новые'],points=np.r_[np.c_[x,y,np.zeros(10)],np.c_[shown,v[:t],np.ones(t)]],

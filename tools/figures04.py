@@ -158,7 +158,7 @@ def kkt_three_types():
         f'<line x1="{p0a[0]:.1f}" y1="{p0a[1]:.1f}" x2="{p0b[0]:.1f}" y2="{p0b[1]:.1f}" stroke="{INK}" stroke-width="2.1"/>',
         f'<line x1="{ppa[0]:.1f}" y1="{ppa[1]:.1f}" x2="{ppb[0]:.1f}" y2="{ppb[1]:.1f}" stroke="{GREEN}" stroke-width="1.5" stroke-dasharray="5 4"/>',
         f'<line x1="{pma[0]:.1f}" y1="{pma[1]:.1f}" x2="{pmb[0]:.1f}" y2="{pmb[1]:.1f}" stroke="{ORANGE}" stroke-width="1.5" stroke-dasharray="5 4"/>',
-        text(58, 34, 'M ≥ 1', 11, GREEN, 'start', '600'),
+        text(39, 34, 'M ≥ 1 (класс +1)', 11, GREEN, 'start', '600'),
         text(335, 245, 'M ≥ 1 (класс −1)', 11, ORANGE, 'end', '600'),
     ]
     # 1. Peripheral points (outside strip)
@@ -167,10 +167,10 @@ def kkt_three_types():
         pt = c + off * n + s * u
         b.append(f'<circle cx="{pt[0]:.1f}" cy="{pt[1]:.1f}" r="4.2" fill="{col}" fill-opacity="0.55"/>')
     p_per = c + 82 * n - 55 * u
-    b.append(text(p_per[0] - 8, p_per[1] - 6, 'П (λ=0)', 11, MUTED, 'end'))
+    b.append(text(p_per[0] - 11, p_per[1] - 4, 'П', 11, MUTED, 'end'))
 
     # 2. Margin support vectors (M = 1)
-    for off, s, col, lab in [(half_w, -35, GREEN, 'Г (0<λ<C)'), (half_w, 60, GREEN, ''), (-half_w, 25, ORANGE, 'Г')]:
+    for off, s, col, lab in [(half_w, -35, GREEN, 'Г'), (half_w, 60, GREEN, ''), (-half_w, 25, ORANGE, 'Г')]:
         pt = c + off * n + s * u
         b.append(f'<circle cx="{pt[0]:.1f}" cy="{pt[1]:.1f}" r="8" fill="none" stroke="{INK}" stroke-width="1.4"/>')
         b.append(f'<circle cx="{pt[0]:.1f}" cy="{pt[1]:.1f}" r="4.5" fill="{col}"/>')
@@ -184,7 +184,7 @@ def kkt_three_types():
     b.append(arrow(v1_wall[0], v1_wall[1], v1[0], v1[1], color=ORANGE))
     b.append(f'<circle cx="{v1[0]:.1f}" cy="{v1[1]:.1f}" r="8" fill="{GOLD}" stroke="{ORANGE}" stroke-width="1.6"/>')
     b.append(f'<circle cx="{v1[0]:.1f}" cy="{v1[1]:.1f}" r="4.5" fill="{GREEN}"/>')
-    b.append(text(v1[0] - 11, v1[1] + 4, 'Н (λ=C, ξ>0)', 11, ORANGE, 'end', '600'))
+    b.append(text(v1[0] + 3, v1[1] - 15, 'Н', 11, ORANGE, 'start', '600'))
 
     # Orange across separating line (M < 0)
     v2_wall = c - half_w * n - 55 * u
@@ -192,13 +192,13 @@ def kkt_three_types():
     b.append(arrow(v2_wall[0], v2_wall[1], v2[0], v2[1], color=ORANGE))
     b.append(f'<circle cx="{v2[0]:.1f}" cy="{v2[1]:.1f}" r="8" fill="{GOLD}" stroke="{ORANGE}" stroke-width="1.6"/>')
     b.append(f'<circle cx="{v2[0]:.1f}" cy="{v2[1]:.1f}" r="4.5" fill="{ORANGE}"/>')
-    b.append(text(v2[0] + 11, v2[1] - 6, 'Н (M<0)', 11, ORANGE, 'start', '600'))
+    b.append(text(v2[0] - 12, v2[1] + 18, 'Н (M<0)', 11, ORANGE, 'end', '600'))
 
     # Table of 3 KKT types on right
     b += [
         text(560, 26, 'Три типа объектов по ККТ', 13, INK, weight='600'),
-        box(420, 40, 282, 62, '1. Периферийный (П)\nλᵢ = 0,  ξᵢ = 0,  Mᵢ ≥ 1\nне влияет на границу', '#fff', LINE, 11.5),
-        box(420, 114, 282, 64, '2. Опорный граничный (Г)\n0 < λᵢ < C,  ξᵢ = 0,  Mᵢ = 1\nлежит точно на краю полосы', SKY, GREEN, 11.5),
+        box(420, 40, 282, 62, '1. Периферийный (П)\nλᵢ = 0,  ξᵢ = 0,  Mᵢ ≥ 1\nнулевой вклад в сумму', '#fff', LINE, 11.5),
+        box(420, 114, 282, 64, '2. Опорный граничный (Г)\n0 < λᵢ ≤ C,  ξᵢ = 0,  Mᵢ = 1\nлежит точно на краю полосы', SKY, GREEN, 11.5),
         box(420, 190, 282, 66, '3. Опорный нарушитель (Н)\nλᵢ = C,  ξᵢ > 0,  Mᵢ < 1\nвнутри полосы или за границей', GOLD, ORANGE, 11.5),
     ]
     return svg(720, 274, b)

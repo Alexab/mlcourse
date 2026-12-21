@@ -54,7 +54,7 @@ def nested(rng,t,e,kind):
         rows.append([j+1,'{'+', '.join(str(i+1) for i in sorted(seen[a]))+'}','{'+', '.join(str(i+1) for i in sorted(seen[b]))+'}',h,int(n)])
         seen[6+j]=seen[a]+seen[b]
     last=rows[t-1] if t else None
-    return scene('Диаграмма вложения и дендрограмма',f'Шесть точек со слайдов лекции, расстояние {LINK_RU[kind]}. Каждое слияние обводится на плоскости (диаграмма вложения) и рисуется узлом дендрограммы на высоте Rₜ. Номера точек — как на слайдах.',
+    return scene('Диаграмма вложения и дендрограмма',f'Шесть точек, расстояние {LINK_RU[kind]}. Каждое слияние обводится на плоскости (диаграмма вложения) и рисуется узлом дендрограммы на высоте Rₜ.',
         r'R(U\cup V,S)=\alpha_UR(U,S)+\alpha_VR(V,S)+\beta R(U,V)+\gamma\lvert R(U,S)-R(V,S)\rvert',
         {'Расстояние':LINKS[kind],'Кластеров':6-t,'Высота Rₜ':last[3] if t else 0,'Срез':cut,'Инверсии':int(sum(np.diff(z[:,2])<0))},
         ['t','U','V','Rₜ','|W|'],rows,activeRow=t-1 if t else None,

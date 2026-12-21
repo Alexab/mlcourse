@@ -36,7 +36,7 @@ def metric_scale(rng,t,e,scale,k):
         {'Кластеров':kk,'Масштаб веса':scale,'Совпадение с четырьмя группами (ARI)':adjusted_rand_score(y,lab)},
         ['Кластер','Объектов','Средний рост','Средний вес'],[[j+1,int((lab==j).sum()),*x[lab==j].mean(0)] for j in range(kk)],
         points=np.c_[z,lab],bounds=[-3,3,-3.2*max(scale,.6),3.2*max(scale,.6)],axes=['Рост','Вес × масштаб'],clusterMode=True,originalLabels=y//2,
-        caption=['Выбираем число кластеров',_ru(f'{kk} кластера при масштабе веса {scale:g}. ' if kk<5 else f'{kk} кластеров при масштабе веса {scale:g}. ')+['Два допустимых ответа: по полу.','Четыре: по полу и телосложению.','Сожмите ось веса — разбиение изменится.'][min(t,2)]])
+        caption=['Выбираем число кластеров',_ru(f'{kk} кластера при масштабе веса {scale:g}. ' if kk<5 else f'{kk} кластеров при масштабе веса {scale:g}. ')+['Сопоставьте средние координаты двух групп.','Сравните с четырьмя исходными группами.','Сожмите ось веса — разбиение изменится.'][min(t,2)]])
 
 
 def _em_data():
@@ -66,7 +66,7 @@ def _em_path(diagonal):
     return path
 
 
-@register('07.03',9,form=('Ковариации',0,['Полные','Диагональные (слайд 54)']))
+@register('07.03',9,form=('Ковариации',0,['Полные','Диагональные']))
 def em_steps(rng,t,e,form):
     x,y=_em_data()
     path=_em_path(bool(form))
@@ -187,7 +187,7 @@ def kohonen(rng,t,e,mode,eta):
         {'Среднее расстояние до победителя':cdist(x,w).min(axis=1).mean(),'Объектов подано':steps,'Q (сглаженное)':Q,'Ни разу не победили':dead},
         ['Центр','Побед','x','y'],[[j+1,wins[j],*w[j]] for j in range(len(w))],
         points=np.c_[x,lab if mode<2 else np.zeros(len(x),int)],centers=w,lines=lines,bounds=[-2.4,2.4,-2.2,2.2],
-        caption=['Подаём объекты',f'Подано {steps}. '+['WTA двигает только победителя: часть центров может так и не победить.','WTM сдвигает все центры с весом ядра от расстояния.','Карта сдвигает соседей победителя по сетке и растягивается по данным.'][mode]])
+        caption=['Подаём объекты',f'Подано {steps}. '+['WTA двигает только победителя: часть центров может так и не победить.','WTM сдвигает все центры с весом по рангу расстояния.','Карта сдвигает соседей победителя по сетке и растягивается по данным.'][mode]])
 
 
 @lru_cache(None)
@@ -207,16 +207,16 @@ PCA_M=[1,2,3,5,8,10,15,20,30,40,64]
 def pca_digits(rng,t,e):
     x,y,lam,G,V=_digits()
     m=PCA_M[t]
-    E=1-np.cumsum(lam)/lam.sum()
+    E=np.r_[np.cumsum(lam[:0:-1])[::-1],0.]/lam.sum()
     rec=G[:,:m]@V[:m]
     err=np.sum((rec-x)**2)
-    return scene('Главные компоненты рукописных цифр','1797 изображений 8 × 8, то есть n = 64 признака. Точки — первые две главные компоненты, цвет — цифра. Шаг — число оставленных компонент m.',
-        r'E_m=\frac{\lambda_{m+1}+\dots+\lambda_n}{\lambda_1+\dots+\lambda_n},\qquad\|GU^\top-F\|^2=\sum_{j>m}\lambda_j',
+    return scene('Главные компоненты рукописных цифр','1797 изображений 8 × 8, то есть d = 64 признака. Точки — первые две главные компоненты, цвет — цифра. Шаг — число оставленных компонент m.',
+        r'E_m=\frac{\lambda_{m+1}+\dots+\lambda_d}{\lambda_1+\dots+\lambda_d},\qquad\|GU^\top-X\|_F^2=\sum_{j>m}\lambda_j',
         {'m':m,'E_m':E[m-1],'Ошибка восстановления':err,'Σ отброшенных λ':lam[m:].sum()},
-        ['j','λ_j','Доля λ_j','E_j'],[[j+1,lam[j],lam[j]/lam.sum(),E[j]] for j in range(12)],activeRow=min(m-1,11),
+        ['j','λ_j','Доля λ_j','E_j'],[[j+1,lam[j],lam[j]/lam.sum(),E[j]] for j in range(len(lam))],activeRow=m-1,
         points=np.c_[G[::4,:2]/np.sqrt(lam[0]/len(x)),y[::4]],bounds=[-3,3,-3,3],axes=['g₁','g₂'],classNames=[str(i) for i in range(10)],
         comparison=dict(title='Доля необъяснённой дисперсии E_m («крутой склон»)',axes=['m','E_m'],cursor=m,lines=[curve('E_m',np.arange(1,65),E)]),
-        caption=['Оставляем m компонент',_ru(f'm = {m}: E_m = {E[m-1]:.3f}. ')+('Склон ещё крутой.' if m<8 else 'Склон стал пологим: дальше компоненты почти ничего не добавляют.')])
+        caption=['Оставляем m компонент',_ru(f'm = {m}: E_m = {E[m-1]:.3f}. ')+_ru(f'Сохранено {(1-E[m-1])*100:.1f} % дисперсии.')])
 
 
 def _summary_sets():
