@@ -23,11 +23,13 @@ UNITS = {u['id']:u for u in tomllib.loads((ROOT/'catalog.toml').read_text(encodi
 ROUTES = {
     'Геометрия':'02.01 02.02 03.05 04.01 04.04 07.01 07.02 07.04 07.05',
     'Оптимизация':'01.04 03.01 03.02 03.03 03.04 03.08 03.11 04.02 04.03 08.05 11.03',
-    'Вероятности':'06.01 X.11 06.02 06.03 06.04 03.08 X.04 06.06 06.08 06.07 06.09',
+    'Вероятности':'06.01 X.11 06.02 06.03 06.04 03.08 X.04 06.06 06.07 06.08 06.09',
     'Обобщение':'01.05 01.06 02.03 03.11 05.06 05.07 05.08 08.07 08.08 11.04',
-    'Инженерные задачи':'01.08 01.02 01.07 03.10 05.01 06.02 06.09 08.08 P.08',
+    'Инженерные задачи':'01.02 01.07 01.08 03.10 05.01 06.02 06.09 08.08 P.08',
     'Реализация с нуля':'P.02 P.03 P.06 P.07 P.10 P.11 P.12',
 }
+SLIDE_ACTIONS=json.loads((ROOT/'slide_actions.json').read_text(encoding='utf8'))
+WARMUPS=json.loads((ROOT/'warmups.json').read_text(encoding='utf8'))
 READING=json.loads((ROOT/'reading.json').read_text(encoding='utf8'))
 DETAILS=json.loads((ROOT/'details.json').read_text(encoding='utf8'))
 WIDGETS=json.loads((ROOT/'widgets.json').read_text(encoding='utf8'))
@@ -227,8 +229,10 @@ def lesson(key,seed):
     ex=None
     if key in problems.BANK:
         ex=problems.problem(key,seed,0,example=True)[0]
-    return dict(**unit,lead=LEADS[key],body=text,reading=READING[key],blocks=blocks(key,text),recap=[dict(id=k,body=READING[k]['result'].split('. ')[0].rstrip('.')+'.') for k in unit['requires']],details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
-                engine=m.calc.__name__,steps=m.steps,sweep=m.sweep,descending=m.descending,controls=m.controls,editable=m.editable,example=ex,
+    links=[dict(slide=p,topic=SLIDE_INDEX[p][1],owner=SLIDE_INDEX[p][3],action=v)
+           for p,v in SLIDE_ACTIONS.items() if SLIDE_INDEX[p][0]==key]
+    return dict(**unit,slideActions=links,lead=LEADS[key],body=text,reading=READING[key],blocks=blocks(key,text),recap=[dict(id=k,body=READING[k]['result'].split('. ')[0].rstrip('.')+'.') for k in unit['requires']],details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
+                engine=m.calc.__name__,steps=m.steps,sweep=m.sweep,descending=m.descending,controls=m.controls,editable=m.editable,example=ex,warmup=WARMUPS.get(key),
                 tasks=questions(key,seed),choices=choices.public(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
 
 

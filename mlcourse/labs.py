@@ -84,7 +84,7 @@ if __name__=="__main__":
     expected=w+.15*x.T@(y/(1+np.exp(y*(x@w))))/n
     same(solve(x,y,w,.15),expected)''')
 
-lab(4,'Lab04','Постройте для двух матриц X и Z матрицу RBF-ядра. Элемент (i, j) равен exp(−gamma · ‖X[i] − Z[j]‖²). Сравните SVC с матрицей ядра и обычным RBF на Iris. Измерьте время fit и predict, исследуйте C и gamma, затем полиномиальное ядро.',
+lab(4,'Lab04','Постройте для двух матриц X и Z матрицу RBF-ядра. Элемент (i, j) равен exp(−gamma · ‖X[i] − Z[j]‖²). Сравните SVC с матрицей ядра и обычным RBF на Iris. Измерьте время fit и predict, исследуйте C и gamma, затем полиномиальное ядро. После проверки функции выполните отдельное исследование яркостей по инструкции ниже.',
 '''import numpy as np
 
 def solve(X,Z,gamma):
@@ -92,7 +92,32 @@ def solve(X,Z,gamma):
     return None
 
 if __name__ == "__main__":
-    print(solve(np.eye(3),np.ones((2,3)),.5))''',
+    print(solve(np.eye(3),np.ones((2,3)),.5))
+
+    # Вторая часть. В каждой строке 64 яркости одного снимка.
+    from sklearn.svm import LinearSVC
+    def pictures(seed, count, noise):
+        rng = np.random.default_rng(seed)
+        y = rng.integers(0, 2, count)
+        row, col = np.indices((8, 8))
+        masks = np.array([abs(col-3) <= 1, (row-3)**2 + (col-3)**2 <= 5])
+        X = masks[y].astype(float) + rng.normal(0, noise, (count, 8, 8))
+        return np.clip(X, 0, 1).reshape(count, -1), y
+    X, y = pictures(11, 80, 0.8)
+    test, labels = pictures(42, 60, 0.8)
+    clf = LinearSVC(C=0.1, random_state=0).fit(X, y)
+    predicted = clf.predict(test)
+    wrong = np.flatnonzero(predicted != labels)
+    print("Обучение и контроль", X.shape, test.shape)
+    print("Доля верных", np.mean(predicted == labels))
+    print("Постоянный прогноз", np.mean(labels == np.bincount(y).argmax()))
+    if wrong.size:
+        import matplotlib.pyplot as plt
+        i = wrong[0]
+        print("Индекс, метка и прогноз", i, labels[i], predicted[i])
+        plt.imshow(test[i].reshape(8, 8), cmap="gray", vmin=0, vmax=1)
+        plt.title("Ошибка на контрольном изображении")
+        plt.savefig("error.png")''',
 '''from sklearn.metrics.pairwise import rbf_kernel
 for d,g in [(2,.1),(5,1.3)]:
     x=rng.normal(size=(11,d));z=rng.normal(size=(4,d))

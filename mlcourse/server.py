@@ -15,10 +15,11 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from . import __version__,problems,labs,transfer,choices
-from .courseware import LEADS,SLIDE_INDEX,DETAILS,UNITS,SOURCES,GLOSSARY,GLOSSARY_FORMS,WIDGETS,BASE,ROUTES,lesson,model,code
+from .courseware import LEADS,SLIDE_INDEX,SLIDE_ACTIONS,DETAILS,UNITS,SOURCES,GLOSSARY,GLOSSARY_FORMS,WIDGETS,BASE,ROUTES,lesson,model,code
 from .storage import Store,fingerprint
 from .journal import Journal
 from .runs import Jobs
+from .updates import UpdateBarrier
 from .cases import CASES,compare,public_questions,check_questions
 
 UI=BASE/'ui'
@@ -161,7 +162,8 @@ class Service:
         self.journal=Journal(home)
         self.store=Store(home,self.journal)
         self.journal.started(__version__,self.store.home,self.store.profile())
-        self.jobs=Jobs(home)
+        self.jobs=Jobs(home,self.store)
+        self.updates=UpdateBarrier()
         self.session=secrets.token_urlsafe(32)
         self.lock=threading.RLock()
         self._scene_lock=threading.Lock()
@@ -210,7 +212,7 @@ class Service:
         key=b.get('unit','')
         if op=='course':
             return dict(units=[dict(u,lead=LEADS.get(k,'')) for k,u in UNITS.items()],sources=SOURCES,glossary=GLOSSARY,
-                        glossaryForms=GLOSSARY_FORMS,slides=SLIDE_INDEX,
+                        glossaryForms=GLOSSARY_FORMS,slides=SLIDE_INDEX,slideActions=list(SLIDE_ACTIONS),
                         detailTitles={k:[d['title'] for d in v] for k,v in DETAILS.items()},widgets=WIDGETS,
                         progress=db.progress(),tray=self.tray,version=__version__,routes=ROUTES,cases=CASES,
                         caseQuestions=public_questions(),caseRuns=db.case_runs(),
@@ -266,6 +268,7 @@ class Service:
         if op=='storage':
             with db.db() as conn:
                 protected={r[0] for r in conn.execute('SELECT job FROM attempts WHERE job!=""')}
+                protected.update(r[0] for r in conn.execute("SELECT accepted_job FROM attempts WHERE accepted_job!=''"))
                 for (cp_raw,) in conn.execute('SELECT code_pass FROM attempts WHERE code_pass!="" AND code_pass!="{}"'):
                     try:
                         cp_job=json.loads(cp_raw).get('job')
@@ -291,6 +294,9 @@ class Service:
             return dict(preview=summary)
         if key not in UNITS:raise ValueError('Неизвестное занятие')
         exp=model(key)
+        if op=='forecast':
+            from .forecast import pair
+            return pair(key,lambda state:self._scene(key,state))
         if op=='scene':
             return self._scene(key,b.get('state',{}))
         if op=='demo':
@@ -303,15 +309,23 @@ class Service:
                 cp=a.get('code_pass') or {}
                 code_passed=bool(key in problems.CODE and cp.get('status')=='ok' and cp.get('hash')==src['hash'])
                 return dict(unit=lesson(key,a['seed']),attempt=a,pins=db.pins(key),source=src,
-                            progress=db.progress(),codePassed=code_passed)
+                            progress=db.progress(),codePassed=code_passed,**db.draft(a))
+            if b.get('profileId') and b['profileId']!=db.draft(a)['owner']:
+                raise ValueError('Открыт другой профиль. Обновите страницу.')
             if b.get('aid')!=a['id']:
                 raise ValueError('Попытка изменилась. Откройте занятие заново.')
+            if op=='draft':return db.draft(a,b)
             if op=='activity':
                 db.log(key,b['action'],min(15,max(0,float(b.get('duration',0)))))
                 return dict(ok=True)
             if op=='remember':
                 state=exp.restore(b['state']) if UNITS[key].get('interactive',True) else {}
-                fields=dict(state=state,note=b.get('note','')[:6000])
+                fields=dict(state=state)
+                if 'owner' in b:
+                    if b['owner']!=db.draft(a)['owner']:raise ValueError('Профиль изменился.')
+                    db.update(a,**fields)
+                    return dict(ok=True)
+                fields['note']=b.get('note','')[:6000]
                 ans_updates={}
                 if key in labs.LABS and isinstance(b.get('summary'),dict):
                     ans_updates['summary']=b['summary']
@@ -339,30 +353,12 @@ class Service:
             if op=='run':
                 check=labs.harness(key,a['seed']) if key in labs.LABS and b.get('checking') else ''
                 if key in problems.CODE:check=problems.harness(key,a['seed'])
-                return self.jobs.start(key,a['id'],db.source(a)['text'],check)
+                return self.jobs.start(key,a['id'],db.source(a)['text'],check,attempt=a)
             if op in ('job','stop'):
                 jid=b['job']
+                if jid not in self.jobs.items:return db.result(jid,a['id'])
                 if self.jobs.items[jid]['attempt']!=a['id']:raise ValueError('Другая попытка')
-                j=self.jobs.stop(jid) if op=='stop' else self.jobs.public(jid)
-                if j['status']!='running' and not self.jobs.items[jid].get('recorded'):
-                    db.log(key,'run',j.get('duration',0))
-                    self.journal.write('run',unit=key,status=j['status'],duration=j.get('duration'),checking=j.get('checking'),
-                                       out=len(j.get('output','')),code=len(self.jobs.items[jid].get('source','')))
-                    self.jobs.items[jid]['recorded']=True
-                if key in labs.LABS and j['status']=='ok' and j['checking'] and db.source(a)['text']==self.jobs.items[jid]['source']:
-                    if a['phase']<2:db.log(key,'check')
-                    new_phase=max(a['phase'],2)
-                    db.update(a,phase=new_phase,job=jid)
-                    j['passed']=True
-                    j['phase']=new_phase
-                if key in problems.CODE and j['status']!='running' and db.source(a)['text']==self.jobs.items[jid]['source']:
-                    if j['status']=='ok':
-                        last_line=(j.get('output','').strip().splitlines() or [''])[-1]
-                        cp={'job':jid,'hash':fingerprint(self.jobs.items[jid]['source']),'output':last_line,'status':'ok'}
-                        db.update(a,code_pass=cp,job=jid)
-                    else:
-                        db.update(a,code_pass={})
-                return j
+                return self.jobs.stop(jid) if op=='stop' else self.jobs.public(jid)
             if op=='reflection' and UNITS[key]['route']=='extra':
                 note=str(b.get('note','')).strip()
                 if len(note)<20:raise ValueError('Запишите наблюдение и его причину. Нужно хотя бы 20 знаков.')
@@ -387,7 +383,9 @@ class Service:
                     res['why']=why
                 return res
             if op=='reflection' and key in labs.LABS:
-                if a['phase']<2:
+                passed=a.get('code_pass') or {}
+                if (a['phase']<2 or passed.get('status')!='ok' or
+                        passed.get('hash')!=db.source(a)['hash'] or b.get('dirty')):
                     raise ValueError('Сначала проверьте функцию solve кнопкой «Проверить функцию».')
                 note=str(b.get('note','')).strip()
                 if len(note)<50:
@@ -399,7 +397,7 @@ class Service:
                 if not isinstance(summary,dict) or sum(1 for v in summary.values() if str(v).strip())<2:
                     raise ValueError('Заполните структурированную сводку метрик (минимум 2 поля).')
                 clean_summary={str(k)[:60]:str(v).strip()[:500] for k,v in summary.items() if str(k).strip()}
-                db.update(a,phase=3,note=note[:6000],answers={**a['answers'],'summary':clean_summary})
+                db.update(a,phase=3,job=passed['job'],accepted_job=passed['job'],note=note[:6000],answers={**a['answers'],'summary':clean_summary})
                 if a['phase']<3:db.log(key,'pass')
                 return dict(progress=db.progress(),phase=3,summary=clean_summary)
             if op=='transfer':
@@ -441,6 +439,7 @@ class Service:
                             ok=(cp.get('status')=='ok' and cp.get('hash')==src_info['hash'] and
                                 (not b.get('job') or cp.get('job')==b.get('job')) and
                                 problems.matches(cp.get('output',''),expected))
+                    if q['codeRequired'] and b.get('dirty'):ok=False
                     verdict.append(bool(ok))
                     if ok and i==phase:phase+=1
                 diagnose_fn=getattr(problems,'diagnose',None)
@@ -457,7 +456,7 @@ class Service:
                 self.journal.write('check',unit=key,verdict=verdict,choices=concept,phase=phase)
                 fields=dict(answers=answers,phase=max(a['phase'],phase))
                 if phase==3 and key in problems.CODE:
-                    fields['job']=b.get('job') or (a.get('code_pass') or {}).get('job','')
+                    fields['accepted_job']=fields['job']=b.get('job') or (a.get('code_pass') or {}).get('job','')
                 if a['phase']<3 or phase==3:db.update(a,**fields)
                 return dict(**feedback,progress=db.progress(),phase=fields['phase'])
         raise ValueError('Неизвестное действие')
@@ -536,7 +535,18 @@ def create_server(home,port=0):
                     return self.send({})
                 body=json.loads(self.rfile.read(size))
                 unit=body.get('unit') if isinstance(body,dict) else None
-                result=service.api(op,body)
+                if op=='update-page':
+                    return self.send(service.updates.visit(body))
+                if op=='update':
+                    if not service.tray or self.headers.get('X-Update')!=service.updates.token:
+                        return self.send({},403)
+                    state=service.updates.prepare(body['action'],body['request'],service.jobs)
+                    if state=='ready' and body['action']=='commit':
+                        self.server.stop_reason='update'
+                        threading.Thread(target=self.server.shutdown,daemon=True).start()
+                    return self.send(dict(state=state))
+                with service.updates.operation(op):
+                    result=service.api(op,body)
                 note(True,result.get('status') if op=='job' and isinstance(result,dict) else None)
                 self.send(result)
             except (ValueError,TypeError,KeyError,IndexError,OSError) as exc:
@@ -561,7 +571,7 @@ def serve(home,port,launch,fragment,launcher_ready=False):
     url=f'http://127.0.0.1:{http.server_port}/#{fragment}'
     if launcher_ready:
         http.service.tray=True
-        print('MLCOURSE_READY\t'+json.dumps(dict(url=url.split('#',1)[0],token=http.service.session)),flush=True)
+        print('MLCOURSE_READY\t'+json.dumps(dict(url=url.split('#',1)[0],token=http.service.session,update=http.service.updates.token)),flush=True)
     else:
         print(url,flush=True)
     if launch:webbrowser.open(url)

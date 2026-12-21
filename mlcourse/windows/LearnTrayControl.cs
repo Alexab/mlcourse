@@ -11,6 +11,11 @@ namespace MLCourse.Setup
     /// <summary>Локальное управление tray-сеансом учебного помощника при обновлении.</summary>
     internal static class LearnTrayControl
     {
+        public static string UpdatePipe(string id,int pid)
+        {
+            return "MLCourse-Update-1-"+id+"-"+pid;
+        }
+
         public static string PipeName(string installId, string workspace)
         {
             string sid = WindowsIdentity.GetCurrent().User == null

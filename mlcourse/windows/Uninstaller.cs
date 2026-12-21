@@ -22,7 +22,7 @@ namespace MLCourse.Setup
                 (File.GetAttributes(rec.ProgramDir) & FileAttributes.ReparsePoint) != 0) return false;
             if (LearnTrayControl.IsRunning(rec.LauncherExe))
             {
-                log("Закройте MLCourse через значок в области уведомлений и повторите удаление.");
+                log("Закройте ML Course через значок в области уведомлений и повторите удаление.");
                 return false;
             }
             // Only version directories prepared by this installation. Never recurse into
@@ -60,7 +60,7 @@ namespace MLCourse.Setup
 
         public static bool OwnedLink(string link, InstallRecord rec)
         {
-            if (!File.Exists(link) || !Path.GetFileName(link).StartsWith("MLCourse — ") ||
+            if (!File.Exists(link) || !(Path.GetFileName(link).StartsWith("MLCourse — ") || Path.GetFileName(link).StartsWith("ML Course — ")) ||
                 !link.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)) return false;
             Type type = Type.GetTypeFromProgID("WScript.Shell");
             object shell = Activator.CreateInstance(type);

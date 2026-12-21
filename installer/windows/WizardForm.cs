@@ -235,7 +235,7 @@ namespace MLCourse.Setup
                     if (s.Report.Existing == null && s.Options.ActionSpecified && s.Options.Action != "install")
                     {
                         ExitCode = ExitCodes.Error;
-                        ShowError("Действие «" + s.Options.Action + "» требует существующей установки MLCourse.");
+                        ShowError("Действие «" + s.Options.Action + "» требует существующей установки ML Course.");
                         return;
                     }
                     s.Options.Action = rbActionRepair.Checked ? "repair" : rbActionModify.Checked ? "modify"
@@ -272,15 +272,15 @@ namespace MLCourse.Setup
 
         void PageWelcome()
         {
-            string actionTitle = s.Options.Action == "repair" ? "Восстановление установки MLCourse"
-                : s.Options.Action == "modify" ? "Изменение установки MLCourse"
-                : "Установка MLCourse";
+            string actionTitle = s.Options.Action == "repair" ? "Восстановление установки ML Course"
+                : s.Options.Action == "modify" ? "Изменение установки ML Course"
+                : "Установка ML Course";
             SetHeader(actionTitle + " " + BuildVersion.Text, "Интерактивный курс машинного обучения");
-            var about = Para("MLCourse открывается в браузере на этом компьютере. В программу входят основные занятия, "
+            var about = Para("ML Course открывается в браузере на этом компьютере. В программу входят основные занятия, "
                 + "дополнительные темы и лабораторные работы. Для лекций есть режим «Демонстрация».\n\n"
                 + "Установщик подготовит изолированное окружение Python, формулы, наборы данных и графики. "
-                + "У MLCourse своя папка данных. При обновлении программа по умолчанию сохраняет проекты и прогресс.\n\n"
-                + "После запуска значок MLCourse в области уведомлений позволит вернуться в курс или завершить работу.", 0);
+                + "У ML Course своя папка данных. При обновлении программа по умолчанию сохраняет проекты и прогресс.\n\n"
+                + "После запуска значок ML Course в области уведомлений позволит вернуться в курс или завершить работу.", 0);
             var net = Para(s.IsLite
                     ? "Lite возьмёт проверенные пакеты из локальной папки, кэша или загрузит с PyPI. После установки интернет не требуется."
                     : "Offline содержит все необходимые пакеты. Установка и занятия доступны без интернета.", 0, 0, Color.DimGray);
@@ -290,7 +290,7 @@ namespace MLCourse.Setup
 
         void PageAnalysis()
         {
-            SetHeader("Проверка компьютера", "Поиск установленных версий MLCourse и Python");
+            SetHeader("Проверка компьютера", "Поиск установленных версий ML Course и Python");
             var summary = Para("Проверяю…", 0);
             var details = new TextBox
             {
@@ -337,10 +337,10 @@ namespace MLCourse.Setup
         {
             bool found = s.Report != null && s.Report.Existing != null;
             SetHeader("Действие", found
-                ? "Выберите, что сделать с программой MLCourse"
+                ? "Выберите, что сделать с программой ML Course"
                 : "Установка ещё не найдена на этом компьютере");
             int top = 0;
-            rbActionInstall = AddActionOption(found ? "Обновить MLCourse" : "Установить MLCourse",
+            rbActionInstall = AddActionOption(found ? "Обновить ML Course" : "Установить ML Course",
                 found ? "Подготовить и проверить новую версию, затем переключить запуск на неё."
                     : "Подготовить курс, примеры, среду Python и ярлыки.",
                 top, true, s.Options.Action == "install", out top);
@@ -350,7 +350,7 @@ namespace MLCourse.Setup
             rbActionModify = AddActionOption("Изменить параметры установки",
                 "Выбрать режим Python, папку данных и ярлыки.",
                 top, found, s.Options.Action == "modify", out top);
-            rbActionUninstall = AddActionOption("Удалить MLCourse",
+            rbActionUninstall = AddActionOption("Удалить ML Course",
                 "Удалить программу и её ярлыки. Программы студентов, прогресс и результаты останутся.",
                 top, found && !s.Report.Existing.Legacy, s.Options.Action == "uninstall", out top);
             if (!found && !(s.Options.ActionSpecified && s.Options.Action != "install"))
@@ -376,7 +376,7 @@ namespace MLCourse.Setup
         {
             var lines = new List<string>();
             if (r.Existing != null)
-                lines.Add("• Уже установлен MLCourse " + r.Existing.Version + " в папке " + r.ExistingDir + ".");
+                lines.Add("• Уже установлен ML Course " + r.Existing.Version + " в папке " + r.ExistingDir + ".");
             var good = r.SuitablePythons.ToList();
             if (good.Count == 0)
                 lines.Add("• Будет установлен собственный Python " + BuildVersion.Python + " — ничего дополнительно ставить не нужно.");
@@ -467,13 +467,13 @@ namespace MLCourse.Setup
                 rbExisting.CheckedChanged+=(o,e)=>cbPython.Enabled=rbExisting.Checked;
             }
             var cpuNote=Below(Para("Модели работают на процессоре. Отдельная видеокарта не требуется. "
-                + "Пакеты устанавливаются только для MLCourse.",0,0,Color.DimGray),info,20);
+                + "Пакеты устанавливаются только для ML Course.",0,0,Color.DimGray),info,20);
             if (s.IsLite)
             {
                 var choose = Below(Place(new Button{Text="Локальные пакеты…",AutoSize=true},0,0),cpuNote,12);
                 var source=Below(Para(s.Options.Source??"Если папка не выбрана, используются кэш и PyPI.",0,0,Color.DimGray),choose,4);
                 choose.Click+=(o,e)=>{
-                    using(var d=new FolderBrowserDialog{Description="Выберите каталог wheels с проверенными пакетами MLCourse"})
+                    using(var d=new FolderBrowserDialog{Description="Выберите каталог wheels с проверенными пакетами ML Course"})
                         if(d.ShowDialog(this)==DialogResult.OK)
                         {
                             s.Options.Source=d.SelectedPath;
@@ -623,14 +623,14 @@ namespace MLCourse.Setup
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                MessageBox.Show(this, "Без прав администратора можно поставить MLCourse только для себя.",
+                MessageBox.Show(this, "Без прав администратора можно поставить ML Course только для себя.",
                                 Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
         void BuildInstallView()
         {
-            SetHeader("Установка", "Подготовка и проверка среды до переключения ярлыков MLCourse");
+            SetHeader("Установка", "Подготовка и проверка среды до переключения ярлыков ML Course");
             back.Enabled = next.Enabled = false;
             stage = Place(new Label { Text = "Подготовка…", AutoEllipsis = true }, 0, 0, -1, 22);
             stage.Width = BodyWidth;
@@ -710,13 +710,13 @@ namespace MLCourse.Setup
 
         void PageDone()
         {
-            SetHeader("MLCourse установлен", "Всё готово");
+            SetHeader("ML Course установлен", "Всё готово");
             string user = s.Installed != null ? s.Installed.ResolveUserDir() : "";
-            var done = Para("MLCourse " + BuildVersion.Text + " установлен.\n\n"
+            var done = Para("ML Course " + BuildVersion.Text + " установлен.\n\n"
                 + "• Папка программы — " + s.Installed.ProgramDir + "\n"
                 + "• Данные — " + (s.Installed.AllUsers ? "Документы каждого пользователя" : user) + "\n"
                 + "• Python — " + (s.Installed.Mode=="own"?"встроенный":"отдельное виртуальное окружение") + "\n\n"
-                + "Открыть курс можно через меню «Пуск». После закрытия вкладки значок MLCourse остаётся в области уведомлений, "
+                + "Открыть курс можно через меню «Пуск». После закрытия вкладки значок ML Course остаётся в области уведомлений, "
                 + "иногда под стрелкой рядом с часами. Для выхода выберите «Завершить»."
                 + (plan == null || plan.ResetMessage == null ? "" : "\n" + plan.ResetMessage), 0);
             chkLaunch = Below(Place(new CheckBox { Text = "Открыть интерактивный курс", AutoSize = true, Checked = !s.Options.Passive }, 0, 0), done, 16);

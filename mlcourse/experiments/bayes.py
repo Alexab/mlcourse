@@ -53,7 +53,7 @@ def density(rng,t,e,h,kind,adapt):
     f=kernel((u[None,:]-x[:,None])/widths[:,None],kind)/(len(x)*widths[:,None])
     return scene('Из точек возникает плотность','Кривая вклада одного наблюдения имеет площадь 1/n. В адаптивном режиме у каждого образца своя ширина по третьему другому соседу. Интеграл на конечном интервале приблизителен.',
         r'\hat p(x)=\sum_iK((x-x_i)/h_i)/(nh_i)',
-        {'Площадь на экране':trapezoid(f.sum(0),u),'Ширина выбранного':widths[t]},['x','h','Вклад при x = 0'],zip(x,widths,f[:,240]),active=t,
+        {'Высота пика':f.sum(0).max(),'Площадь на экране':trapezoid(f.sum(0),u),'Ширина выбранного':widths[t]},['x','h','Вклад при x = 0'],zip(x,widths,f[:,240]),active=t,
         lines=[curve('Оценка',u,f.sum(0)),curve('Вклад',u,f[t]),curve('Эталонная плотность',u,7/12*norm.pdf(u,-1,.35)+5/12*norm.pdf(u,1.5,.6))],points=np.c_[x,np.zeros((len(x),2))],dotParam='__t__')
 
 

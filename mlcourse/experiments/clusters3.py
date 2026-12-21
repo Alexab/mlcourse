@@ -118,6 +118,7 @@ def tsvm(rng,t,e,C,gamma):
 def xr(rng,t,e,subgroup,strength,target):
     s=semi(rng,t,e,1,strength,target,subgroup)
     rows=np.array(s['rows'],float)
+    s['metrics'].update({'Цель':target,'Отклонение от цели':abs(rows[t,4]-target)})
     s['comparison']=dict(title='Две оценки P(B) в группе: по модели и ожидаемая',axes=['Порог b','P(B)'],cursor=rows[t,0],
         lines=[curve('Средняя P(B) по модели',rows[:,0],rows[:,4]),curve('Ожидаемая доля p̂',[rows[0,0],rows[-1,0]],[target,target])])
     s['caption']=['Сдвигаем границу',_ru(f'Порог {rows[t,0]:.1f}: по модели P(B) = {rows[t,4]:.3f}, ожидается {target:.2f}. Критерий {rows[t,3]:.3f}.')]

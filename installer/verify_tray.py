@@ -71,7 +71,10 @@ def verify(target):
                 def api(op,**b):
                     req=urllib.request.Request(url+'api/'+op,json.dumps(b).encode(),{'X-MLCourse':session})
                     return json.load(urllib.request.urlopen(req,timeout=15))
-                import tomllib
+                try:
+                    import tomllib
+                except ModuleNotFoundError:  # Python 3.10
+                    import tomli as tomllib
                 catalog=tomllib.loads((BASE/'mlcourse/course/catalog.toml').read_text(encoding='utf8'))
                 course=api('course')
                 assert [u['id'] for u in course['units']]==[u['id'] for u in catalog['unit']] and course['tray']

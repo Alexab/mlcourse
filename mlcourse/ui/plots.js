@@ -439,7 +439,7 @@ function buildBlocks(s,edit,key,angle){
    if(insetParts)blocks.push({id:'inset',kind:'cartesian',slot:'inset',heading:'Покрытие правил · n по горизонтали, p по вертикали',parts:insetParts})
  }
  if(s.comparison){
-   const compParts=buildCartesianParts(s.comparison,false,!!s.clusterMode)
+   const compParts=buildCartesianParts(s.comparison,false,!!s.clusterMode&&!s.comparison.axes)
    if(compParts)blocks.push({id:'comparison',kind:'cartesian',slot:'comparison',heading:s.comparison.title,parts:compParts})
  }
  if(s.distances)blocks.push({id:'distances',kind:'html',html:'<h3>Расстояния между текущими группами</h3>'+matrix(s.distances.values,null,s.distances.axes)})

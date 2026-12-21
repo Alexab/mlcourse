@@ -505,3 +505,22 @@ table.plain th,table.plain td{white-space:normal;overflow-wrap:break-word}
 
 .diagLine{align-items:center;gap:12px}.diagLine span{color:var(--muted);flex:1 1 320px}
 #dagMap h1{margin:0 0 6px}
+
+.updateBanner{position:fixed;inset:auto 0 0;z-index:2000;padding:1rem;background:Canvas;color:CanvasText;border:2px solid currentColor}
+#draftStatus:empty{display:none}
+#draftStatus:not(:empty){padding:.55rem 0}
+
+/* Keep narrow equations and plots readable without moving the whole document. */
+.hasScrollHint{outline-offset:3px}
+.hasScrollHint:focus-visible{outline:2px solid var(--green)}
+.scrollHint{display:block;color:var(--ink);font-size:.85rem;line-height:1.55;margin:.3rem 0}
+#slideTask{scroll-margin-block-start:9rem}
+@media(max-width:670px){
+ .reading :is(.tablewrap,.mathbox,.scroll,.script),#graphic .plot-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+ #graphic .plot-wrap .plot{min-width:500px;max-height:none}
+ #graphic .plot-wrap .legend{position:sticky;left:0}
+ #graphic .plot-wrap .plot text{font-size:14px}
+ .reading .mathbox{padding-inline:6px}
+ .reading .paper p:has(.katex),.reading .derivation p:has(.katex){overflow-x:auto}
+}
+@media print{.scrollHint,#draftStatus{display:none}}

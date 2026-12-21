@@ -6,6 +6,8 @@ from email.parser import BytesParser
 import subprocess
 import sys
 import tarfile
+import shutil
+import tempfile
 import urllib.request
 import zipfile
 
@@ -23,18 +25,45 @@ def digest(path):
     with open(path,'rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
 
 
+def package_files():
+    return {p.relative_to(ROOT).as_posix():p for p in (ROOT/'mlcourse').rglob('*')
+            if p.is_file() and '__pycache__' not in p.parts and not p.name.startswith('.')
+            and p.suffix not in ('.pyc','.pyo')}
+
+
+def validate_course(archive):
+    expected=package_files()
+    paths=[k for k in archive.namelist() if k.startswith('mlcourse/')]
+    if len(paths)!=len(set(paths)) or set(paths)!=expected.keys():
+        raise ValueError(f'Unexpected package inventory: {sorted(set(paths)^expected.keys())}')
+    for name,p in expected.items():
+        if archive.read(name)!=p.read_bytes():
+            raise ValueError(f'Course file mismatch: {name}')
+
+
 def course_wheel(path=None):
     """Build locally or reuse an explicit file from the same package release."""
     sys.path.insert(0,str(ROOT))
     from mlcourse import __version__
     name=f'mlcourse-{__version__}-py3-none-any.whl'
     if path is None:
-        subprocess.run([sys.executable,'-m','build','--wheel','--no-isolation'],cwd=ROOT,check=True)
+        OUT.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='mlcourse-build-') as tmp:
+            src=Path(tmp)
+            for key,source in package_files().items():
+                (src/key).parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(source,src/key)
+            for key in ('pyproject.toml','README.md'):
+                shutil.copyfile(ROOT/key,src/key)
+            subprocess.run([sys.executable,'-m','build','--wheel','--no-isolation'],cwd=src,check=True)
+            with zipfile.ZipFile(src/'dist'/name) as z:validate_course(z)
+            shutil.copyfile(src/'dist'/name,OUT/name)
         path=OUT/name
     path=path.resolve(strict=True)
     if path.name!=name:
         raise ValueError(f'Expected local wheel {name}')
     with zipfile.ZipFile(path) as archive:
+        validate_course(archive)
         if any(not entry.startswith(('mlcourse/',f'mlcourse-{__version__}.dist-info/')) for entry in archive.namelist()):
             raise ValueError('Unexpected wheel contents. Use a clean build directory.')
         info=BytesParser().parsebytes(archive.read(f'mlcourse-{__version__}.dist-info/METADATA'))
@@ -44,7 +73,6 @@ def course_wheel(path=None):
             archive.getinfo('mlcourse/'+asset)
     target=OUT/name
     if path!=target:
-        import shutil
         shutil.copyfile(path,target)
     return target,__version__
 

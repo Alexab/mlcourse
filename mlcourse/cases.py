@@ -105,6 +105,7 @@ def compare(name,kind='const',split='random',depth=5,threshold=.5,cost=8):
         tn,fp,fn,tp=confusion.ravel()
         data=table(name)
         stats.update({'Recall отказов':tp/(tp+fn),'FP':fp,'FN':fn,'Стоимость':fp+cost*fn,
+                      'Расхождений с суммой':int((data.iloc[:,9:].sum(axis=1)!=data.iloc[:,8]).sum()),
                       'Расхождений меток':int((data.iloc[:,9:].any(axis=1)!=data.iloc[:,8]).sum())})
     return clean(dict(metrics=stats,rows=rows,matrix=confusion,classes=classes.tolist(),rules=rules,
                       lowRank=low_rank,source='robot' if name.startswith('robot') else name))
@@ -115,10 +116,10 @@ CASE_QUESTIONS={
         {
             'id':'q1',
             'type':'number',
-            'prompt':'Сколько записей в выборке AI4I имеют расхождение между общей меткой отказа и суммой отдельных видов отказов?',
+            'prompt':'Сколько записей в выборке AI4I имеют расхождение между общей меткой отказа и индикатором «хотя бы один вид отказа»?',
             'expected':27.0,
             'tol':0.01,
-            'why':'В таблице AI4I поле «Расхождений меток» равно 27.',
+            'why':'Логическое ИЛИ даёт 27 расхождений. Сумма индикаторов даёт 51. В 24 строках отмечено несколько видов отказа, поэтому сумма превышает единицу.',
         },
         {
             'id':'q2',

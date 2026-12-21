@@ -337,7 +337,7 @@ def test_p0_frontend_hotfixes_and_live_transfer(tmp_path):
     assert 'new AbortController()' in app_js and "e.name==='AbortError'" in app_js
     debounce_match=re.search(r'function rerender\(delay=(\d+)\)',app_js)
     assert debounce_match and 80<=int(debounce_match.group(1))<=100
-    assert '!keys.length&&!maxStep' in app_js and 'id="liveBonus"' in app_js and 'Выполнено ✓' in app_js
+    assert "if(!base.poe)" in app_js and "call('forecast'" in app_js and 'id="liveBonus"' in app_js and 'Выполнено ✓' in app_js
     s=Service(tmp_path)
     a=s.api('open',dict(unit='02.02'))['attempt']
     res=s.api('transfer',dict(unit='02.02',aid=a['id'],values=[],state=dict(seed=a['seed'],t=0,params=dict(mode=2))))
@@ -459,7 +459,7 @@ def test_sqlite_v1_to_v2_migration_and_case_reset(tmp_path):
         con.commit()
     store=Store(tmp_path)
     with store.db() as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0]==3
+        assert db.execute('PRAGMA user_version').fetchone()[0]==4
         cols={r[1] for r in db.execute('PRAGMA table_info(attempts)').fetchall()}
         assert 'code_pass' in cols
         tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
@@ -508,7 +508,7 @@ def test_sqlite_v1_to_v2_migration_and_case_reset(tmp_path):
         con.commit()
     v2_store=Store(v2_home)
     with v2_store.db() as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0]==3
+        assert db.execute('PRAGMA user_version').fetchone()[0]==4
         dcols={r[1] for r in db.execute('PRAGMA table_info(diagnostic)').fetchall()}
         assert {'id','created','score','total','recommended','summary','breakdown','answers','completed'}<=dcols
 
