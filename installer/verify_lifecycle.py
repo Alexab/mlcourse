@@ -8,12 +8,14 @@ import sys
 import time
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from mlcourse import __version__
 
 
 def verify():
     artifacts=ROOT/'artifacts'
     artifacts.mkdir(exist_ok=True)
-    kit=max((ROOT/'dist').glob('MLCourse-*-Offline-x64.exe'),key=lambda p:p.stat().st_mtime)
+    kit=ROOT/'dist'/f'MLCourse-{__version__}-Offline-x64.exe'
     with tempfile.TemporaryDirectory(prefix='Тест ',dir=artifacts) as tmp:
         base=Path(tmp)
         app=base/'Программа'

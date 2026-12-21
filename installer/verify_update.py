@@ -10,6 +10,8 @@ import time
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from mlcourse import __version__
 
 
 def verify(source, variant, scenario, app=None):
@@ -21,7 +23,7 @@ def verify(source, variant, scenario, app=None):
     assert not old['registered_arp'] and Path(old['program_dir'])==app
     assert all(Path(p).is_relative_to(app) for p in old['shortcuts'])
     launcher=app/'launcher.exe'
-    kit=next((ROOT/'dist').glob(f'MLCourse-*-{variant}-x64.exe'))
+    kit=ROOT/'dist'/f'MLCourse-{__version__}-{variant}-x64.exe'
     with tempfile.TemporaryDirectory(dir=ROOT/'artifacts') as tmp,sync_playwright() as pw:
         home=Path(tmp)/'Другой профиль'
         log=home/'logs/learn-launcher.log'
@@ -71,6 +73,7 @@ def verify(source, variant, scenario, app=None):
                 assert rc==10 and proc.poll() is None and old==new
             else:
                 assert rc==0 and proc.wait(timeout=10)==0 and new['runtime_dir']!=old['runtime_dir']
+                assert new['product_version']==__version__
                 assert len(new['shortcuts'])==6 and all(Path(link).name.startswith('ML Course — ') for link in new['shortcuts'])
                 if scenario!='idle':
                     import sqlite3

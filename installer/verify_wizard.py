@@ -7,12 +7,14 @@ import tempfile
 import json
 
 root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root))
+from mlcourse import __version__
 out=root/'artifacts'
 exe=out/'WizardSmoke.exe'
 compiler=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 subprocess.run([compiler,'/target:exe','/nologo','/codepage:65001','/out:'+str(exe),
                 root/'installer/tests/WizardSmoke.cs'],check=True)
-setup=max((root/'dist').glob('MLCourse-*-Offline-x64.exe'),key=lambda p:p.stat().st_mtime)
+setup=root/'dist'/f'MLCourse-{__version__}-Offline-x64.exe'
 def run(*args):
     p=subprocess.run([exe,setup,*args],timeout=200,creationflags=subprocess.CREATE_NO_WINDOW,capture_output=True)
     print(p.stdout.decode('utf-8-sig',errors='replace'))
