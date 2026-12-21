@@ -42,6 +42,13 @@ class Store:
         self.lock=StateLock(self.home/'progress'/'state.lock')
         self.file=self.home/'progress'/'learn-v6.sqlite'
         with self.db() as db:
+            schema=db.execute('PRAGMA user_version').fetchone()[0]
+            if schema<4 and db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+                # Copy the committed database (including WAL) before any DDL.
+                target=self.home/'backups'/f'before-v4-{time.time_ns()}.sqlite'
+                backup=sqlite3.connect(target)
+                try:db.backup(backup)
+                finally:backup.close()
             db.executescript("""
             CREATE TABLE IF NOT EXISTS identity (
                 id INTEGER PRIMARY KEY CHECK(id=1), owner TEXT NOT NULL, generation INTEGER NOT NULL);

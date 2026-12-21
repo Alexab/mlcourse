@@ -12,8 +12,11 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def verify(source, variant, scenario):
-    app=ROOT/'artifacts'/('MLCourse Класс № 3 '+source)
+def verify(source, variant, scenario, app=None):
+    if scenario not in ('idle','legacy','tabs','conflict','sleeping','external'):
+        raise ValueError(scenario)
+    app=app or ROOT/'artifacts'/('MLCourse Класс № 3 '+source)
+    assert app.resolve().is_relative_to((ROOT/'artifacts').resolve())
     old=json.loads((app/'install.json').read_text(encoding='utf-8-sig'))
     assert not old['registered_arp'] and Path(old['program_dir'])==app
     assert all(Path(p).is_relative_to(app) for p in old['shortcuts'])
@@ -31,7 +34,7 @@ def verify(source, variant, scenario):
                 time.sleep(.1)
             else:raise TimeoutError('No tray session')
             print(scenario,m[0],flush=True)
-            if scenario!='idle':
+            if scenario not in ('idle','legacy'):
                 pages=[]
                 for idx in range(2):
                     p=br.new_page()
@@ -43,6 +46,18 @@ def verify(source, variant, scenario):
                     pages.append(p)
                 pages[0].fill('#answer0','78452')
                 pages[0].wait_for_function("()=>document.querySelector('#draftStatus').textContent.includes('сохранён')")
+                if scenario in ('tabs','external'):
+                    pages[0].fill('#note','Проверка заметки и кода')
+                    pages[0].locator('#source').evaluate('''el=>{
+                        el.value="print(137)"
+                        el.dispatchEvent(new Event('input',{bubbles:true}))
+                    }''')
+                    pages[0].wait_for_function("()=>document.querySelector('#draftStatus').textContent.includes('сохранён')")
+                    if scenario=='external':
+                        project,=list((home/'projects'/'01.01').rglob('main.py'))
+                        project.write_text('print(138)',encoding='utf8')
+                if scenario=='sleeping':
+                    pages[1].route('**/api/update-page',lambda route:route.abort())
                 if scenario=='conflict':
                     pages[1].fill('#answer0','94')
                     pages[1].wait_for_function("()=>document.querySelector('#draftStatus button')")
@@ -51,7 +66,8 @@ def verify(source, variant, scenario):
                       creationflags=sp.CREATE_NO_WINDOW,timeout=500).returncode
             print('exit',rc,'tray',proc.poll(),setup_log.read_text(encoding='utf-8-sig')[-640:],flush=True)
             new=json.loads((app/'install.json').read_text(encoding='utf-8-sig'))
-            if scenario=='conflict':
+            if scenario in ('conflict','legacy','sleeping','external'):
+                if scenario=='external':assert project.read_text(encoding='utf8')=='print(138)'
                 assert rc==10 and proc.poll() is None and old==new
             else:
                 assert rc==0 and proc.wait(timeout=10)==0 and new['runtime_dir']!=old['runtime_dir']
@@ -59,7 +75,11 @@ def verify(source, variant, scenario):
                 if scenario!='idle':
                     import sqlite3
                     db=sqlite3.connect(home/'progress/learn-v6.sqlite')
-                    try:assert json.loads(db.execute('select body from drafts').fetchone()[0])['answers']['answer0']=='78452'
+                    try:
+                        draft=json.loads(db.execute('select body from drafts').fetchone()[0])
+                        assert draft['answers']['answer0']=='78452'
+                        assert draft['note']=='Проверка заметки и кода'
+                        assert draft['editor']['text']=='print(137)'
                     finally:db.close()
                     assert not pages[0].is_closed()
         finally:
@@ -69,4 +89,14 @@ def verify(source, variant, scenario):
                 proc.wait(timeout=25)
 
 
-if __name__=='__main__':verify(*sys.argv[1:])
+if __name__=='__main__':
+    if len(sys.argv)==4 and sys.argv[3]=='legacy':
+        previous=Path(sys.argv[1]).resolve(strict=True)
+        with tempfile.TemporaryDirectory(dir=ROOT/'artifacts') as tmp:
+            app=Path(tmp)/'Прежняя версия'
+            sp.run([previous,'/quiet','/local-links',f'/dir={app}'],
+                   creationflags=sp.CREATE_NO_WINDOW,timeout=500,check=True)
+            assert not json.loads((app/'install.json').read_text(encoding='utf-8-sig')).get('update_protocol')
+            verify('',sys.argv[2],'legacy',app)
+    else:
+        verify(*sys.argv[1:])

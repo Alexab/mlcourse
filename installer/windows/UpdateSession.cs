@@ -55,6 +55,20 @@ namespace MLCourse.Setup
         public static void Stop(InstallRecord old,bool quiet,CancellationToken cancel,Action<string> log)
         {
             if (old==null || !LearnTrayControl.IsRunning(old.LauncherExe)) return;
+            try { StopVerified(old,quiet,cancel,log); }
+            catch (UpdateBlocked) { throw; }
+            catch (Exception ex)
+            {
+                if (!(ex is IOException || ex is TimeoutException || ex is AggregateException ||
+                      ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception ||
+                      ex is UnauthorizedAccessException)) throw;
+                throw new UpdateBlocked("Не удалось подтвердить остановку ML Course. Повторите проверку. "+ex.Message,
+                    ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception ? 11 : 10);
+            }
+        }
+
+        static void StopVerified(InstallRecord old,bool quiet,CancellationToken cancel,Action<string> log)
+        {
             if (old.Legacy || !File.Exists(Path.Combine(old.RuntimeDir,"launcher.exe")) ||
                 !String.Equals(File.ReadAllText(Path.Combine(old.ProgramDir,"MLCourse-current.txt")).Trim(),
                     old.RuntimeDir,StringComparison.OrdinalIgnoreCase))
@@ -69,7 +83,7 @@ namespace MLCourse.Setup
                 else
                 {
                     const string risk="Прежняя версия не может проверить сохранение ответов и завершение расчётов. "+
-                        "Остановка прервёт незавершённые задания. Убедитесь, что всё сохранено и вычисления завершены.";
+                        "Через 10 секунд прежняя служба может прервать незавершённый расчёт. Убедитесь, что всё сохранено и вычисления завершены.";
                     if (quiet) throw new UpdateBlocked(risk);
                     using (var pipe=new NamedPipeClientStream(".",LearnTrayControl.PipeName("course",old.ResolveUserDir()),PipeDirection.Out))
                     {
@@ -122,7 +136,7 @@ namespace MLCourse.Setup
                                     cancel.ThrowIfCancellationRequested();
                                     writer.WriteLine("commit "+op);
                                     state=Read(reader);
-                                    if (state=="ready") { committed=true;return; }
+                                    if (state=="ready") { committed=true;log("Сохранение завершено. Закрываем ML Course.");return; }
                                     break;
                                 }
                                 if (state=="conflict" || state=="write")break;

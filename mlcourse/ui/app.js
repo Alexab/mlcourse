@@ -265,7 +265,7 @@ async function openDiagnosticQuiz(){
  ${prev?.completed?`<details><summary>Предыдущая попытка · ${prev.score} из ${prev.total}</summary>${qs.map(q=>`<p>${diagInline(q.question)} — ${diagInline(q.options[prev.answers[q.id]]||'Пропущен')}</p>`).join('')}</details>`:''}
  <p class="muted">Ответьте на 6 вопросов без калькулятора. По итогам система порекомендует стартовый модуль.</p>
  ${qs.map((q,i)=>`<div class="task choice diagQ"><strong>${i+1}. <span class="diagTopicTag">${esc(q.topicTitle||topicBadge[q.topic]||'')}</span> ${diagInline(q.question)}</strong>
- <div class="stack">${q.options.map((_,idx)=>{const j=(idx+1+i%3)%q.options.length,o=q.options[j];return `<label><input type="radio" name="diag_${esc(q.id)}" value="${j}"><span>${diagInline(o)}</span></label>`}).join('')}</div>
+ <div class="stack">${q.options.map((_,idx)=>{const j=(idx+[1,0,3,2,0,2][i%6])%q.options.length,o=q.options[j];return `<label><input type="radio" name="diag_${esc(q.id)}" value="${j}"><span>${diagInline(o)}</span></label>`}).join('')}</div>
  <div id="diagWhy_${esc(q.id)}" class="feedback" role="status"></div></div>`).join('')}
  <div id="diagOutcome" role="status"></div>
  <div class="row"><button type="submit" class="primary" id="diagSubmit">Получить рекомендацию</button><button type="button" id="diagCancel">Закрыть</button></div></form>`)
@@ -1179,6 +1179,18 @@ function routePrep(c){
  const missing=c.unit.recap.filter(r=>!list.slice(0,at).some(u=>u.id===r.id))
  return `<details class="compact" ${missing.length?'open':''}><summary>Перед этим шагом маршрута</summary><p>${routeNotes[Number(c.hash.split('/')[2])]}</p>${missing.map(r=>line(unit(r.id))+'<p>'+inline(r.body)+'</p>').join('')}</details>`
 }
+// Stable fragment names also work when a link is reopened in another browser.
+function lessonSection(c){
+ const name=c.hash.split('/')[2]
+ const sections={'11.10':{lstm:0,gru:1},'11.11':{softmax:1,negative:2}}
+ const entries=Object.entries(sections[c.unit.id]||{})
+ const headings=all('#explanation>h3')
+ for(const [key,i] of entries){
+   if(!headings[i])continue
+   headings[i].id='part-'+key
+   if(key===name)return headings[i]
+ }
+}
 function slideActions(c){
  const suffix=c.hash.split('/')[2]
  const active=c.unit.slideActions.find(x=>suffix==='s'+x.slide.replace('/','-'))
@@ -1241,7 +1253,16 @@ function placeSections(c){
    const button=document.createElement('button')
    button.textContent=el.id==='modelTitle'?'Интерактив':el.textContent
    button.onclick=()=>{toc.open=false;el.scrollIntoView({block:'start'});el.tabIndex=-1;el.focus({preventScroll:true})}
-   toc.append(button)
+   const deepLinks={'11.10':['lstm','gru'],'11.11':[null,'softmax','negative']}
+   const slug=deepLinks[c.unit.id]?.[all('#explanation>h3').indexOf(el)]
+   if(slug&&!itinerary(c).custom){
+     const link=document.createElement('a')
+     link.textContent=button.textContent
+     link.className='sectionLink'
+     link.href=`#lesson/${c.unit.id}/${slug}`
+     link.onclick=()=>{toc.open=false;if(c.hash===link.hash)button.onclick()}
+     toc.append(link)
+   }else toc.append(button)
  })
 }
 // Pages of a lesson. Python lives inside the practice page; demos keep a separate code page.
@@ -1343,10 +1364,14 @@ async function openLesson(key,demo=false,newTry=false){
  all('[data-goto]').forEach(x=>x.onclick=()=>switchView(x.dataset.goto))
  goTab(newTry?'tasks':'theory')
  if(newTry)$('.intro').scrollIntoView({block:'start'})
- else if($('#slideTask')){
-   resumeView(c);goTab('theory')
-   $('#slideTask').focus({preventScroll:true});$('#slideTask').scrollIntoView({block:'center'})
- }else resumeView(c)
+ else {
+   resumeView(c)
+   const destination=$('#slideTask')||(!c.demo&&lessonSection(c))
+   if(destination){
+     goTab('theory');destination.tabIndex=-1
+     destination.focus({preventScroll:true});destination.scrollIntoView({block:'center'})
+   }
+ }
 }
 function switchView(name){
  if(name===tab)return
@@ -1794,18 +1819,18 @@ $('#options').onclick=async()=>{
 }
 async function watchInstaller(){
  const tab=crypto.randomUUID()
- let preparing='',gone=false,leaving=false
+ let preparing='',leaving=false
  const banner=document.createElement('p')
  banner.className='updateBanner';banner.hidden=true;banner.setAttribute('role','status')
  document.body.append(banner)
  const freeze=flag=>{
    root.inert=flag;dlg.inert=flag;$('header').inert=flag
    banner.hidden=!flag
-   banner.textContent='Работа сохранена. Мастер обновляет ML Course. После установки откройте курс через ярлык.'
+   banner.textContent='Сохраняем работу перед обновлением ML Course…'
  }
  const pulse=async()=>{
    try{
-     if(gone||leaving)return
+     if(leaving)return
      const {request}=await api('update-page',{tab,ack:preparing})
      if(leaving)return
      if(!request){if(preparing)freeze(false);preparing='';return}
@@ -1813,6 +1838,8 @@ async function watchInstaller(){
      // The editor text is stored in the draft. Do not overwrite an external file.
      const c=current
      if(busy)return
+     // Blurring a number field may fire a final change event on this tab.
+     document.activeElement?.blur()
      freeze(true)
      if(!await flushDraft(c)||c!==current||c?.dirty&&(await call('source',{},c)).hash!==c.source.hash||
          dlg.open&&dlg.querySelector('input,textarea')||
@@ -1821,17 +1848,23 @@ async function watchInstaller(){
        await api('update-page',{tab,ack:'conflict'})
        return
      }
-     if(c&&!c.demo&&c.state)await remember(c)
+     const remembered=c&&!c.demo&&c.state?await remember(c):true
+     if(remembered===false||current!==c||!await flushDraft(c)||c?.conflict){
+       freeze(false)
+       await api('update-page',{tab,ack:'conflict'})
+       return
+     }
+     banner.textContent='Работа сохранена. После обновления откройте ML Course через ярлык.'
      preparing=request
      await api('update-page',{tab,ack:request})
    }catch{
-     if(preparing){banner.textContent='Служба остановлена. После обновления откройте ML Course через ярлык.';gone=true}
+     if(preparing){banner.textContent='Нет связи с курсом. После обновления откройте ML Course через ярлык.'}
      else freeze(false)
    }
  }
  await pulse()
  let polling=false
- setInterval(async()=>{if(!polling&&!gone){polling=true;try{await pulse()}finally{polling=false}}},900)
+ setInterval(async()=>{if(!polling){polling=true;try{await pulse()}finally{polling=false}}},900)
  window.addEventListener('pagehide',()=>{
    leaving=true
    if(!current?.pending&&!current?.conflict)api('update-page',{tab,leave:true}).catch(()=>{})
@@ -2178,6 +2211,8 @@ function saveDraft(c){
  const picks=all('#tasks input[type=radio]:checked').map(el=>[el.name,el.value])
  const draft={answers,picks,note:$('#note').value,labSummary:c.unit.lab?readLabSummary():null}
  if(c.dirty)draft.editor={text:$('#source').value,base:c.source.hash}
+ // A delayed change event on blur must not replace a more recent draft from another tab.
+ if(!c.pending&&JSON.stringify(draft)===JSON.stringify(c.draft))return
  c.pending=draft
  try{sessionStorage.setItem(draftKey(c),JSON.stringify({version:c.version,draft}))}catch{}
  if(c.conflict)return

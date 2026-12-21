@@ -178,10 +178,32 @@ def model(key):
     return MODELS[LAB_MAP.get(key,key)]
 
 
+def assessment_id(key):
+    """Keep mathematical expressions intact, ignore prose spacing and final punctuation."""
+    def prose(text):
+        return ' '.join(text.split()).rstrip(' .!?…')
+    parts=[]
+    if key in problems.BANK:
+        story,items=problems.BANK[key]
+        parts.append(('generator-4',key in problems.CODE,prose(story),
+                      [(prose(task),expression,extra) for task,expression,hint,*extra in items]))
+    if key in choices.BANK:
+        parts.append([(prose(question),[(prose(text),ok) for text,ok,why in options])
+                      for question,options in choices.BANK[key]])
+    if key in LABS:
+        lab=LABS[key]
+        parts.append((prose(lab['description']),lab['starter'],lab['checks']))
+    return hashlib.sha256(repr(parts).encode()).hexdigest()[:16]
+
+
+# Map the first content fingerprints to already issued attempt revisions.
+ISSUED=json.loads((ROOT/'issued.json').read_text(encoding='utf8'))
+
+
 def revision(key):
-    if key in problems.BANK:return problems.version(key)+('-'+choices.version(key) if key in choices.BANK else '')
-    if key in LABS:return hashlib.sha256(repr(LABS[key]).encode()).hexdigest()[:12]
-    return 'reflection-1'+('-'+choices.version(key) if key in choices.BANK else '')
+    current=assessment_id(key)
+    saved=ISSUED.get(key)
+    return saved[1] if saved and saved[0]==current else 'assessment-'+current
 
 
 def questions(key,seed):

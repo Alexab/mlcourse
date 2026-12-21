@@ -24,7 +24,7 @@ function graph(spec,x,fns){
  const values=fns.flatMap(f=>samples.map(v=>f(v,params)))
  const min=Math.min(...values),max=Math.max(...values)
  const X=v=>62+304*(v-lo)/(hi-lo),Y=y=>151-127*(y-min)/(max-min||1)
- const tick=v=>(Math.abs(v)>0&&Math.abs(v)<1e-3)?v.toExponential(1).replace('.',','):new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:4,useGrouping:false}).format(v)
+ const tick=v=>(Math.abs(v)>=1e6||Math.abs(v)>0&&Math.abs(v)<1e-3)?v.toExponential(1).replace('.',','):new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:4,useGrouping:false}).format(v)
  const label=(a,b,s,align='middle')=>`<text x="${a}" y="${b}" font-size="11" text-anchor="${align}" fill="#425b5f">${esc(s)}</text>`
  const grid=[min,(max+min)/2,max].map(y=>`<path d="M62 ${Y(y)}h304" stroke="#cfddda"/>${label(56,Y(y)+4,tick(y),'end')}`).join('')
  const paths=fns.map((f,i)=>`<polyline points="${samples.map(v=>X(v)+','+Y(f(v,params))).join(' ')}" fill="none" stroke="${color(i)}" stroke-width="2.6" stroke-dasharray="${['none','7 3','2 3'][i%3]}"/>`).join('')
