@@ -198,3 +198,80 @@ def test_forecast_counterexamples():
         assert v['Отклонение от цели']==pytest.approx(abs(v['Средняя P(B)']-v['Цель']),abs=1e-7)
     for v in metrics('08.07'):
         assert v['Прямой расчёт']==pytest.approx(v['Смещение²']+v['Разброс']+v['Шум²'])
+
+
+def test_limits_in_lesson_examples():
+    import math
+    import numpy as np
+    from mlcourse.courseware import LESSONS,READING
+    from mlcourse.experiments.neighbors import kernel
+    d=np.array([1.,2.,3.,3.])
+    for k in range(4):
+        assert np.count_nonzero(kernel(d/d[-1],k))==2
+        assert kernel(np.ones(4),k).sum()==0
+    assert 'одинаков' in LESSONS['02.04'] or 'расстояниях $(1,2,3,3)$' in LESSONS['02.04']
+    # Critical point with a vanishing gradient, even on a schedule with divergent sum.
+    w=0.
+    for t in range(1,101):
+        w-=4*w*(w*w-1)/t
+    assert (w*w-1)**2==1
+    assert 'расписания мало' in LESSONS['03.04']
+    # Left and right derivatives of the absolute error disagree at a median.
+    def cost(c,sales=(1,2,10),price=4):
+        return sum(max(c-y,price*(y-c)) for y in sales)
+    assert [cost(c) for c in (1,2,10)]==[40,33,17]
+    assert all(cost(c,price=2)==17 for c in (2,3,5.5,10))
+    values=[cost(c,(1,2,3,4,50),1) for c in (2,3,4)]
+    assert np.diff(values).tolist()==[-1,1]
+    assert '4 · (1 + 9)' in LESSONS['04.09']
+    # Under a 32-fold sample increase both terms in the MSE bound drop 16-fold.
+    def terms(n):
+        h=n**(-1/5)
+        return np.array([h**4,1/(n*h)])
+    assert np.allclose(terms(3200)/terms(100),[1/16,1/16])
+    assert 'O(n^{-4/5})' in LESSONS['06.04'] and 'O(n^{-2/5})' in LESSONS['06.04']
+    phi=lambda z:math.exp(-z*z/2)/math.sqrt(2*math.pi)
+    # Identical components give equal responsibilities and stay at zero after EM.
+    for x in [-2,2]:
+        assert (phi(x-2)+phi(x+2))/2 > phi(x)
+    assert 'не убывает' in LESSONS['07.03']
+    forecasts=np.array([3,5])
+    assert np.mean((forecasts-2)**2)==(forecasts.mean()-2)**2+forecasts.var()==5
+    assert 'квадрат' in READING['08.07']['result'].lower()
+    assert 3*math.log(2)!=pytest.approx(math.log(3))
+    assert 'softmax' in LESSONS['11.11'].lower()
+
+
+def test_independent_examples_cover_catalog():
+    import re
+    from mlcourse.courseware import BASE,UNITS
+    doc=(BASE.parent/'docs'/'CONTROL_EXAMPLES.ru.md').read_text(encoding='utf8')
+    sections=doc.split('\n### ')[1:]
+    assert len(sections)==len(UNITS)
+    for section,key in zip(sections,UNITS):
+        assert section.startswith(key+' · '+UNITS[key]['title']+'\n')
+        assert re.search(r'<summary>Проверить рассуждение</summary>\s*\S',section)
+
+
+def test_update_waits_for_durable_result_and_cancel_does_not_pass(tmp_path):
+    service=Service(tmp_path)
+    a=service.store.attempt('P.01')
+    try:
+        job=service.jobs.start(a['unit'],a['id'],'print(17)',"import time; time.sleep(0.7); print(51)",attempt=a)
+        def request(action):
+            return service.updates.prepare(action,'w4',service.jobs)
+        assert request('prepare')=='busy'
+        service.jobs.items[job['id']]['worker'].join(15)
+        assert request('prepare')=='ready'
+        with service.store.db() as db:
+            assert db.execute('SELECT status FROM executions WHERE attempt=?',(a['id'],)).fetchall()[0][0]=='ok'
+        assert service.store.attempt(a['unit'])['phase']==2
+        assert request('cancel')=='cancelled'
+        b=service.store.attempt(a['unit'],new=True)
+        job=service.jobs.start(b['unit'],b['id'],'print(17)',"import time; time.sleep(40)",attempt=b)
+        service.jobs.stop(job['id'])
+        service.jobs.items[job['id']]['worker'].join(15)
+        assert service.store.attempt(b['unit'])['phase']==0
+        assert not service.store.attempt(b['unit'])['code_pass']
+    finally:
+        service.jobs.close()
