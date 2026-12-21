@@ -4,3 +4,5 @@
 *.gz binary
 *.zip binary
 *.cmd text eol=crlf
+# Match the published wheel byte for byte on every checkout.
+/mlcourse/data/manifest.json text eol=crlf

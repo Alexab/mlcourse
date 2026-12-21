@@ -34,7 +34,14 @@ def get(entry):
         res[dst.name] = {'source':source,'file':name,'sha256_csv':hashlib.sha256(raw).hexdigest()}
     return res
 
+def write_manifest(files):
+    # Keep generated data identical to a Git checkout and the published wheel.
+    (OUT / 'manifest.json').write_text(
+        json.dumps(files, indent=2) + '\n', encoding='utf-8', newline='\r\n'
+    )
+
+
 if __name__ == '__main__':
     with ThreadPoolExecutor(max_workers=5) as pool:
         files = {k:v for m in pool.map(get, FILES.items()) for k,v in m.items()}
-    (OUT/'manifest.json').write_text(json.dumps(files, indent=2)+'\n',encoding='utf-8')
+    write_manifest(files)

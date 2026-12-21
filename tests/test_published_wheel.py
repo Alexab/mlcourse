@@ -45,3 +45,14 @@ def test_release_wheel_selection(monkeypatch, case):
     else:
         with pytest.raises(ValueError):
             build.published_wheel()
+
+
+def test_dataset_manifest_matches_release_format(tmp_path, monkeypatch):
+    from tools import datasets
+
+    manifest = datasets.OUT / 'manifest.json'
+    monkeypatch.setattr(datasets, 'OUT', tmp_path)
+    datasets.write_manifest(json.loads(manifest.read_text(encoding='utf-8')))
+    generated = (tmp_path / manifest.name).read_bytes()
+    assert generated == b''.join(line + b'\r\n' for line in generated.splitlines())
+    assert generated == manifest.read_bytes()
