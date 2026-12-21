@@ -15,7 +15,9 @@ def run(key, step=0, seed=4, **config):
 
 def test_ledger():
     assert verify() == dict(slides=706, visible=458, hidden=248, topic=639,
-                            context=67, **{'cross-reference':37})
+                            context=67, **{'cross-reference':40})
+    from mlcourse.courseware import SLIDE_ACTIONS
+    assert {s for s,(k,_,_,owner) in SLIDE_INDEX.items() if k not in ('-',owner)} <= SLIDE_ACTIONS.keys()
     assert len(SLIDE_INDEX) == 706
     assert SLIDE_INDEX['07/24'][:3] == ('07.05', 'Центры и Уорд', True)
     assert SLIDE_INDEX['05/60'][0] == 'X.08'

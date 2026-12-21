@@ -1,0 +1,137 @@
+{
+  "01.02": {
+    "guide": "Строка — объект. Норма по axis=1 даёт по одному расстоянию до центра на строку.",
+    "code": "import numpy as np\nX = np.array([[0, 0], [2, 0]])\ncenter = X.mean(axis=0)\nprint(np.linalg.norm(X - center, axis=1))",
+    "output": "[1. 1.]"
+  },
+  "01.04": {
+    "guide": "Вычтите прогноз из ответа до возведения в квадрат. Сверьте результат с длиной вектора ошибок.",
+    "code": "import numpy as np\nerror = np.array([3, 4])\nprint(error ** 2, np.sqrt(np.mean(error ** 2)))",
+    "output": "[ 9 16] 3.5355339059327378"
+  },
+  "01.07": {
+    "guide": "В первой строке стоят истинно и ложно положительные ответы. Первый столбец нужен для полноты.",
+    "code": "import numpy as np\ncm = np.array([[3, 1], [2, 4]])\nprint(cm[0, 0] / cm[0].sum(), cm[0, 0] / cm[:, 0].sum())",
+    "output": "0.75 0.6"
+  },
+  "02.01": {
+    "guide": "Один запрос вычитается из каждой строки. Найдите индекс минимума перед переходом к его значению.",
+    "code": "import numpy as np\nX = np.array([[0, 0], [4, 2]])\nq = np.array([1, 0])\nd = np.linalg.norm(X - q, axis=1)\nprint(d, d.argmin())",
+    "output": "[1.         3.60555128] 0"
+  },
+  "02.02": {
+    "guide": "Упорядочьте индексы, чтобы расстояния и метки сохранили соответствие.",
+    "code": "import numpy as np\ndists = np.array([3., 1., 2.])\norder = dists.argsort()[:2]\nprint(order, 1/(1+dists[order]))",
+    "output": "[1 2] [0.5        0.33333333]"
+  },
+  "02.04": {
+    "guide": "Значения за пределами окна обнуляются. В знаменателе среднего стоит сумма весов.",
+    "code": "import numpy as np\ndists = np.array([0., 1., 4.])\nweights = np.maximum(0, 1 - dists/2)\nprint(weights, weights.sum())",
+    "output": "[1.  0.5 0. ] 1.5"
+  },
+  "03.05": {
+    "guide": "Строка X умножается на столбец весов. Знак метки превращает оценку в отступ.",
+    "code": "import numpy as np\nX = np.array([[1., 0.], [0., 1.]])\nw = np.array([3., -4.])\nprint((X @ w)*np.array([1, -1]), np.linalg.norm(w))",
+    "output": "[3. 4.] 5.0"
+  },
+  "03.08": {
+    "guide": "Функция logaddexp вычисляет логарифм суммы экспонент без переполнения.",
+    "code": "import numpy as np\nmargin = np.array([0., 2.])\nprint(np.logaddexp(0., -margin))",
+    "output": "[0.69314718 0.12692801]"
+  },
+  "03.09": {
+    "guide": "Одинаковый сдвиг не меняет softmax. Индексация классов начинается с нуля.",
+    "code": "import numpy as np\nlogits = np.array([100., 101.])\nmass = np.exp(logits - logits.max())\nprint(mass/mass.sum())",
+    "output": "[0.26894142 0.73105858]"
+  },
+  "04.02": {
+    "guide": "Нарушение полосы измеряется отдельно для каждого отступа.",
+    "code": "import numpy as np\nm = np.array([-1., 0.5, 2.])\nprint(np.maximum(0, 1 - m))",
+    "output": "[2.  0.5 0. ]"
+  },
+  "04.04": {
+    "guide": "После скалярного произведения возводим в квадрат отдельные элементы вектора.",
+    "code": "import numpy as np\nX = np.array([[1, 0], [1, 1]])\nq = np.array([2, -1])\nprint((X @ q)**2)",
+    "output": "[4 1]"
+  },
+  "04.05": {
+    "guide": "Сравните строку с двумя центрами. Суммирование по последней оси оставит матрицу расстояний.",
+    "code": "import numpy as np\nX = np.array([[2., 1.]])\nZ = np.array([[0., 1.], [2., 1.]])\nd2 = ((X[:, None, :] - Z)**2).sum(axis=2)\nprint(d2, np.exp(-0.5*d2))",
+    "output": "[[4. 0.]] [[0.13533528 1.        ]]"
+  },
+  "05.02": {
+    "guide": "Посчитайте оценку каждого правила отдельно. Большое покрытие полезно при малом числе ошибок.",
+    "code": "import numpy as np\np = np.array([4, 7])\nn = np.array([0, 2])\nprint(p - 3*n)",
+    "output": "[4 1]"
+  },
+  "05.03": {
+    "guide": "При логарифме по основанию 2 каждый вклад измеряется в битах.",
+    "code": "import numpy as np\np = np.array([0.25, 0.75])\nprint(-p*np.log2(p))",
+    "output": "[0.5        0.31127812]"
+  },
+  "05.06": {
+    "guide": "Строки обозначают потомков, столбцы — классы. Сохраните ось размера 1 при нормировке.",
+    "code": "import numpy as np\ncounts = np.array([[2, 0], [1, 1]])\nfreq = counts/counts.sum(axis=1, keepdims=True)\nprint(1-(freq**2).sum(axis=1))",
+    "output": "[0.  0.5]"
+  },
+  "06.01": {
+    "guide": "Веса гипотез сначала умножаем на правдоподобия, затем нормируем.",
+    "code": "import numpy as np\nmass = np.array([0.6, 0.4])*np.array([0.2, 0.3])\nprint(mass / mass.sum())",
+    "output": "[0.5 0.5]"
+  },
+  "06.06": {
+    "guide": "Строки — наблюдения. При оценке с делением на n используем bias=True.",
+    "code": "import numpy as np\nX = np.array([[0., 0.], [2., 2.]])\nprint(np.cov(X, rowvar=False, bias=True))",
+    "output": "[[1. 1.]\n [1. 1.]]"
+  },
+  "06.09": {
+    "guide": "Прибавка к диагонали защищает от нулевого собственного значения.",
+    "code": "import numpy as np\nS = np.diag([0., 2.])\nprint(np.linalg.cond(S + 0.5*np.eye(2)))",
+    "output": "5.0"
+  },
+  "07.02": {
+    "guide": "Строку расстояний сопоставьте объекту, столбец — центру. Выберите минимум в каждой строке.",
+    "code": "import numpy as np\nx = np.array([1, 3])\ncenters = np.array([0, 5])\nd2 = (x[:, None] - centers)**2\nprint(d2, d2.min(axis=1))",
+    "output": "[[ 1 16]\n [ 9  4]] [1 4]"
+  },
+  "07.03": {
+    "guide": "Столбец ответственности даёт веса объектов для одной компоненты.",
+    "code": "import numpy as np\nx = np.array([0., 4.])\ng = np.array([0.75, 0.25])\nprint(np.average(x, weights=g))",
+    "output": "1.0"
+  },
+  "07.12": {
+    "guide": "После сортировки два последних элемента соответствуют главным осям.",
+    "code": "import numpy as np\neig = np.array([4., 1., 5.])\nprint(np.sort(eig)[-2:], eig.sum())",
+    "output": "[4. 5.] 10.0"
+  },
+  "08.01": {
+    "guide": "В каждой строке стоят прогнозы одного метода. Умножение слева взвешивает строки.",
+    "code": "import numpy as np\npred = np.array([[1., 2.], [4., 5.]])\nw = np.array([2., 1.])\nprint((w @ pred)/w.sum())",
+    "output": "[2. 3.]"
+  },
+  "08.05": {
+    "guide": "Сначала обновите прогноз на двух объектах. Затем найдите остаток относительно нового прогноза.",
+    "code": "import numpy as np\nf = np.array([0., 1.])\ntree = np.array([2., -1.])\nprint(f + 0.5*tree)",
+    "output": "[1.  0.5]"
+  },
+  "08.09": {
+    "guide": "Вес первого эксперта свой у каждого объекта. Второму достаётся дополнение до единицы.",
+    "code": "import numpy as np\ng = np.array([0.1, 0.8])\nprint(g*2 + (1-g)*6)",
+    "output": "[5.6 2.8]"
+  },
+  "11.02": {
+    "guide": "Каждый выходной нейрон имеет по весу на каждый вход и одно смещение.",
+    "code": "import numpy as np\nlayers = np.array([2, 3, 1])\nprint((layers[:-1]+1)*layers[1:])",
+    "output": "[9 4]"
+  },
+  "11.03": {
+    "guide": "Производная сигмоиды в двух точках умножается на ошибку на соответствующем объекте.",
+    "code": "import numpy as np\np = np.array([0.2, 0.7])\ny = np.array([0, 1])\nprint((p-y)*p*(1-p))",
+    "output": "[ 0.032 -0.063]"
+  },
+  "11.07": {
+    "guide": "Сначала найдите один отклик как сумму произведений совпадающих элементов окна и фильтра.",
+    "code": "import numpy as np\nimg = np.arange(9).reshape(3, 3)\nkernel = np.array([[1, 0], [0, -1]])\nprint((img[:2, :2]*kernel).sum())",
+    "output": "-4"
+  }
+}

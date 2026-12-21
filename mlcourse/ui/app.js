@@ -11,7 +11,7 @@ const views=new Map(),backlinks=new Map()
 // The ravine runs along x: looking across it keeps the floor and the path in view.
 const VIEW_ANGLE=64
 let lastRead,restoreReading=false,navEpoch=0,cachedPrintCss=null
-const draftKey=aid=>'mlcourse.draft.'+aid
+const draftKey=c=>['mlcourse.draft.v2',c.owner,c.unit.id,c.attempt.revision,c.attempt.id].join('.')
 history.scrollRestoration='manual'
 const titles=['Изучается','Первый расчёт','Практика выполнена','Освоено']
 const status=n=>n===-1?'Нужна повторная проверка':titles[n]||'Не начато'
@@ -27,7 +27,16 @@ function paper(s){
    if(snippet.length)body.push('<pre class="script"><code>'+esc(snippet.splice(0).join('\n'))+'</code></pre>')
    if(items.length)body.push('<ul class="points">'+items.splice(0).map(i=>'<li>'+inline(i)+'</li>').join('')+'</ul>')
    if(rows.length){
-     const cells=r=>r.replace(/^\||\|$/g,'').split('|').map(x=>x.trim())
+     const cells=r=>{
+       const parts=['']
+       let quote=''
+       for(const atom of r.slice(1).replace(/\|$/,'').match(/\\.|./gu)||[]){
+         if(atom==='$'||atom==='`')quote=quote===atom?'':quote||atom
+         if(atom==='|'&&!quote)parts.push('')
+         else parts[parts.length-1]+=atom
+       }
+       return parts.map(x=>x.trim())
+     }
      const [head,...rest]=rows.splice(0).filter(r=>!/^\|[\s:|-]+\|$/.test(r)).map(cells)
      body.push('<div class="tablewrap"><table class="plain"><thead><tr>'+head.map(h=>'<th>'+inline(h)+'</th>').join('')+'</tr></thead><tbody>'+
        rest.map(r=>'<tr>'+r.map(x=>'<td>'+inline(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>')
@@ -43,7 +52,7 @@ function paper(s){
      body.push(`<figure class="sketch"><img src="fig/${encodeURIComponent(name.trim())}.svg" alt="${esc(caption)}"><figcaption>${inline(caption)}</figcaption></figure>`)
      continue
    }
-   if(l)body.push(l.startsWith('$$')?box(l.slice(2).replace(/\$\$$/,'')):l.startsWith('### ')?'<h3>'+esc(l.slice(4))+'</h3>':'<p>'+inline(l)+'</p>')
+   if(l)body.push(l.startsWith('$$')?box(l.slice(2).replace(/\$\$$/,'')):l.startsWith('### ')?'<h3>'+inline(l.slice(4))+'</h3>':'<p>'+inline(l)+'</p>')
  }
  flush()
  return body.join('')
@@ -62,7 +71,7 @@ async function api(op,b={},opts={}){
  apiCall(op)
  let res,data
  try{
-   res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember',signal:opts.signal})
+   res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-MLCourse':$('meta[name=session]').content},body:JSON.stringify(b),keepalive:op==='remember'||op==='update-page'||op==='draft'&&JSON.stringify(b).length<16000,signal:opts.signal})
    data=await res.json()
  }catch(e){
    if(e.name==='AbortError'){e.logged=true;throw e}
@@ -75,7 +84,13 @@ async function api(op,b={},opts={}){
  }
  return data
 }
-function call(op,body={},c=current,opts={}){return api(op,{unit:c.unit.id,aid:c.attempt.id,...body},opts)}
+async function call(op,body={},c=current,opts={}){
+ if(['check','reflection','run','save'].includes(op)&&!await flushDraft(c)){
+   if(c.conflict)compareDraft(c)
+   throw Error('Сначала подтвердите сохранение черновика.')
+ }
+ return api(op,{unit:c.unit.id,aid:c.attempt.id,profileId:c.owner,...body},opts)
+}
 window.addEventListener('unhandledrejection',e=>{if(e.reason?.name==='AbortError')return;toast(e.reason.message);console.error(e.reason)})
 function download(name,data,type='application/json'){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
@@ -247,9 +262,10 @@ async function openDiagnosticQuiz(){
  const qs=data.questions||[],prev=data.diagnostic||course.diagnostic
  const topicBadge={python:'Python и NumPy',linalg:'Линейная алгебра',prob:'Вероятность'}
  modal('Входная диагностика · 6 вопросов',`<form id="diagForm" class="stack">
+ ${prev?.completed?`<details><summary>Предыдущая попытка · ${prev.score} из ${prev.total}</summary>${qs.map(q=>`<p>${diagInline(q.question)} — ${diagInline(q.options[prev.answers[q.id]]||'Пропущен')}</p>`).join('')}</details>`:''}
  <p class="muted">Ответьте на 6 вопросов без калькулятора. По итогам система порекомендует стартовый модуль.</p>
  ${qs.map((q,i)=>`<div class="task choice diagQ"><strong>${i+1}. <span class="diagTopicTag">${esc(q.topicTitle||topicBadge[q.topic]||'')}</span> ${diagInline(q.question)}</strong>
- <div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="diag_${esc(q.id)}" value="${j}" ${String(prev?.answers?.[q.id])===String(j)?'checked':''}><span>${diagInline(o)}</span></label>`).join('')}</div>
+ <div class="stack">${q.options.map((_,idx)=>{const j=(idx+[1,0,3,2,0,2][i%6])%q.options.length,o=q.options[j];return `<label><input type="radio" name="diag_${esc(q.id)}" value="${j}"><span>${diagInline(o)}</span></label>`}).join('')}</div>
  <div id="diagWhy_${esc(q.id)}" class="feedback" role="status"></div></div>`).join('')}
  <div id="diagOutcome" role="status"></div>
  <div class="row"><button type="submit" class="primary" id="diagSubmit">Получить рекомендацию</button><button type="button" id="diagCancel">Закрыть</button></div></form>`)
@@ -280,8 +296,8 @@ async function openDiagnosticQuiz(){
      if(whyEl){whyEl.className='feedback'+(ok?'':' bad');whyEl.innerHTML=(ok?'✓ ':'')+diagInline(res.why?.[i]||'')}
    })
    const d=res.diagnostic
-   $('#diagOutcome').innerHTML=`<div class="note"><strong>Результат: ${d.score} из ${d.total} · Рекомендовано начать с ${esc(d.recommended)}</strong><p>${esc(d.summary)}</p><div class="row"><a class="btn primary" href="#lesson/${esc(d.recommended)}">Перейти к ${esc(d.recommended)} →</a></div></div>`
-   $('#diagOutcome a')?.addEventListener('click',()=>dlg.close())
+   $('#diagOutcome').innerHTML=`<div class="note"><strong>Результат: ${d.score} из ${d.total} · Рекомендовано начать с ${esc(d.recommended)}</strong><p>${esc(d.summary)}</p><div class="row"><a class="btn primary" href="#lesson/${esc(d.recommended)}">Перейти к ${esc(d.recommended)} →</a><a href="#lesson/03.13">Матрицы</a><a href="#lesson/06.01">Вероятности</a></div></div>`
+   all('#diagOutcome a').forEach(el=>el.onclick=()=>dlg.close())
    if($('#diagCard')){$('#diagCard').innerHTML=diagCardHtml();if($('#openDiagnostic'))$('#openDiagnostic').onclick=openDiagnosticQuiz}
  }
 }
@@ -475,7 +491,7 @@ function home(){
  </div>`
  if(lastRead) $('.hero>div').insertAdjacentHTML('beforeend',`<a class="resume" href="${esc(lastRead)}">К открытому занятию ${unit(lastRead.split('/')[1]).id} ↩</a>`)
  if($('#openDiagnostic'))$('#openDiagnostic').onclick=openDiagnosticQuiz
- $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
+ $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary><p>${routeNotes[i]}</p>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
 }
 function courseMap(){
  root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><section class="panel section dagSection" id="dagMap"></section></div>`
@@ -493,7 +509,7 @@ function help(){
  root.innerHTML=`<div class="wrap">${lastRead?`<a href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<h1>Справочник</h1><div class="panel section"><h2>Работа с курсом</h2>
  <p>Основное занятие состоит из двух частей «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее». «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
  <p>В занятиях с интерактивом перед ним сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение. Подсказка стоит у первого упоминания термина на странице.</p>
- <p>Сформулируйте ответ на вопрос в конце теории и раскройте «Сверить свой ответ». Практика начинается с тренировки. Запустите пример и измените параметр или решите короткую задачу до просмотра решения. Для зачёта выполните три задания и ответьте на два вопроса. В отдельных занятиях третье задание требует запустить исправленную функцию. Вводите числа с точкой или запятой. Подсказки открываются по одной. «Проверить» даёт пояснение к одному ответу. Для записи результата нажмите «Проверить всё и сохранить результат». Внизу практики можно получить другой вариант и сохранить наблюдения для отчёта. Дополнительные занятия завершаются записью наблюдения и двумя вопросами на понимание.</p>
+ <p>Сформулируйте ответ на вопрос в конце теории и раскройте «Сверить свой ответ». Практика начинается с тренировки. Запустите пример и измените параметр или решите короткую задачу до просмотра решения. Для зачёта выполните три задания и ответьте на все вопросы занятия. В отдельных занятиях третье задание требует запустить исправленную функцию. Вводите числа с точкой или запятой. Подсказки открываются по одной. «Проверить» даёт пояснение к одному ответу. Для записи результата нажмите «Проверить всё и сохранить результат». Внизу практики можно получить другой вариант и сохранить наблюдения для отчёта. Дополнительные занятия завершаются записью наблюдения и двумя вопросами на понимание.</p>
  <p>На главной странице «Пройти диагностику» подскажет, с какого модуля начать, а «Карта курса» покажет, на какие занятия опирается каждое следующее. Все занятия открыты. Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
  <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. Свои программы можно найти в папке проекта. Меню ⚙ содержит профиль, служебный журнал и выход из сервиса. Журнал записывает действия, ответы системы, ошибки и зависания страницы без текста программ и ответов; если что-то работает не так, скачайте его там и передайте преподавателю.</p>
  <h2>Словарь</h2><input id="search" placeholder="Например, отступ" aria-label="Поиск термина"><div id="terms"></div></div>
@@ -513,7 +529,8 @@ function readLabSummary(){
 async function remember(c=current){
  if(!c||c.demo||!c.state)return
  clearTimeout(saveTimer)
- const payload={state:c.state,note:c.attempt.note}
+ if(!await flushDraft(c)){if(c.conflict)compareDraft(c);else toast('Сначала сохраните черновик.');return false}
+ const payload={state:c.state,owner:c.owner}
  if(c.unit.lab){
    const summary=readLabSummary()||c.attempt.labSummary
    if(summary)payload.summary=summary
@@ -525,20 +542,21 @@ async function remember(c=current){
  await call('remember',payload,c)
 }
 async function navigate(){
+ if(!course)return
  if(busy){toast('Остановите программу перед переходом.');history.replaceState(null,'',current.hash);return}
  let prev=current
- if(prev?.dirty&&!(await uiConfirm('Несохранённый код','В редакторе есть несохранённый код. Перейти без сохранения?','Перейти'))){history.replaceState(null,'',prev.hash);return}
+ if(prev?.dirty&&!(await uiConfirm('Несохранённый код','В редакторе есть несохранённый код. Перейти, оставив изменения в черновике?','Перейти'))){history.replaceState(null,'',prev.hash);return}
  const n=++navEpoch
  stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;capture(prev)
  restoreReading=!!(lastRead===location.hash||backlinks.get(prev?.hash)===location.hash||viewsForBack)
  viewsForBack=false
- if(prev)await remember(prev)
+ if(prev&&await remember(prev)===false){history.replaceState(null,'',prev.hash);return}
  if(navEpoch!==n)return
  let [where,key]=location.hash.slice(1).split('/')
  current=null;serial++;dlg.close();root.className='';root.replaceChildren();window.scrollTo(0,0)
  history.replaceState({visited:true},'',location.href)
  enter(location.hash||'#home')
- document.title='MLCourse · Машинное обучение'
+ document.title='ML Course · Машинное обучение'
  all('header nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(where==='lesson'||where==='chapter'||!where?'home':where)))
  if(where!=='demo'&&document.fullscreenElement)await document.exitFullscreen()
  if(where==='cases')return applied(key)
@@ -551,8 +569,8 @@ async function navigate(){
  if((where==='lesson'||where==='demo')&&unit(key))return openLesson(key,where==='demo')
  home()
 }
-window.onbeforeunload=e=>{if(current?.dirty){e.preventDefault();e.returnValue=''}}
-window.onpagehide=()=>{saveDraft(current);remember()}
+window.onbeforeunload=e=>{if(current?.pending||current?.dirty){e.preventDefault();e.returnValue=''}}
+window.onpagehide=()=>{remember().catch(()=>{})}
 let viewsForBack=false
 window.addEventListener('popstate',e=>{viewsForBack=!!e.state?.visited})
 window.onhashchange=navigate
@@ -1110,6 +1128,7 @@ function pins(c){
  const miniPlot=(sc,unitId)=>cartesian(sc,false,isIsometric(unitId))||charts(sc,false,unitId)
  const resolveScene=async(pin,isCurrent)=>{
    if(isCurrent)return c.scene
+   if(pin.archived)return null
    const key=JSON.stringify(pin.state)
    if(c.pinScenes?.has(key))return c.pinScenes.get(key)
    try{
@@ -1138,12 +1157,46 @@ function pins(c){
  $('#recover').onclick=async()=>{
    stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null
    const n=++serial,pin=c.pins[+$('#pinA').value]
+   if(pin.archived)return toast('Снимок из другой версии. Доступны исходные значения в таблице.')
    const result=await call('scene',{state:pin.state},c)
    if(c!==current||n!==serial)return
    showResult(c,result)
    if(!sameResult(pin,result))toast('Интерактив обновлён. На графике новый расчёт, в сравнении остались сохранённые числа.')
  }
  c.compare=compare;compare()
+}
+const routeNotes=[
+ 'Объект задаётся вектором признаков. Сначала измерим расстояния, затем свяжем расстояние до плоскости с шириной разделяющей полосы.',
+ 'Средний риск — средняя потеря на объектах. При логистической потере оптимизируем оценку до сигмоиды, то есть логит.',
+ 'От условной вероятности перейдём к плотности. Сначала сравним разные ковариации классов в QDA, затем общую в LDA.',
+ 'Настройки выбирайте на валидации. Для метода соседей исключайте сам проверяемый объект из кандидатов.',
+ 'Начните с признаков и цены ошибок. Затем сравните модели на одном разбиении и сохраните условия сравнения.',
+ 'Понадобятся операции NumPy по строкам и столбцам. Для каждой функции ниже указано, какую формулу стоит повторить.'
+]
+function routePrep(c){
+ const {custom,list,at}=itinerary(c)
+ if(!custom||c.demo)return ''
+ const missing=c.unit.recap.filter(r=>!list.slice(0,at).some(u=>u.id===r.id))
+ return `<details class="compact" ${missing.length?'open':''}><summary>Перед этим шагом маршрута</summary><p>${routeNotes[Number(c.hash.split('/')[2])]}</p>${missing.map(r=>line(unit(r.id))+'<p>'+inline(r.body)+'</p>').join('')}</details>`
+}
+// Stable fragment names also work when a link is reopened in another browser.
+function lessonSection(c){
+ const name=c.hash.split('/')[2]
+ const sections={'11.10':{lstm:0,gru:1},'11.11':{softmax:1,negative:2}}
+ const entries=Object.entries(sections[c.unit.id]||{})
+ const headings=all('#explanation>h3')
+ for(const [key,i] of entries){
+   if(!headings[i])continue
+   headings[i].id='part-'+key
+   if(key===name)return headings[i]
+ }
+}
+function slideActions(c){
+ const suffix=c.hash.split('/')[2]
+ const active=c.unit.slideActions.find(x=>suffix==='s'+x.slide.replace('/','-'))
+ if(!active)return ''
+ return `<section class="note" id="slideTask" tabindex="-1"><h3>${esc(active.slide)} · ${esc(active.topic)}</h3>
+ <p>${esc(active.action)}</p>${active.owner!==c.unit.id?`<a class="item" href="#lesson/${active.owner}">Место в программе · ${active.owner}</a>`:''}</section>`
 }
 function chapterText(u){
  let out='',lines=[]
@@ -1156,6 +1209,38 @@ function chapterText(u){
  flush()
  return out
 }
+function observeWidths(){
+ const selector='.mathbox,.tablewrap,.reading pre,.reading p:has(.katex),#graphic .plot-wrap,.reading .scroll'
+ let queued=false
+ function resize(){
+   queued=false
+   for(const el of all(selector)){
+     if(el.closest('dialog')||!el.isConnected)continue
+     const wide=el.clientWidth>0&&el.scrollWidth>el.clientWidth+3
+     let hint=el.previousElementSibling
+     if(!hint?.classList.contains('scrollHint'))hint=null
+     if(!wide){
+       if(hint)hint.remove()
+       if(el.classList.contains('hasScrollHint')){
+         el.classList.remove('hasScrollHint')
+         if(!el.matches('.mathbox'))el.removeAttribute('tabindex')
+       }
+     }else if(!hint){
+       el.tabIndex=0;el.classList.add('hasScrollHint')
+       const label=document.createElement('span')
+       label.className='scrollHint'
+       label.textContent='Прокрутите по горизонтали или используйте ← →'
+       el.before(label)
+     }
+   }
+ }
+ const refresh=()=>{if(!queued){queued=true;requestAnimationFrame(resize)}}
+ document.addEventListener('toggle',refresh,true)
+ window.addEventListener('resize',refresh)
+ new ResizeObserver(refresh).observe(root)
+ document.fonts.ready.then(refresh)
+}
+observeWidths()
 function placeSections(c){
  const u=c.unit
  if(c.demo)return
@@ -1168,7 +1253,16 @@ function placeSections(c){
    const button=document.createElement('button')
    button.textContent=el.id==='modelTitle'?'Интерактив':el.textContent
    button.onclick=()=>{toc.open=false;el.scrollIntoView({block:'start'});el.tabIndex=-1;el.focus({preventScroll:true})}
-   toc.append(button)
+   const deepLinks={'11.10':['lstm','gru'],'11.11':[null,'softmax','negative']}
+   const slug=deepLinks[c.unit.id]?.[all('#explanation>h3').indexOf(el)]
+   if(slug&&!itinerary(c).custom){
+     const link=document.createElement('a')
+     link.textContent=button.textContent
+     link.className='sectionLink'
+     link.href=`#lesson/${c.unit.id}/${slug}`
+     link.onclick=()=>{toc.open=false;if(c.hash===link.hash)button.onclick()}
+     toc.append(link)
+   }else toc.append(button)
  })
 }
 // Pages of a lesson. Python lives inside the practice page; demos keep a separate code page.
@@ -1199,7 +1293,7 @@ async function openLesson(key,demo=false,newTry=false){
  }
  if(current!==c)return
  const {part:m}=itinerary(c)
- document.title=key+' · '+u.title+' — MLCourse'
+ document.title=key+' · '+u.title+' — ML Course'
  const back=backlinks.get(c.hash)
  root.className=demo?(interactive?'demo':'demo staticLesson'):''
  root.innerHTML=`${directions(c)}<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
@@ -1209,7 +1303,8 @@ async function openLesson(key,demo=false,newTry=false){
  <div class="study">${demo?'':`<aside id="rail" aria-label="Занятия раздела">${rail(c)}</aside>`}<div class="reading" tabindex="-1"><div class="panel">
  <div id="theory" data-page>
  ${!demo?`<details id="localContents"><summary>Разделы занятия</summary></details>`:''}
- ${!demo&&u.recap.length?`<details class="compact"><summary>Полезно вспомнить · ${u.recap.length}</summary>${u.recap.map(d=>line(unit(d.id))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
+ ${routePrep(c)}${slideActions(c)}
+ ${!demo&&!itinerary(c).custom&&u.recap.length?`<details class="compact"><summary>Полезно вспомнить · ${u.recap.length}</summary>${u.recap.map(d=>line(unit(d.id))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
  ${u.lab?`<p class="lead">${inline(u.lead)}</p><h2>Задача</h2><p>${esc(u.lab)}</p>`:''}
  ${demo&&interactive?`<button id="reveal">Открыть объяснение</button> <button id="conceal">Скрыть ответ</button><details class="compact"><summary>Подготовка демонстрации · 3–7 мин</summary><p>Перед демонстрацией повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на обсуждение, 2–4 мин на эксперимент, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>`:''}
  <div class="paper" id="explanation" ${demo&&interactive?'hidden':''}>${chapterText(u)}
@@ -1263,13 +1358,20 @@ async function openLesson(key,demo=false,newTry=false){
    controls(c);showResult(c,result)
  }
  tasks(c);editor(c);inlineTerms()
- if($('#predict'))$('#predict').onclick=()=>predict(c)
- if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!(await uiConfirm('Новый вариант заданий','Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.','Начать')))return;await remember();stop();await openLesson(key,false,true)}
+ if($('#predict')){$('#predict').hidden=!c.scene?.poe;$('#predict').onclick=()=>predict(c)}
+ if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!(await uiConfirm('Новый вариант заданий','Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.','Начать')))return;if(await remember()===false)return;stop();await openLesson(key,false,true)}
  all('[data-tab]').forEach(x=>x.onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(!busy)switchView(x.dataset.tab)})
  all('[data-goto]').forEach(x=>x.onclick=()=>switchView(x.dataset.goto))
  goTab(newTry?'tasks':'theory')
  if(newTry)$('.intro').scrollIntoView({block:'start'})
- else resumeView(c)
+ else {
+   resumeView(c)
+   const destination=$('#slideTask')||(!c.demo&&lessonSection(c))
+   if(destination){
+     goTab('theory');destination.tabIndex=-1
+     destination.focus({preventScroll:true});destination.scrollIntoView({block:'center'})
+   }
+ }
 }
 function switchView(name){
  if(name===tab)return
@@ -1345,11 +1447,11 @@ function editor(c){
  $('#outputFolder').onclick=()=>call('folder',{job:c.job})
  $('#reload').onclick=async()=>{
     if(c.dirty&&!(await uiConfirm('Перечитать файл','Заменить изменения текстом с диска?','Заменить')))return
-    c.source=await call('source');area.value=c.source.text;update();pyEd.refresh()
+    c.source=await call('source');area.value=c.source.text;update();pyEd.refresh();saveDraft(c)
  }
  const save=async()=>{
     const src=await call('save',{text:area.value,hash:c.source.hash},c)
-    c.source=src;update()
+    c.source=src;update();saveDraft(c);await flushDraft(c)
  }
  $('#save').onclick=async()=>{await save();toast('Программа сохранена')}
  const renderOutput=(log,header,output)=>{
@@ -1446,6 +1548,8 @@ function tasks(c){
  const notes=u.lab?labReportHtml:`<section class="notes"><h3>Наблюдения</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="7" aria-label="Наблюдения"></textarea>
  ${u.route==='extra'?'<div class="row"><button class="primary" id="reflect">Завершить занятие</button></div><p id="reflectOutcome" role="status"></p>':'<button id="writeNote">Сохранить наблюдения</button>'}</section>`
  const warmup=required?`<section class="warmup"><h3>Попробуйте посчитать самостоятельно</h3>
+   ${u.warmup?`<h4>Шаг перед функцией solve</h4><p>${esc(u.warmup.guide)}</p>
+   <pre class="script">${esc(u.warmup.code)}</pre><details><summary>Проверить промежуточный результат</summary><pre class="script">${esc(u.warmup.output)}</pre></details>`:''}
    <p>${esc(u.example.story)} <strong>${esc(u.example.question)}</strong></p>
    <details class="reason"><summary>Сверить решение на этих числах</summary><p>${esc(u.example.reason)}</p><pre class="script">${esc(u.example.code)}</pre><p>Результат — ${esc(u.example.answer)}.</p></details></section>`:
    `<section class="warmup"><h3>Попробуйте в Python</h3><div id="pythonBox"></div></section>`
@@ -1456,7 +1560,7 @@ function tasks(c){
  }else{
    const commonStory=u.tasks.every(q=>q.story===u.tasks[0].story)?u.tasks[0].story:''
    $('#tasks').innerHTML=`<div class="practiceIntro"><h2>${esc(u.reading.practice)}</h2>
-   <p>${required?'Сначала потренируйтесь на примере. В третьем задании нужно дописать и запустить функцию.':'Начните с короткого расчёта в Python или сразу переходите к заданиям.'} Для зачёта выполните три задания и верно ответьте на два вопроса.</p>
+   <p>${required?'Сначала потренируйтесь на примере. В третьем задании нужно дописать и запустить функцию.':'Начните с короткого расчёта в Python или сразу переходите к заданиям.'} Для зачёта выполните все задания (${u.tasks.length}) и ответьте верно на все вопросы (${u.choices.length}).</p>
    <button id="toExercises">К самостоятельным заданиям ↓</button></div>
    ${warmup}
    <section id="exercises"><h2 tabindex="-1">Самостоятельные задания</h2>
@@ -1505,7 +1609,7 @@ function tasks(c){
        outcome.className='feedback bad';outcome.textContent=`Запишите наблюдения и выводы: сейчас ${a.note.trim().length} из 50 знаков.`
        $('#note').focus();return toast('Нужно не меньше 50 знаков в наблюдениях.')
      }
-     const r=await call('reflection',{note:a.note,summary})
+     const r=await call('reflection',{note:a.note,summary,dirty:c.dirty})
      c.attempt.phase=r.phase||3;c.attempt.labSummary=summary
      progress(c,r.progress)
      $('#labStatus').textContent='✓ Функция проверена и отчёт сохранён. Лабораторная работа освоена.'
@@ -1560,7 +1664,8 @@ function tasks(c){
      toast(err.message)
    }
  }
- if($('#writeNote'))$('#writeNote').onclick=async()=>{await remember();toast('Наблюдения сохранены')}
+ if($('#writeNote'))$('#writeNote').onclick=async()=>{if(await remember()!==false)toast('Наблюдения сохранены')}
+ $('#tasks').insertAdjacentHTML('afterbegin','<div id="draftStatus" role="status" class="compact"></div>')
  $('#tasks').addEventListener('input',()=>saveDraft(c))
  $('#tasks').addEventListener('change',()=>saveDraft(c))
  if(u.bonus?.live)bonus(c,u.bonus)
@@ -1586,7 +1691,7 @@ function tasks(c){
  async function checkAnswers(only=null){
    let answers=Object.fromEntries(u.tasks.map((q,i)=>[i,$('#answer'+i)?.value||'']))
    let picked=Object.fromEntries((u.choices||[]).map((q,i)=>[i,$(`input[name=choice${i}]:checked`)?.value]).filter(([,v])=>v!=null))
-   let r=await call(only===null?'check':'review',{answers,choices:picked,job:c.dirty?null:c.job},c)
+   let r=await call(only===null?'check':'review',{answers,choices:picked,dirty:c.dirty,job:c.dirty?null:c.job},c)
    if(current!==c)return
    ;(r.choices||[]).forEach((v,i)=>{
       if(only!==null&&only!==i+u.tasks.length)return
@@ -1637,9 +1742,9 @@ function reportBody(data){
  const caseRuns=data.caseRuns||[]
  const casesHtml=caseRuns.length?`<h2 class="section">Инженерные задачи · ${caseRuns.length}</h2><section class="panel">${table(['Дата','Набор','Тип','Итог'],caseRuns.map(r=>[date(r.created),course.cases[r.name]?.[0]||r.name,r.type==='check'?'Вопросы':(r.kind||'сравнение'),r.type==='check'?((r.verdict||[]).every(Boolean)?'Все верны':'Есть ошибки'):`Контроль ${num(r.metrics?.['Контроль'])}`]))}</section>`:''
  const diagInfo=data.diagnostic?.completed?`<p><strong>Входная диагностика:</strong> ${data.diagnostic.score} из ${data.diagnostic.total} · рекомендация ${esc(data.diagnostic.recommended)}</p>`:''
- return `<h1>Машинное обучение · отчёт</h1>${who}<p>MLCourse ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>${diagInfo}
+ return `<h1>Машинное обучение · отчёт</h1>${who}<p>ML Course ${course.version} · ${new Date().toLocaleDateString('ru-RU')} · основная программа ${n} из ${core().length}</p>${diagInfo}
  <div class="panel"><h2>Прогресс</h2>${table(['Занятие','Тема','Результат'],course.units.filter(i=>i.route==='core'||i.id in data.progress).map(i=>[i.id,i.title,status(data.progress[i.id])]))}</div>
- <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(unit(a.unit)?.title||'')}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${a.revision}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p>${summaryBlock(a)}<p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
+ <h2 class="section">Попытки · ${data.attempts.length}</h2>${data.attempts.map(a=>`<section class="panel"><h3>${a.unit} · ${esc(a.title||'Прежняя редакция')}${a.archived?' · Архив':''}</h3><small>${date(a.created)} · №${a.id} · вариант ${a.seed} · ${status(a.phase)} · версия ${esc(a.revision)}${a.accepted_job?' · Проверенная программа '+esc(a.accepted_job):''}</small><p>Уровни подсказок по пунктам　${[0,1,2].map(i=>JSON.parse(a.hints)[i]||0).join(' / ')}</p>${summaryBlock(a)}<p style="white-space:pre-wrap">${esc(a.note)}</p>${a.code?`<pre class="script">${esc(a.code)}</pre>`:""}</section>`).join('')}
  ${casesHtml}
  <h2 class="section">Сохранённые результаты</h2>${data.pins.map(p=>`<section class="panel"><h3>${p.unit} · ${esc(p.label)}</h3><p>${date(p.created)} · шаг ${p.state.t} · вариант ${p.state.seed}</p><p>${esc(Object.entries(p.state.params).map(([k,v])=>k+' = '+num(v)).join(', '))}</p>${table(['Показатель','Значение'],Object.entries(p.metrics))}${p.figure?`<div class="shot">${p.figure}</div>`:''}</section>`).join('')}`
 }
@@ -1657,9 +1762,9 @@ async function report(){
     const opt={extra:$('#also').checked,notes:$('#notesOpt').checked,code:$('#codeOpt').checked,draw:$('#drawOpt').checked}
     const raw=await api('report',{code:opt.code})
     const include=id=>opt.extra||unit(id)?.route==='core'
-    const attempts=raw.attempts.filter(a=>include(a.unit))
+    const attempts=raw.attempts.filter(a=>(a.archived?opt.extra:include(a.unit)))
     if(!opt.notes)attempts.forEach(a=>delete a.note)
-    const pins=raw.pins.filter(p=>opt.draw&&include(p.unit))
+    const pins=raw.pins.filter(p=>opt.draw&&(p.archived?opt.extra:include(p.unit)))
     const progress=Object.fromEntries(Object.entries(raw.progress).filter(([id])=>include(id)))
     const CONCURRENCY=5
     let idx=0
@@ -1667,6 +1772,7 @@ async function report(){
       while(idx<pins.length){
         if(epoch!==mine||!preview.isConnected)return
         const p=pins[idx++]
+        if(p.archived){p.figure='Архивный снимок. Приведены исходные значения.';continue}
         try{
           const s=await api('scene',{unit:p.unit,state:p.state})
           p.figure=sameResult(p,s)?charts(s,false,p.unit):'Интерактив изменился. Сохранены исходные числа без повторно рассчитанного графика.'
@@ -1686,16 +1792,16 @@ async function report(){
  $('#json').onclick=()=>download('MLCourse.json',JSON.stringify({version:course.version,...data},(k,v)=>k==='figure'?undefined:v,2))
  $('#html').onclick=async()=>{
    const css=await cssPromise
-   download('MLCourse.html',`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт MLCourse</title><style>${css}\nbody{background:#fff}main{width:min(960px,100%);margin:24px auto}</style></head><body><main class="wrap report">${body}</main></body></html>`,'text/html')
+   download('MLCourse.html',`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт ML Course</title><style>${css}\nbody{background:#fff}main{width:min(960px,100%);margin:24px auto}</style></head><body><main class="wrap report">${body}</main></body></html>`,'text/html')
  }
 }
 $('#options').onclick=async()=>{
  if(busy||current?.dirty)return toast('Закончите запуск и сохраните программу.')
  const {preview}=await api('storage'),log=await api('journal',{action:'info'}),me=course.profile||{}
- modal('MLCourse　'+course.version,`<h3>Профиль</h3><p>${esc(me.name||'Не указан')}${me.email?' · '+esc(me.email):''}　<button id="editProfile">Изменить</button></p>
+ modal('ML Course　'+course.version,`<h3>Профиль</h3><p>${esc(me.name||'Не указан')}${me.email?' · '+esc(me.email):''}　<button id="editProfile">Изменить</button></p>
  <h3>Служебный журнал · ${num(Math.round(log.bytes/1024))} КБ</h3><p>Журнал записывает переходы по курсу, действия, ответы системы, ошибки и зависания страницы. Текст программ, выводов и ответов в него не попадает. Перед отправкой проверьте содержимое файла. В нём есть имя, почта, если она указана, и локальные пути.</p>
  <div class="row"><button id="journalSave">Скачать журнал</button>${log.canOpen?'<button id="journalFolder">Открыть папку</button>':''}</div><small>${esc(log.folder)}</small>
- <h3>Данные курса</h3>${course.tray?'<p><strong>MLCourse работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
+ <h3>Данные курса</h3>${course.tray?'<p><strong>ML Course работает в области уведомлений Windows.</strong> Если закрыть вкладку, курс можно открыть двойным щелчком по значку у часов. Значок может быть под стрелкой. Правый щелчок открывает меню управления.</p>':''}<p>Рабочие файлы хранятся локально. При сбросе создаётся резервная копия базы. Программы и файлы запусков остаются на диске.</p>
  <details><summary>Предыдущие запуски · ${preview.length} · ${num(preview.reduce((s,p)=>s+p[2],0)/1024)} КБ</summary>
  ${table(['Занятие','Запуск','Байт'],preview)}<button id="clean">Очистить перечисленные журналы и копии</button></details>
  <div class="row section"><button id="clear">Сбросить прогресс</button><button id="exit">Завершить сервис</button></div>`)
@@ -1706,12 +1812,68 @@ $('#options').onclick=async()=>{
  $('#clear').onclick=async()=>{
    const word=await uiPrompt('Сброс прогресса','Введите СБРОС, чтобы обнулить учебные результаты. Профиль и служебный журнал сохранятся.','',v=>v==='СБРОС'?'':'Для подтверждения введите СБРОС','Сбросить')
    if(word!=='СБРОС')return
-   await remember();current=null;stop();const r=await api('reset',{confirm:word});course.progress={};course.caseRuns=[];course.diagnostic=null;views.clear();backlinks.clear();clearAllDrafts();lastRead=null
+   if(await remember()===false)return;current=null;stop();const r=await api('reset',{confirm:word});course.progress={};course.caseRuns=[];course.diagnostic=null;views.clear();backlinks.clear();lastRead=null
    history.replaceState(null,'','#home');await navigate();toast('Копия сохранена　'+r.backup)
  }
- $('#exit').onclick=async()=>{await remember();stop();current=null;leave();await flush();await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
+ $('#exit').onclick=async()=>{if(await remember()===false)return;stop();current=null;leave();await flush();await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
+}
+async function watchInstaller(){
+ const tab=crypto.randomUUID()
+ let preparing='',leaving=false
+ const banner=document.createElement('p')
+ banner.className='updateBanner';banner.hidden=true;banner.setAttribute('role','status')
+ document.body.append(banner)
+ const freeze=flag=>{
+   root.inert=flag;dlg.inert=flag;$('header').inert=flag
+   banner.hidden=!flag
+   banner.textContent='Сохраняем работу перед обновлением ML Course…'
+ }
+ const pulse=async()=>{
+   try{
+     if(leaving)return
+     const {request}=await api('update-page',{tab,ack:preparing})
+     if(leaving)return
+     if(!request){if(preparing)freeze(false);preparing='';return}
+     if(preparing===request)return
+     // The editor text is stored in the draft. Do not overwrite an external file.
+     const c=current
+     if(busy)return
+     // Blurring a number field may fire a final change event on this tab.
+     document.activeElement?.blur()
+     freeze(true)
+     if(!await flushDraft(c)||c!==current||c?.dirty&&(await call('source',{},c)).hash!==c.source.hash||
+         dlg.open&&dlg.querySelector('input,textarea')||
+         all('[data-case-q]').some(x=>x.type==='radio'?x.checked:x.value)){
+       freeze(false)
+       await api('update-page',{tab,ack:'conflict'})
+       return
+     }
+     const remembered=c&&!c.demo&&c.state?await remember(c):true
+     if(remembered===false||current!==c||!await flushDraft(c)||c?.conflict){
+       freeze(false)
+       await api('update-page',{tab,ack:'conflict'})
+       return
+     }
+     banner.textContent='Работа сохранена. После обновления откройте ML Course через ярлык.'
+     preparing=request
+     await api('update-page',{tab,ack:request})
+   }catch{
+     if(preparing){banner.textContent='Нет связи с курсом. После обновления откройте ML Course через ярлык.'}
+     else freeze(false)
+   }
+ }
+ await pulse()
+ let polling=false
+ setInterval(async()=>{if(!polling){polling=true;try{await pulse()}finally{polling=false}}},900)
+ window.addEventListener('pagehide',()=>{
+   leaving=true
+   if(!current?.pending&&!current?.conflict)api('update-page',{tab,leave:true}).catch(()=>{})
+   else flushDraft(current).then(ok=>{if(ok)return api('update-page',{tab,leave:true})}).catch(()=>{})
+ })
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 }
 course=await api('course')
+if(course.tray)await watchInstaller()
 showLearner()
 $('#learner').onclick=()=>profileForm(false)
 if(!course.profile?.name)await profileForm(true)
@@ -1760,117 +1922,44 @@ async function predict(c){
  let base=c.scene,controls=c.unit.controls
  const panel=$('#forecast')
  const n=c.challenge=(c.challenge||0)+1
- const keys=all('#knobs label:not([hidden]) [data-key],#moreKnobsList label:not([hidden]) [data-key]').map(el=>el.dataset.key)
- const maxStep=base.stepLimit??c.unit.steps
- const poe=base.poe||null
- const hasPoeOverride=Boolean(poe&&(poe.baseT!=null||poe.baseParams!=null||poe.targetT!=null))
- if(!keys.length&&!maxStep&&!hasPoeOverride){
-   panel.innerHTML='<p class="muted">Нет доступных настроек или шагов для прогноза.</p>'
-   return toast('Нет доступных настроек или шагов для прогноза.')
+ if(!base.poe){panel.textContent='Для этой темы используйте вопросы в практике.';return}
+ panel.innerHTML='<p>Готовим фиксированный пример…</p>'
+ const {before:beforeScene,after:future}=await call('forecast',{},c)
+ if(!panel.isConnected||n!==c.challenge||base!==c.scene)return
+ const poe=beforeScene.poe
+ const name=poe.metric
+ const param=poe.targetParam
+ const spec=controls[param]
+ const display=scene=>{
+   if(!param)return 'кадр '+scene.state.t
+   const value=scene.state.params[param]
+   return spec.length===3?esc(spec[2][value]):num(value)
  }
- const syncSweepForT=(st,sceneRef,nextT)=>{
-   if(c.unit.sweep){
-     const sp=controls[c.unit.sweep],pos=c.unit.descending?c.unit.steps-nextT:nextT
-     st.params[c.unit.sweep]=+(sp[2]+pos*sp[4]).toFixed(9)
-   }
-   if(sceneRef?.sweepValues){
-     st.params[sceneRef.sweepValues.key]=sceneRef.sweepValues.values[Math.min(nextT,sceneRef.sweepValues.values.length-1)]
-   }
- }
- const beforeState=structuredClone(base.state)
- if(poe){
-   if(poe.baseParams!=null){
-     for(const [pk,pv] of Object.entries(poe.baseParams)){
-       if(pk in beforeState.params)beforeState.params[pk]=pv
-     }
-     if(c.unit.sweep&&c.unit.sweep in poe.baseParams){
-       const sp=controls[c.unit.sweep],pos=Math.round((beforeState.params[c.unit.sweep]-sp[2])/sp[4])
-       beforeState.t=c.unit.descending?c.unit.steps-pos:pos
-     }
-   }
-   if(poe.baseT!=null){
-     const bt=Math.min(c.unit.steps??maxStep,Math.max(0,poe.baseT))
-     beforeState.t=bt
-     syncSweepForT(beforeState,base,bt)
-   }
- }
- let beforeScene=base
- if(JSON.stringify(beforeState)!==JSON.stringify(base.state)){
-   panel.innerHTML='<p>Вычисляем сценарий…</p>'
-   beforeScene=await call('scene',{state:beforeState},c)
-   if(!panel.isConnected||n!==c.challenge)return
- }
- const metrics=Object.keys(beforeScene.metrics).filter(k=>Number.isFinite(beforeScene.metrics[k]))
- if(!metrics.length)return toast('Выберите исходные настройки интерактива.')
- const state=structuredClone(beforeScene.state)
- const afterMaxStep=beforeScene.stepLimit??c.unit.steps
- let promptText
- const lockedKeys=locked[c.unit.id]||[]
- if(poe&&poe.targetParam&&controls[poe.targetParam]&&!lockedKeys.includes(poe.targetParam)){
-   const key=poe.targetParam,spec=controls[key],x=state.params[key]
-   const isMenu=spec.length===3
-   let v
-   if(poe.targetValue!=null&&poe.targetValue!==x){
-     v=poe.targetValue
-   }else if(isMenu){
-     const dir=poe.direction==='down'?-1:1
-     v=(x+dir+spec[2].length)%spec[2].length
-   }else{
-     const [,,lo,hi,step]=spec,dir=poe.direction==='down'?-1:1
-     const spanSteps=Math.max(1,Math.round((hi-lo)/step))
-     const delta=Math.max(1,Math.round(spanSteps/5))*step
-     const snap=z=>+(lo+step*Math.round((Math.min(hi,Math.max(lo,z))-lo)/step)).toFixed(9)
-     v=snap(x+dir*delta)
-     if(v===x)v=snap(x-dir*delta)
-     if(v===x)v=x===lo?hi:lo
-   }
-   state.params[key]=v
-   if(c.unit.sweep===key){
-     const [,,lo,,step]=spec,pos=Math.round((v-lo)/step)
-     state.t=c.unit.descending?c.unit.steps-pos:pos
-   }
-   if(poe.targetT!=null){
-     const tt=Math.min(c.unit.steps??afterMaxStep,Math.max(0,poe.targetT))
-     state.t=tt
-     if(c.unit.sweep!==key)syncSweepForT(state,beforeScene,tt)
-   }
-   const display=z=>isMenu?esc(spec[2][z]):num(z)
-   promptText=`Изменим «${esc(spec[0])}» с ${display(x)} на ${display(v)}.`
- }else if((poe&&!poe.targetParam&&(poe.targetT!=null||afterMaxStep>0))||(!keys.length&&afterMaxStep>0)){
-   const nextT=poe?.targetT!=null?Math.min(c.unit.steps??afterMaxStep,Math.max(0,poe.targetT)):(state.t<afterMaxStep?state.t+1:0)
-   state.t=nextT
-   syncSweepForT(state,beforeScene,nextT)
-   promptText=`Перейдём с шага ${beforeScene.state.t} на шаг ${nextT}.`
- }else if(keys.length){
-   let pick=(n+c.attempt.seed)%keys.length,key=keys[pick],spec=controls[key],x=state.params[key]
-   const isMenu=spec.length===3
-   let vals=isMenu?spec[2].map((s,i)=>i):[spec[2],spec[3],spec[1]]
-   const others=vals.filter(v=>v!==x)
-   if(!others.length)return
-   const v=state.params[key]=others[n%others.length]
-   const display=z=>isMenu?esc(spec[2][z]):num(z)
-   promptText=`Изменим «${esc(spec[0])}» с ${display(x)} на ${display(v)}.`
- }
- panel.innerHTML='<p>Вычисляем сценарий…</p>'
- const future=await call('scene',{state},c)
- if(!panel.isConnected||n!==c.challenge)return
- const usable=metrics.filter(k=>Number.isFinite(future.metrics[k]))
- const changes=usable.filter(k=>num(beforeScene.metrics[k])!==num(future.metrics[k]))
- const pool=(changes.length&&n%4!==0)?changes:usable
- if(!pool.length){panel.textContent='Измените настройки и попробуйте ещё раз.';return}
- const name=(poe?.metric&&usable.includes(poe.metric))?poe.metric:pool[n%pool.length]
+ const promptText=`${param?'«'+esc(spec[0])+'»':'Переход'} · ${display(beforeScene)} → ${display(future)}`
  const before=beforeScene.metrics[name],after=future.metrics[name]
  const options=['Уменьшится','Сохранится','Увеличится']
- const good=num(before)===num(after)?1:after>before?2:0
- const questionText=(poe?.question&&name===poe.metric)?esc(poe.question):`Как изменится «${esc(name)}» относительно ${num(before)}?`
- panel.innerHTML=`<div class="note" id="poeCard"><div class="poeStep">Шаг 1 из 3 · Прогноз</div><p>${promptText} ${questionText}</p>
+ const direction=(a,b)=>num(a)===num(b)?1:b>a?2:0
+ const good=direction(before,after)
+ const second=poe.secondMetric
+ const secondBefore=beforeScene.metrics[second],secondAfter=future.metrics[second]
+ const original=base
+ showResult(c,beforeScene)
+ base=c.scene
+ panel.innerHTML=`<div class="note" id="poeCard"><div class="poeStep">Шаг 1 из 3 · Прогноз</div>
+ <p>Фиксированный пример. ${promptText}. ${esc(poe.question)}</p>
+ ${second?`<label>${esc(second)} · сейчас ${num(secondBefore)} <select id="secondPrediction"><option value="">Выберите прогноз</option>${options.map((v,i)=>`<option value="${i}">${v}</option>`).join('')}</select></label>`:''}
+ <p>${esc(name)} · сейчас ${num(before)}. Как изменится показатель?</p>
  <div class="row">${options.map((v,i)=>`<button type="button" data-v="${i}">${v}</button>`).join('')}</div><div id="judgement"></div></div>`
  panel.querySelectorAll('button[data-v]').forEach(el=>el.onclick=async()=>{
     if(base!==c.scene)return toast('Условия изменились. Запросите новый прогноз.')
+    const choice=$('#secondPrediction')
+    if(choice&&choice.value===''){choice.focus();return toast('Выберите прогноз по числу ошибок.')}
+    if(choice)choice.disabled=true
+    const secondOK=!choice||+choice.value===direction(secondBefore,secondAfter)
     panel.querySelectorAll('button[data-v]').forEach(btn=>btn.disabled=true)
-    const right=+el.dataset.v===good
+    const right=+el.dataset.v===good&&secondOK
     stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;serial++
-    c.undo.push(base.state);$('#undo').disabled=false
+    c.undo.push(original.state);$('#undo').disabled=false
     c.pinScenes?.set(JSON.stringify(beforeScene.state),beforeScene)
     c.pinScenes?.set(JSON.stringify(future.state),future)
     if(c.demo)c.pins.unshift({state:structuredClone(beforeScene.state),label:'До прогноза',metrics:beforeScene.metrics})
@@ -1886,7 +1975,7 @@ async function predict(c){
     const correctExplain=(poe?.explain?.length===3&&poe.correctExplain!=null)?poe.correctExplain:(good===1?1:0)
     const whyText=poe?.why||`Показатель «${name}» ${options[good].toLowerCase()}: с ${num(before)} до ${num(after)}.`
     $('#judgement').innerHTML=`<div class="poeStep" style="margin-top:10px">Шаг 2 из 3 · Наблюдение</div>
-    <p><b>${right?'Прогноз совпал.':'Сверьте с расчётом.'}</b> ${options[good]}: было ${num(before)}, стало ${num(after)}${Math.abs(diff)>1e-12?` (Δ ${sign}${num(Math.abs(diff))})`:''}. Исходное состояние сохранено в «До прогноза».</p>
+    <p><b>${right?'Прогноз совпал.':'Сверьте с расчётом.'}</b> ${esc(name)} · ${options[good]}: было ${num(before)}, стало ${num(after)}${Math.abs(diff)>1e-12?` (Δ ${sign}${num(Math.abs(diff))})`:''}. ${second?esc(second)+" · "+num(secondBefore)+" → "+num(secondAfter)+(secondOK?" ✓. ":" — сверьте ответ. "):""}Исходное состояние сохранено в «До прогноза».</p>
     <div class="poeStep">Шаг 3 из 3 · Объяснение</div><p>Выберите точную причину такого изменения:</p>
     <div class="poeExplain">${explainList.map((txt,idx)=>`<button type="button" data-explain="${idx}">${esc(txt)}</button>`).join('')}</div>
     <div id="explainOutcome"></div>`
@@ -2080,44 +2169,87 @@ function contents(c){
     const pages=hits.length?`<details class="chapter" ${pos?'open':''}><summary>Слайды · ${hits.length}</summary>${hits.map(([page,[study,topic,shown,owner]])=>{
        const u=unit(study==='-'?owner:study)
        const tags=[shown?'':'скрытый',study==='-'?'без отдельного разбора':'',u.route==='extra'?'дополнение':''].filter(Boolean)
-       return `<a class="item" href="#${mode}/${u.id}"><span class="num">${page}</span><span>${esc(topic)}<br><small>${esc(u.title)}${tags.length?' · '+tags.join(' · '):''}</small></span><b>${u.id}</b></a>`
+       return `<a class="item" href="#${mode}/${u.id}${course.slideActions.includes(page)?'/s'+page.replace('/','-'):''}"><span class="num">${page}</span><span>${esc(topic)}<br><small>${esc(u.title)}${tags.length?' · '+tags.join(' · '):''}</small></span><b>${u.id}</b></a>`
     }).join('')}</details>`:''
     $('#found').innerHTML=((custom&&!q?html(list,title,true,true):'')+sections.map(s=>html(group(s),s+' · '+group(s)[0].module,!custom&&s===part)).join('')+pages)||'<p>Совпадений нет.</p>'
     all('#found a').forEach(a=>a.onclick=()=>{
-       if(!c.demo&&a.hash!==c.hash&&unit(a.hash.split('/')[1]).route!==c.unit.route)backlinks.set(a.hash,c.hash)
+       if(!c.demo&&a.hash!==c.hash)backlinks.set(a.hash,c.hash)
        dlg.close()
     })
  }
  input.oninput();input.focus()
 }
+function draftStatus(c,message,action){
+ if(c!==current)return
+ const el=$('#draftStatus')
+ if(!el)return
+ el.textContent=message
+ if(action){
+   const b=document.createElement('button')
+   b.textContent='Разобраться';b.onclick=action;el.append(' ',b)
+ }
+}
+function compareDraft(c){
+ modal('Две версии черновика',`<p>Прежде чем перечитать изменения, скопируйте нужные данные из своей версии.</p>
+ <label>Моя версия<textarea id="mine" rows="6" readonly></textarea></label>
+ <label>Сохранённая версия<textarea id="theirs" rows="6" readonly></textarea></label>
+ <div class="row"><button id="copyDraft">Скопировать свою</button><button id="readDraft">Перечитать сохранённую</button></div>`)
+ $('#mine').value=JSON.stringify(c.pending,null,2);$('#theirs').value=JSON.stringify(c.conflict.draft,null,2)
+ $('#copyDraft').onclick=async()=>{await navigator.clipboard.writeText($('#mine').value);toast('Скопировано')}
+ $('#readDraft').onclick=async()=>{
+   if(c.conflict.file){
+     const result=await call('draft',{draft:{...c.draft,editor:undefined},owner:c.owner,version:c.version},c)
+     if(result.conflict){c.conflict=result;return compareDraft(c)}
+   }
+   sessionStorage.removeItem(draftKey(c));c.pending=null;c.conflict=null;c.dirty=false
+   dlg.close();views.delete(c.attempt.id);openLesson(c.unit.id)
+ }
+}
 function saveDraft(c){
- if(!c||c.demo||!c.attempt?.id)return
+ if(c!==current||!c?.owner||!c.attempt?.id||!$('#note'))return
  const answers=Object.fromEntries(all('#tasks input[id^=answer]').map(el=>[el.id,el.value]))
  const picks=all('#tasks input[type=radio]:checked').map(el=>[el.name,el.value])
- const noteEl=$('#note')
- const labSummary=c.unit.lab?readLabSummary():null
- try{
-   localStorage.setItem(draftKey(c.attempt.id),JSON.stringify({answers,picks,note:noteEl?noteEl.value:undefined,labSummary}))
- }catch{}
+ const draft={answers,picks,note:$('#note').value,labSummary:c.unit.lab?readLabSummary():null}
+ if(c.dirty)draft.editor={text:$('#source').value,base:c.source.hash}
+ // A delayed change event on blur must not replace a more recent draft from another tab.
+ if(!c.pending&&JSON.stringify(draft)===JSON.stringify(c.draft))return
+ c.pending=draft
+ try{sessionStorage.setItem(draftKey(c),JSON.stringify({version:c.version,draft}))}catch{}
+ if(c.conflict)return
+ draftStatus(c,'Сохраняем черновик…')
+ clearTimeout(c.draftTimer);c.draftTimer=setTimeout(()=>flushDraft(c),300)
 }
-function loadDraft(aid){
- if(!aid)return null
- try{
-   const raw=localStorage.getItem(draftKey(aid))
-   return raw?JSON.parse(raw):null
- }catch{return null}
-}
-function clearAllDrafts(){
- try{
-   for(let i=localStorage.length-1;i>=0;i--){
-     const k=localStorage.key(i)
-     if(k&&k.startsWith('mlcourse.draft.'))localStorage.removeItem(k)
+async function flushDraft(c){
+ if(!c?.owner)return true
+ clearTimeout(c.draftTimer)
+ if(c.writing)return c.writing
+ c.writing=(async()=>{
+   try{
+     while(c.pending&&!c.conflict){
+       const draft=c.pending
+       const r=await call('draft',{draft,version:c.version,owner:c.owner},c)
+       if(r.conflict){
+         c.conflict=r
+         draftStatus(c,'Есть изменения в другой вкладке.',()=>compareDraft(c))
+         break
+       }
+       c.version=r.version;c.draft=draft
+       if(c.pending===draft){
+          c.pending=null
+          try{sessionStorage.removeItem(draftKey(c))}catch{}
+          draftStatus(c,'Черновик сохранён в профиле')
+       }
+     }
+     return !c.pending
+   }catch{
+     draftStatus(c,'Черновик не сохранён. Проверьте соединение.',()=>flushDraft(c))
+     return false
    }
- }catch{}
+ })()
+ try{return await c.writing}finally{c.writing=null}
 }
 function capture(c){
  if(c?.demo||!c?.state||c!==current)return
- saveDraft(c)
  const answers=Object.fromEntries(all('#tasks input[id^=answer]').map(el=>[el.id,el.value]))
  const illustrations=all('.mathExplore input').map(el=>el.value)
  views.set(c.attempt.id,{positions:c.positions,picks:all('#tasks input[type=radio]:checked').map(el=>[el.name,el.value]),illustration:illustrations[0],illustrations,answers,tab,y:scrollY,job:c.job,open:all('.reading details').map(d=>d.open)})
@@ -2125,11 +2257,30 @@ function capture(c){
 function resumeView(c){
  if(c.demo)return
  const v=views.get(c.attempt.id)
- const draft=loadDraft(c.attempt.id)
- const src=v||draft
+ let draft=c.draft||{}
+ try{
+   const unsent=JSON.parse(sessionStorage.getItem(draftKey(c))||'null')
+   if(unsent){
+     c.pending=unsent.draft
+     if(unsent.version!==c.version){
+       c.conflict={draft};draftStatus(c,'Осталась несохранённая версия.',()=>compareDraft(c))
+     }else draft=c.pending
+     if(!c.conflict)draftStatus(c,'Черновик ожидает сохранения.',()=>flushDraft(c))
+   }
+ }catch{}
+ if(draft.editor&&$('#source')){
+   if(draft.editor.base===c.source.hash){
+     $('#source').value=draft.editor.text;c.dirty=draft.editor.text!==c.source.text;c.pyEditor.refresh()
+     if(c.dirty)$('#file').textContent='Восстановлен черновик · '+c.source.path
+   }else if(draft.editor.text!==c.source.text){
+     c.pending=draft;c.conflict={draft:{editor:c.source.text},file:true}
+     draftStatus(c,'Файл изменился вне курса.',()=>compareDraft(c))
+   }
+ }
+ const src=draft
  lastRead=c.hash
  if(!src)return
- for(const [id,value] of Object.entries(src.answers||{}))if($('#'+id))$('#'+id).value=value
+ for(const [id,value] of Object.entries(src.answers||{}))if(/^answer\d+$/.test(id)&&$('#'+id))$('#'+id).value=value
  if(v)c.positions=v.positions
  for(const [name,value] of (src.picks||[])){const el=all('#tasks input[type=radio]').find(el=>el.name===name&&el.value===value);if(el)el.checked=true}
  if(draft?.labSummary){

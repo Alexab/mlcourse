@@ -162,7 +162,7 @@ def gradient(rng,t,e,eta,depth,frac,kind,search):
         if i<t:f+=eta*alpha*b
     loss=np.mean(np.logaddexp(0,f)-f*y) if kind else .5*(r@r)/len(x)
     return scene('Поправка к текущей функции','Точки — ответы y. При отборе части данных кольцами показана подвыборка для следующего дерева. MSE приближения — средний квадрат отклонения b от антиградиента по всем точкам. '+('Поправка относится к логиту F. Прогноз показан в шкале вероятности.' if kind else 'Прогноз равен F.'),
-        rf'F_{{{t+1}}}=F_{{{t}}}+{eta}\cdot{alpha:.3g}\,b_{{{t+1}}}',{'Потеря':loss,'α_t':alpha,'MSE приближения':np.mean((r-b)**2),'В подвыборке':len(idx)},
+        rf'F_{{{t+1}}}=F_{{{t}}}+{eta}\cdot{alpha:.3g}\,b_{{{t+1}}}',{'−g при y=1, F=0':1-expit(0) if kind else 1.,'Потеря':loss,'α_t':alpha,'MSE приближения':np.mean((r-b)**2),'В подвыборке':len(idx)},
         ['x','y','F','−g','b','Новый F','Прогноз','После шага'],zip(x,y,f,r,b,f+eta*alpha*b,p,expit(f+eta*alpha*b) if kind else f+eta*alpha*b),points=np.c_[x,y,np.zeros(len(y))],pointRadius=3.2,emphasis=np.isin(np.arange(len(y)),idx).astype(int) if frac<1 else None,
         lines=[curve('Прогноз',x,p),curve('Антиградиент',x,r),curve('Поправка b',x,b),curve('После шага',x,expit(f+eta*alpha*b) if kind else f+eta*alpha*b)])
 
@@ -171,20 +171,18 @@ def gradient(rng,t,e,eta,depth,frac,kind,search):
 def bias(rng,t,e,d,sigma):
     x=np.linspace(-1,1,24);u=np.linspace(-1,1,61)
     Y=np.sin(4*u)
-    fits=np.array([np.polynomial.Polynomial.fit(x,np.sin(4*x)+rng.normal(0,sigma,len(x)),d)(u) for _ in range(25)])
-    a=np.mean((fits.mean(0)-Y)**2);v=fits.var(0).mean()
-    # bias and variance for every degree on the same repeated samples
-    r2=np.random.default_rng(0)
-    samples=[np.sin(4*x)+r2.normal(0,sigma,len(x)) for _ in range(40)]
+    samples=[np.sin(4*x)+rng.normal(0,sigma,len(x)) for _ in range(25)]
     degs=np.arange(1,10)
     B,V=[],[]
     for dd in degs:
         F=np.array([np.polynomial.Polynomial.fit(x,yy,dd)(u) for yy in samples])
+        if dd==d:fits=F
         B.append(np.mean((F.mean(0)-Y)**2));V.append(F.var(0).mean())
+    a,v=B[d-1],V[d-1]
     B,V=np.array(B),np.array(V)
     return scene('Одно правило на разных выборках','Ожидаемая ошибка квадратичной потери на новой зашумлённой точке раскладывается на три части. Здесь средние оценены по 25 независимым обучениям.',
         r'\mathrm{MSE}=\mathrm{bias}^2+\mathrm{variance}+\sigma^2',
-        {'Смещение²':a,'Разброс':v,'Шум²':sigma**2,'Сумма':a+v+sigma**2},
+        {'Смещение²':a,'Разброс':v,'Шум²':sigma**2,'Сумма':a+v+sigma**2,'Прямой расчёт':np.mean((fits-Y)**2)+sigma**2},
         bounds=[-1.08,1.08,1.1*min(-1.,fits.min()),1.1*max(1.,fits.max())],
         lines=[curve('Истина',u,Y),curve('Средняя',u,fits.mean(0)),curve('Попытка',u,fits[t])],
         comparison=dict(title='Смещение² и разброс от степени модели',axes=['Степень','Ошибка'],cursor=d,

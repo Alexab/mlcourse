@@ -39,7 +39,7 @@ namespace MLCourse.Setup
         {
             var lines = new List<string> { Environment.OSVersion.VersionString + " x64",
                 lite ? "Lite · проверка пакетов по SHA-256" : "Offline · все зависимости в комплекте" };
-            if (Existing != null) lines.Add("MLCourse " + Existing.Version + "  " + Existing.ProgramDir);
+            if (Existing != null) lines.Add("ML Course " + Existing.Version + "  " + Existing.ProgramDir);
             foreach (var p in Found)
             {
                 lines.Add(p.Title + "  (" + p.Source + ")");

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mlcourse"
 dynamic = ["version"]
-description = "MLCourse · Интерактивный курс машинного обучения"
+description = "ML Course · Интерактивный курс машинного обучения"
 readme = "README.md"
 requires-python = ">=3.10,<3.14"
 dependencies = ["tomli>=2; python_version < '3.11'","numpy>=1.26,<3","scipy>=1.13,<2","scikit-learn>=1.7,<1.8","pandas>=2.2,<3","matplotlib>=3.9,<4","Markdown>=3.7,<4"]

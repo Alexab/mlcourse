@@ -8,7 +8,10 @@ from difflib import SequenceMatcher
 from pathlib import Path
 import re
 import sys
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib
 import xml.etree.ElementTree as ET
 
 if __package__ in ('', None):

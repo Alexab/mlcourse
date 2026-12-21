@@ -210,13 +210,13 @@ export function buildCartesianParts(s,edit=false,isometric=false){
  if(!s.diagram){
    for(const v of (s.axes?.[0]==='Степень полинома'?[1,2,3,4,5,6,7,8,9,10,11,12]:ticks(x0,x1))){
      const x=X(v)
-     gridLayer+=path(`M${x} ${top}V${bottom}`,'#28463e21')+text(x,bottom+18,num(v))
+     gridLayer+=path(`M${x} ${top}V${bottom}`,'#28463e21')+text(x,bottom+23,num(v))
    }
    for(const v of ticks(y0,y1)){
      const y=Y(v)
      gridLayer+=path(`M${left} ${y}H${right}`,'#28463e21')+text(left-5,y+4,num(v),{'text-anchor':'end','font-size':12})
    }
-   if(s.axes)gridLayer+=text(left,13,s.axes[1]+' ↑',{'text-anchor':'start','font-weight':600})+text(right,bottom+38,s.axes[0]+' →',{'text-anchor':'end','font-weight':600})
+   if(s.axes)gridLayer+=text(left,17,s.axes[1]+' ↑',{'text-anchor':'start','font-weight':600})+text(right,bottom+43,s.axes[0]+' →',{'text-anchor':'end','font-weight':600})
    if(x0<0&&x1>0)gridLayer+=path(`M${X(0)} ${top}V${bottom}`)
    if(y0<0&&y1>0)gridLayer+=path(`M${left} ${Y(0)}H${right}`)
  }
@@ -321,7 +321,7 @@ export function buildCartesianParts(s,edit=false,isometric=false){
  else if(s.clusterMode&&s.centers)legend+=s.centers.map((_,j)=>`<span><i class="swatch" style="background:${color(j)}"></i>Группа ${j+1}</span>`).join('')
  else if(edit&&!s.regression)legend+=' <span>● A　■ B</span>'
  const hasDirectDrag=Boolean(edit||s.focusParam||s.cursorParam||s.radiusParam||s.lineHandles||s.pointDragParams||s.clickStart)
- const h=s.axes?341:323
+ const h=s.axes?345:323
  const trim=isometric?Math.max(0,Math.min(left-55,600-right-30)):0
  const viewBox=`${trim} 0 ${600-2*trim} ${h}`
  const boundsArr=[x0,x1,y0,y1,left,width,bottom,height]
@@ -439,7 +439,7 @@ function buildBlocks(s,edit,key,angle){
    if(insetParts)blocks.push({id:'inset',kind:'cartesian',slot:'inset',heading:'Покрытие правил · n по горизонтали, p по вертикали',parts:insetParts})
  }
  if(s.comparison){
-   const compParts=buildCartesianParts(s.comparison,false,!!s.clusterMode)
+   const compParts=buildCartesianParts(s.comparison,false,!!s.clusterMode&&!s.comparison.axes)
    if(compParts)blocks.push({id:'comparison',kind:'cartesian',slot:'comparison',heading:s.comparison.title,parts:compParts})
  }
  if(s.distances)blocks.push({id:'distances',kind:'html',html:'<h3>Расстояния между текущими группами</h3>'+matrix(s.distances.values,null,s.distances.axes)})

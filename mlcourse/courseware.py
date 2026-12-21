@@ -23,11 +23,13 @@ UNITS = {u['id']:u for u in tomllib.loads((ROOT/'catalog.toml').read_text(encodi
 ROUTES = {
     'Геометрия':'02.01 02.02 03.05 04.01 04.04 07.01 07.02 07.04 07.05',
     'Оптимизация':'01.04 03.01 03.02 03.03 03.04 03.08 03.11 04.02 04.03 08.05 11.03',
-    'Вероятности':'06.01 X.11 06.02 06.03 06.04 03.08 X.04 06.06 06.08 06.07 06.09',
+    'Вероятности':'06.01 X.11 06.02 06.03 06.04 03.08 X.04 06.06 06.07 06.08 06.09',
     'Обобщение':'01.05 01.06 02.03 03.11 05.06 05.07 05.08 08.07 08.08 11.04',
-    'Инженерные задачи':'01.08 01.02 01.07 03.10 05.01 06.02 06.09 08.08 P.08',
+    'Инженерные задачи':'01.02 01.07 01.08 03.10 05.01 06.02 06.09 08.08 P.08',
     'Реализация с нуля':'P.02 P.03 P.06 P.07 P.10 P.11 P.12',
 }
+SLIDE_ACTIONS=json.loads((ROOT/'slide_actions.json').read_text(encoding='utf8'))
+WARMUPS=json.loads((ROOT/'warmups.json').read_text(encoding='utf8'))
 READING=json.loads((ROOT/'reading.json').read_text(encoding='utf8'))
 DETAILS=json.loads((ROOT/'details.json').read_text(encoding='utf8'))
 WIDGETS=json.loads((ROOT/'widgets.json').read_text(encoding='utf8'))
@@ -176,10 +178,32 @@ def model(key):
     return MODELS[LAB_MAP.get(key,key)]
 
 
+def assessment_id(key):
+    """Keep mathematical expressions intact, ignore prose spacing and final punctuation."""
+    def prose(text):
+        return ' '.join(text.split()).rstrip(' .!?…')
+    parts=[]
+    if key in problems.BANK:
+        story,items=problems.BANK[key]
+        parts.append(('generator-4',key in problems.CODE,prose(story),
+                      [(prose(task),expression,extra) for task,expression,hint,*extra in items]))
+    if key in choices.BANK:
+        parts.append([(prose(question),[(prose(text),ok) for text,ok,why in options])
+                      for question,options in choices.BANK[key]])
+    if key in LABS:
+        lab=LABS[key]
+        parts.append((prose(lab['description']),lab['starter'],lab['checks']))
+    return hashlib.sha256(repr(parts).encode()).hexdigest()[:16]
+
+
+# Map the first content fingerprints to already issued attempt revisions.
+ISSUED=json.loads((ROOT/'issued.json').read_text(encoding='utf8'))
+
+
 def revision(key):
-    if key in problems.BANK:return problems.version(key)+('-'+choices.version(key) if key in choices.BANK else '')
-    if key in LABS:return hashlib.sha256(repr(LABS[key]).encode()).hexdigest()[:12]
-    return 'reflection-1'+('-'+choices.version(key) if key in choices.BANK else '')
+    current=assessment_id(key)
+    saved=ISSUED.get(key)
+    return saved[1] if saved and saved[0]==current else 'assessment-'+current
 
 
 def questions(key,seed):
@@ -227,8 +251,10 @@ def lesson(key,seed):
     ex=None
     if key in problems.BANK:
         ex=problems.problem(key,seed,0,example=True)[0]
-    return dict(**unit,lead=LEADS[key],body=text,reading=READING[key],blocks=blocks(key,text),recap=[dict(id=k,body=READING[k]['result'].split('. ')[0].rstrip('.')+'.') for k in unit['requires']],details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
-                engine=m.calc.__name__,steps=m.steps,sweep=m.sweep,descending=m.descending,controls=m.controls,editable=m.editable,example=ex,
+    links=[dict(slide=p,topic=SLIDE_INDEX[p][1],owner=SLIDE_INDEX[p][3],action=v)
+           for p,v in SLIDE_ACTIONS.items() if SLIDE_INDEX[p][0]==key]
+    return dict(**unit,slideActions=links,lead=LEADS[key],body=text,reading=READING[key],blocks=blocks(key,text),recap=[dict(id=k,body=READING[k]['result'].split('. ')[0].rstrip('.')+'.') for k in unit['requires']],details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
+                engine=m.calc.__name__,steps=m.steps,sweep=m.sweep,descending=m.descending,controls=m.controls,editable=m.editable,example=ex,warmup=WARMUPS.get(key),
                 tasks=questions(key,seed),choices=choices.public(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
 
 

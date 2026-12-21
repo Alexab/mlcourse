@@ -81,7 +81,7 @@ def em_steps(rng,t,e,form):
     lab=g.argmax(1)
     return scene('EM-алгоритм по шагам','120 объектов из двух нормальных кластеров разной формы. Цвет — кластер с наибольшим g_iy, линии — эллипсы компонент. Шаг — номер итерации.',
         r'g_{iy}=\frac{w_yp_y(x_i)}{\sum_zw_zp_z(x_i)},\quad w_y=\frac1\ell\sum_ig_{iy}',
-        {'Итерация':it,'log L':ll,'w₁':w[0],'ARI EM':adjusted_rand_score(y,lab),'ARI k-средних':adjusted_rand_score(y,km),'Неуверенных (g от 0,2 до 0,8)':int(((g[:,0]>.2)&(g[:,0]<.8)).sum())},
+        {'g₁ первой точки':g[0,0],'Итерация':it,'log L':ll,'w₁':w[0],'ARI EM':adjusted_rand_score(y,lab),'ARI k-средних':adjusted_rand_score(y,km),'Неуверенных (g от 0,2 до 0,8)':int(((g[:,0]>.2)&(g[:,0]<.8)).sum())},
         ['Кластер','w','μ₁','μ₂','σ₁²','σ₁₂','σ₂²'],[[j+1,w[j],*mu[j],cov[j,0,0],cov[j,0,1],cov[j,1,1]] for j in range(2)],
         points=np.c_[x,lab],lines=lines,centers=mu,bounds=[-6,5,-4.5,4],clusterMode=True,originalLabels=y,
         comparison=dict(title='Логарифм правдоподобия по итерациям',axes=['Итерация','log L'],cursor=it,lines=[curve('log L',EM_STEPS,[path[i][4] for i in EM_STEPS])]),
@@ -184,7 +184,7 @@ def kohonen(rng,t,e,mode,eta):
     dead=int((wins==0).sum()) if steps else None
     return scene('Сеть и карта Кохонена','400 объектов в изогнутой полосе. Объекты подаются по одному. Кресты — центры w_m. В режиме карты линии соединяют соседей по сетке 5 × 5.',
         [r'w_m:=w_m+\eta(x_i-w_m)[a(x_i)=m]',r'w_m:=w_m+\eta(x_i-w_m)K(\rho(x_i,w_m))',r'w_m:=w_m+\eta(x_i-w_m)K(r(m,a(x_i)))'][mode],
-        {'Объектов подано':steps,'Q (сглаженное)':Q,'Ни разу не победили':dead},
+        {'Среднее расстояние до победителя':cdist(x,w).min(axis=1).mean(),'Объектов подано':steps,'Q (сглаженное)':Q,'Ни разу не победили':dead},
         ['Центр','Побед','x','y'],[[j+1,wins[j],*w[j]] for j in range(len(w))],
         points=np.c_[x,lab if mode<2 else np.zeros(len(x),int)],centers=w,lines=lines,bounds=[-2.4,2.4,-2.2,2.2],
         caption=['Подаём объекты',f'Подано {steps}. '+['WTA двигает только победителя: часть центров может так и не победить.','WTM сдвигает все центры с весом ядра от расстояния.','Карта сдвигает соседей победителя по сетке и растягивается по данным.'][mode]])

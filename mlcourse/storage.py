@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import sqlite3
@@ -10,11 +11,27 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .courseware import UNITS, revision, code, questions
+from .problems import BANK
 from .state_lock import StateLock
 
 
 def fingerprint(s):
     return hashlib.sha256(s.encode('utf8')).hexdigest()
+
+
+HISTORY=json.loads((Path(__file__).parent/'course'/'history.json').read_text(encoding='utf8'))
+
+
+def topic(key):
+    # Frozen identity in catalog.toml survives renumbering.
+    return UNITS[key]['topic']
+
+
+def model_version(key):
+    from .courseware import model
+    import inspect
+    m=model(key)
+    return fingerprint(inspect.getsource(m.calc)+repr((m.steps,m.controls)))[:16]
 
 
 class Store:
@@ -26,7 +43,22 @@ class Store:
         self.lock=StateLock(self.home/'progress'/'state.lock')
         self.file=self.home/'progress'/'learn-v6.sqlite'
         with self.db() as db:
+            schema=db.execute('PRAGMA user_version').fetchone()[0]
+            if schema<4 and db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+                # Copy the committed database (including WAL) before any DDL.
+                target=self.home/'backups'/f'before-v4-{time.time_ns()}.sqlite'
+                backup=sqlite3.connect(target)
+                try:db.backup(backup)
+                finally:backup.close()
             db.executescript("""
+            CREATE TABLE IF NOT EXISTS identity (
+                id INTEGER PRIMARY KEY CHECK(id=1), owner TEXT NOT NULL, generation INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS drafts (
+                attempt INTEGER PRIMARY KEY, version INTEGER NOT NULL, body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS executions (
+                job TEXT PRIMARY KEY, attempt INTEGER, unit TEXT, revision TEXT,
+                seed INTEGER, hash TEXT, source TEXT, checking INTEGER, status TEXT,
+                test_version TEXT, result TEXT, pid INTEGER);
             CREATE TABLE IF NOT EXISTS attempts (
                 id INTEGER PRIMARY KEY, unit TEXT, revision TEXT, seed INTEGER,
                 created INTEGER, state TEXT DEFAULT '{}', answers TEXT DEFAULT '{}',
@@ -56,8 +88,28 @@ class Store:
             for col,ddl in [('total','INTEGER DEFAULT 0'),('summary',"TEXT DEFAULT ''"),('breakdown',"TEXT DEFAULT '{}'"),('answers',"TEXT DEFAULT '{}'"),('completed','INTEGER DEFAULT 0')]:
                 if col not in dcols:
                     db.execute(f'ALTER TABLE diagnostic ADD COLUMN {col} {ddl}')
-            if ver<3:
-                db.execute('PRAGMA user_version=3')
+            db.execute("INSERT OR IGNORE INTO identity VALUES(1,?,0)",(secrets.token_hex(16),))
+            for table, names in [('attempts',('title','topic','accepted_job')),('snapshots',('engine','title','topic'))]:
+                existing={r[1] for r in db.execute('PRAGMA table_info('+table+')')}
+                for field in names:
+                    if field not in existing:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {field} TEXT DEFAULT ''")
+            for row in db.execute("SELECT id,unit,revision FROM attempts WHERE title=''").fetchall():
+                k,rev=row['unit'],row['revision']
+                title=HISTORY.get(f'{k}/{rev}','Прежняя редакция')
+                same=k in UNITS and revision(k)==rev and title==UNITS[k]['title']
+                db.execute('UPDATE attempts SET title=?,topic=? WHERE id=?',
+                           (title,topic(k) if same else 'legacy/'+k+'/'+rev,row['id']))
+            for row in db.execute("SELECT job,pid FROM executions WHERE status='running'").fetchall():
+                if not Path('/proc').exists() and os.name=='nt':
+                    import ctypes
+                    handle=ctypes.windll.kernel32.OpenProcess(0x1000,False,row['pid'])
+                    if handle:
+                        ctypes.windll.kernel32.CloseHandle(handle)
+                        continue
+                elif Path('/proc',str(row['pid'])).exists():continue
+                db.execute("UPDATE executions SET status='interrupted' WHERE job=?",(row['job'],))
+            if ver<4:db.execute('PRAGMA user_version=4')
 
     @contextmanager
     def db(self):
@@ -68,12 +120,71 @@ class Store:
                 with con:yield con
             finally:con.close()
 
+    @staticmethod
+    def owner(db):
+        who,gen=db.execute("SELECT owner,generation FROM identity").fetchone()
+        return f'{who}.{gen}'
+
+    def draft(self,a,change=None):
+        with self.db() as db:
+            owner=self.owner(db)
+            row=db.execute('SELECT version,body FROM drafts WHERE attempt=?',(a['id'],)).fetchone()
+            version,body=(row[0],json.loads(row[1])) if row else (0,{})
+            if change is not None:
+                dbrow=db.execute('SELECT unit,revision,active FROM attempts WHERE id=?',(a['id'],)).fetchone()
+                if change.get('owner')!=owner or not dbrow or tuple(dbrow)!=(a['unit'],a['revision'],1):
+                    raise ValueError('Профиль или попытка изменились. Скопируйте свой текст и откройте курс заново.')
+                desired=change['draft']
+                if not isinstance(desired,dict):raise ValueError('Проверьте содержимое черновика.')
+                if desired!=body:
+                    if version!=change.get('version'):
+                        return dict(conflict=True,version=version,draft=body)
+                    version+=1
+                    body=desired
+                    db.execute('INSERT OR REPLACE INTO drafts VALUES(?,?,?)',(a['id'],version,json.dumps(body,ensure_ascii=False)))
+                    if 'note' in body:
+                        # An observation is editable after a quiz. A submitted lab or
+                        # reflection keeps its graded text until explicit resubmission.
+                        db.execute("UPDATE attempts SET note=? WHERE id=? AND (phase<3 OR ?)",
+                                   (str(body['note'])[:6000],a['id'],a['unit'] in BANK))
+            return dict(owner=owner,version=version,draft=body)
+
+    def start_run(self,item,a,check):
+        with self.db() as db:
+            db.execute("INSERT INTO executions VALUES (?,?,?,?,?,?,?,?,'running',?,NULL,?)",
+                       (item['id'],a['id'],a['unit'],a['revision'],a['seed'],fingerprint(item['source']),
+                        item['source'],item['checking'],fingerprint(check),os.getpid()))
+
+    def finish_run(self,result):
+        with self.db() as db:
+            r=db.execute('SELECT * FROM executions WHERE job=?',(result['id'],)).fetchone()
+            if not r or r['status']!='running':return
+            if result['status']=='ok' and r['checking']:
+                aid=r['attempt']
+                cp=dict(status='ok',job=r['job'],hash=r['hash'],
+                        output=(result['output'].strip().splitlines() or [''])[-1])
+                sql="UPDATE attempts SET code_pass=?"
+                if r['unit'].startswith('P.'):
+                    sql+=",phase=MAX(phase,2)"
+                db.execute(sql+' WHERE id=? AND seed=? AND revision=?',
+                           (json.dumps(cp,ensure_ascii=False),aid,r['seed'],r['revision']))
+                if r['unit'].startswith('P.'):
+                    result.update(passed=True,phase=db.execute('SELECT phase FROM attempts WHERE id=?',(aid,)).fetchone()[0])
+            db.execute('UPDATE executions SET status=?,result=? WHERE job=?',
+                       (result['status'],json.dumps(result,ensure_ascii=False),r['job']))
+
+    def result(self,jid,aid):
+        with self.db() as db:
+            r=db.execute('SELECT * FROM executions WHERE job=? AND attempt=?',(jid,aid)).fetchone()
+            if not r:raise ValueError('Запуск этой попытки не найден.')
+            return json.loads(r['result']) if r['result'] else dict(id=jid,unit=r['unit'],attempt=aid,status=r['status'],plots=[],output='')
+
     def attempt(self,key,new=False):
         assert key in UNITS
         rev=revision(key)
         with self.db() as db:
             r=db.execute('SELECT * FROM attempts WHERE unit=? AND active=1 ORDER BY id DESC LIMIT 1',(key,)).fetchone()
-            if new or not r or r['revision']!=rev:
+            if new or not r or r['revision']!=rev or r['topic']!=topic(key):
                 seed=secrets.randbelow(2**30)
                 if r and UNITS[key]['route']=='core':
                     old=questions(key,r['seed'])
@@ -83,15 +194,15 @@ class Store:
                             seed+=delta
                             break
                 db.execute('UPDATE attempts SET active=0 WHERE unit=?',(key,))
-                aid=db.execute('INSERT INTO attempts(unit,revision,seed,created) VALUES(?,?,?,?)',
-                    (key,rev,seed,int(time.time()))).lastrowid
+                aid=db.execute('INSERT INTO attempts(unit,revision,seed,created,topic,title) VALUES(?,?,?,?,?,?)',
+                    (key,rev,seed,int(time.time()),topic(key),UNITS[key]["title"])).lastrowid
                 r=db.execute('SELECT * FROM attempts WHERE id=?',(aid,)).fetchone()
             result=dict(r)
             for k in ['answers','hints','state','code_pass']:result[k]=json.loads(result.get(k) or '{}')
             return result
 
     def update(self,a,**fields):
-        assert set(fields)<={'answers','state','note','hints','phase','job','code_pass'}
+        assert set(fields)<={'answers','state','note','hints','phase','job','code_pass','accepted_job'}
         args=[json.dumps(v,ensure_ascii=False) if isinstance(v,dict) else v for v in fields.values()]
         query='UPDATE attempts SET '+','.join(k+'=?' for k in fields)+' WHERE id=? AND active=1'
         with self.db() as db:
@@ -100,12 +211,12 @@ class Store:
 
     def progress(self):
         with self.db() as db:
-            rows=db.execute('SELECT unit,revision,phase,created FROM attempts ORDER BY id').fetchall()
+            rows=db.execute('SELECT unit,revision,phase,created,topic FROM attempts ORDER BY id').fetchall()
         out={}
         for r in rows:
             key=r['unit']
             if key not in UNITS:continue
-            phase=r['phase'] if revision(key)==r['revision'] else -1
+            phase=r['phase'] if revision(key)==r['revision'] and r['topic']==topic(key) else -1
             if key not in out or phase==3 or (out[key]!=3 and phase!=0):
                 out[key]=phase
         return out
@@ -135,13 +246,14 @@ class Store:
 
     def pin(self,key,label,scene):
         with self.db() as db:
-            db.execute('INSERT INTO snapshots(unit,created,label,state,metrics) VALUES(?,?,?,?,?)',
-                (key,int(time.time()),label[:90],json.dumps(scene['state']),json.dumps(scene['metrics'])))
+            db.execute('INSERT INTO snapshots(unit,created,label,state,metrics,engine,title,topic) VALUES(?,?,?,?,?,?,?,?)',
+                (key,int(time.time()),label[:90],json.dumps(scene['state']),json.dumps(scene['metrics']),model_version(key),UNITS[key]['title'],topic(key)))
 
     def pins(self,key):
         with self.db() as db:
             rows=db.execute('SELECT * FROM snapshots WHERE unit=? ORDER BY id DESC',(key,)).fetchall()
-        return [dict(dict(r),state=json.loads(r['state']),metrics=json.loads(r['metrics'])) for r in rows]
+        return [dict(dict(r),state=json.loads(r['state']),metrics=json.loads(r['metrics']),
+                     archived=not r['engine'] or key not in UNITS or r['topic']!=topic(key) or r['engine']!=model_version(key)) for r in rows]
 
     def log(self,key,action,duration=0.):
         if key not in UNITS or action not in ('open','run','check','pass','hint','new','active','view','prediction'):return
@@ -215,18 +327,30 @@ class Store:
     def report(self,include_code=False):
         with self.db() as db:
             rows=[]
-            for r in db.execute('SELECT unit,id,revision,created,phase,hints,note,seed,answers,code_pass FROM attempts ORDER BY id DESC'):
+            for r in db.execute('SELECT unit,id,revision,created,phase,hints,note,seed,answers,code_pass,title,topic,accepted_job FROM attempts ORDER BY id DESC'):
                 d=dict(r)
                 d['answers']=json.loads(d.get('answers') or '{}')
                 d['code_pass']=json.loads(d.get('code_pass') or '{}')
+                key=d['unit']
+                d['archived']=key not in UNITS or d['topic']!=topic(key) or d['revision']!=revision(key)
+                if d['accepted_job']:
+                    accepted=db.execute('SELECT hash,source,test_version FROM executions WHERE job=? AND attempt=?',
+                                        (d['accepted_job'],d['id'])).fetchone()
+                    if accepted:
+                        d['accepted_hash']=accepted['hash']
+                        d['test_version']=accepted['test_version']
+                        if include_code:d['code']=accepted['source']
                 rows.append(d)
+            pin_keys=[r[0] for r in db.execute('SELECT DISTINCT unit FROM snapshots')]
             events=[dict(r) for r in db.execute('SELECT * FROM events ORDER BY created')]
         if include_code:
             for a in rows:
+                if a.get('accepted_job'):continue
+                if a['phase']==3 and (a['unit'].startswith('P.') or a['code_pass']):continue
                 path=self.home/'projects'/a['unit']/f"v6-{a['id']}-{a['seed']}"/'main.py'
                 if path.exists():a['code']=path.read_text(encoding='utf-8-sig',errors='replace')[:100000]
         return dict(profile=self.profile(),progress=self.progress(),attempts=rows,
-                    pins=[s for k in {a['unit'] for a in rows} for s in self.pins(k)],
+                    pins=[s for k in pin_keys for s in self.pins(k)],
                     events=events,caseRuns=self.case_runs(),diagnostic=self.diagnostic())
 
     def reset(self):
@@ -236,6 +360,9 @@ class Store:
             try:db.backup(backup)
             finally:backup.close()
             db.execute('UPDATE attempts SET active=0')
+            db.execute('UPDATE identity SET generation=generation+1')
+            db.execute('DELETE FROM drafts')
+            db.execute('DELETE FROM executions')
             db.execute('DELETE FROM attempts')
             db.execute('DELETE FROM snapshots')
             db.execute('DELETE FROM events')

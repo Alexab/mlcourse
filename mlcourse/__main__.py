@@ -15,7 +15,7 @@ def home_path():
 
 
 def main():
-    parser=argparse.ArgumentParser(description='MLCourse · локальная лаборатория машинного обучения')
+    parser=argparse.ArgumentParser(description='ML Course · локальная лаборатория машинного обучения')
     from . import __version__
     parser.add_argument('--version',action='version',version=f'mlcourse {__version__}')
     parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','pilot','report','list','help','journal'])

@@ -1,8 +1,8 @@
-# MLCourse — уведомления об авторстве
+# ML Course — уведомления об авторстве
 
 Управление процессами и блокировки перенесены из SmarTrain Learn (локальная редакция 5a7bc58 поверх [87338a0](https://github.com/aicommunity/SmarTrain/tree/87338a0)). Подход к редактору и контролю попыток основан на Learn и VirtualComputer. KaTeX 0.16.22 поставляется с лицензией в mlcourse/ui/katex/LICENSE. Данные и преобразования перечислены в mlcourse/course/sources.toml.
 
-Мастер Windows, лаунчер, управление областью уведомлений, обнаружение Python, работа с процессами и переключение установки адаптированы из [SmarTrain 0.0.12](https://github.com/aicommunity/SmarTrain/tree/07ddd33/installer/windows), основанного на установщике VirtualComputer. Перенесённые компоненты находятся в installer/windows и mlcourse/windows. Значок Windows собран из собственного знака MLCourse.
+Мастер Windows, лаунчер, управление областью уведомлений, обнаружение Python, работа с процессами и переключение установки адаптированы из [SmarTrain 0.0.12](https://github.com/aicommunity/SmarTrain/tree/07ddd33/installer/windows), основанного на установщике VirtualComputer. Перенесённые компоненты находятся в installer/windows и mlcourse/windows. Значок Windows собран из собственного знака ML Course.
 
 ## VirtualComputer
 

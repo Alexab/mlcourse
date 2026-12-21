@@ -20,12 +20,13 @@ def _plots(folder):
 
 
 class Jobs:
-    def __init__(self,home):
+    def __init__(self,home,store=None):
+        self.store=store
         self.home=Path(home)
         self.items={}
         self.lock=threading.Lock()
 
-    def start(self,key,aid,source,check=''):
+    def start(self,key,aid,source,check='',attempt=None):
         with self.lock:
             if any(j['status']=='running' for j in self.items.values()):
                 raise ValueError('Уже идёт вычисление. Дождитесь окончания или остановите его.')
@@ -48,6 +49,13 @@ class Jobs:
             process_tree.attach(process)
             item=dict(id=jid,unit=key,attempt=aid,status='running',output='',process=process,folder=folder,
                       checking=bool(check),source=source,start=time.monotonic())
+            if self.store and attempt:
+                try:self.store.start_run(item,attempt,check)
+                except Exception:
+                    process_tree.stop(process)
+                    process.wait()
+                    process.stdout.close()
+                    raise
             self.items[jid]=item
             item['worker']=threading.Thread(target=self.worker,args=(item,),daemon=True)
             item['worker'].start()
@@ -77,10 +85,21 @@ class Jobs:
             process_tree.close_descendants(p)
             p.stdout.close()
         item['duration']=round(time.monotonic()-item['start'],3)
-        (item['folder']/'output.txt').write_text(item['output'],encoding='utf8')
-        item['plots']=_plots(item['folder'])
-        item['status']=status
-        (item['folder']/'run.json').write_text(json.dumps(self.public(item['id']),ensure_ascii=False),encoding='utf8')
+        # Remain busy until the durable result is visible, even with no polling tab.
+        try:
+            item['plots']=_plots(item['folder'])
+            result=dict(self.public(item['id']),status=status)
+            if self.store:
+                self.store.finish_run(result)
+                self.store.log(item['unit'],'run',item['duration'])
+                if self.store.journal:
+                    self.store.journal.write('run',unit=item['unit'],status=status,duration=item['duration'],
+                                             checking=item['checking'],out=len(item['output']),code=len(item['source']))
+            (item['folder']/'output.txt').write_text(item['output'],encoding='utf8')
+            (item['folder']/'run.json').write_text(json.dumps(result,ensure_ascii=False),encoding='utf8')
+            item.update(result)
+        except Exception as exc:
+            item.update(status='error',output='Ошибка записи результата: '+str(exc),write_error=True)
 
     def public(self,jid):
         item=self.items[jid]

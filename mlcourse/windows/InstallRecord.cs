@@ -17,6 +17,7 @@ namespace MLCourse.Setup
         public string InstallId = Guid.NewGuid().ToString("N");
         public string Version = "";
         public string BuildId = "";
+        public bool UpdateProtocol = true;
         public string Mode = "own";              // own | existing
         public string ProgramDir = "";
         public string RuntimeId = "";
@@ -54,7 +55,7 @@ namespace MLCourse.Setup
             var d = new Dictionary<string, object>
             {
                 { "product", "MLCourse" }, { "schema_version", CurrentSchemaVersion }, { "install_id", InstallId },
-                { "product_version", Version }, { "build_id", BuildId },
+                { "update_protocol", UpdateProtocol }, { "product_version", Version }, { "build_id", BuildId },
                 { "program_dir", ProgramDir }, { "active_runtime", RuntimeId },
                 { "runtime_dir", RuntimeDir }, { "python_mode", Mode }, { "python_exe", Python },
                 { "lock_sha256", LockSha256 }, { "user_data_policy", UserDataPolicy },
@@ -105,6 +106,7 @@ namespace MLCourse.Setup
                     InstallId = Json.Str(d, "install_id", Guid.NewGuid().ToString("N")),
                     Version = Json.Str(d, "product_version", Json.Str(d, "version")),
                     BuildId = Json.Str(d, "build_id"),
+                    UpdateProtocol = Json.Bool(d, "update_protocol"),
                     Mode = Json.Str(d, "python_mode", Json.Str(d, "mode", "own")),
                     ProgramDir = fullDir,
                     RuntimeId = Json.Str(d, "active_runtime"),

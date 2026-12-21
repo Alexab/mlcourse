@@ -194,8 +194,8 @@ change = "Сначала задаётся сходство объектов. С�
 license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
 
 [teaching_semi]
-title = "Carnegie Mellon 10-601 · Semi-supervised learning"
-url = "https://www.cs.cmu.edu/~ninamf/courses/601sp15/lectures.shtml"
+title = "scikit-learn · Semi-supervised learning"
+url = "https://scikit-learn.org/stable/modules/semi_supervised.html"
 change = "От допущений о структуре неразмеченных данных к процедуре присвоения меток."
 license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
 
@@ -332,8 +332,8 @@ change = "Чувствительность оценивается по лока�
 license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
 
 [teaching_bn]
-title = "D2L TVM · Batch Normalization"
-url = "https://tvm.d2l.ai/chapter_common_operators/batch_norm.html"
+title = "Dive into Deep Learning · Normalization Layers"
+url = "https://d2l.ai/chapter_convolutional-modern/batch-norm.html"
 change = "Статистики группы преобразуют активации, затем масштаб и сдвиг задаются обучаемыми параметрами."
 license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
 
@@ -390,3 +390,21 @@ title = "Vaswani и соавт. · Attention Is All You Need"
 url = "https://arxiv.org/abs/1706.03762"
 license = "Библиография"
 change = "11.10 11.12 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[sgd_conditions]
+title = "Stanford EE270 · Convergence of SGD"
+url = "https://web.stanford.edu/class/ee270/Lecture16.pdf"
+license = "Библиография"
+change = "03.04 · условия сходимости. Материал изложен самостоятельно."
+
+[kde_error]
+title = "University of Washington · Density estimation"
+url = "https://faculty.washington.edu/yenchic/21Sp_stat542/Lec7_density.pdf"
+license = "Библиография"
+change = "06.04 · смещение, дисперсия и порядок средней квадратичной ошибки. Вывод выполнен самостоятельно."
+
+[bpe_bytes]
+title = "Hugging Face · Byte-Pair Encoding tokenization"
+url = "https://huggingface.co/docs/course/chapter6/5"
+license = "Библиография"
+change = "11.11 · исходный алфавит для BPE. Собственный пример, код и иллюстрации источника не включены."

@@ -11,7 +11,7 @@ namespace MLCourse.Setup
 {
     internal static class Program
     {
-        public const string Title="Установка MLCourse";
+        public const string Title="Установка ML Course";
 
         [STAThread]
         static int Main(string[] args)
@@ -57,6 +57,7 @@ namespace MLCourse.Setup
                     return ExitCodes.Ok;
                 }
             }
+            catch(UpdateBlocked e) { s.Log.Write(e.Message);return e.Code; }
             catch(Exception e)
             {
                 s.Log.Write(e.ToString());
@@ -155,7 +156,7 @@ namespace MLCourse.Setup
                 if (Directory.Exists(dir) && (File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)
                     return "Выберите обычный каталог программы.";
                 var old=InstallRecord.Detect(dir);
-                if (Options.Action!="install" && old==null) return "Не найдена установка MLCourse для выбранного действия.";
+                if (Options.Action!="install" && old==null) return "Не найдена установка ML Course для выбранного действия.";
                 if (old==null && Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
                     return "Выберите новую или пустую папку программы.";
                 if (old!=null && old.AllUsers!=p.AllUsers) return "Нельзя менять область установки в той же папке.";
@@ -166,7 +167,7 @@ namespace MLCourse.Setup
                 if (!Engine.Absolute(home) || Engine.Nested(home,dir) || Engine.Nested(dir,home))
                     return "Папка данных и папка программы должны быть отдельными. Укажите полные пути.";
                 if (!p.OwnPython && (p.Existing==null || !p.Existing.Suitable || Engine.Nested(p.Existing.Exe,dir)))
-                    return "Для отдельного окружения выберите доступный CPython 3.13 x64 вне каталога MLCourse.";
+                    return "Для отдельного окружения выберите доступный CPython 3.13 x64 вне каталога ML Course.";
                 if (Options.Action=="repair" && (p.OwnPython!=(old.Mode=="own") ||
                     (!p.OwnPython && !Engine.SameDirectory(p.Existing.Exe,old.BasePython)) ||
                     p.ResetProgress || !Engine.SameDirectory(home,old.ResolveUserDir()) ||
@@ -176,9 +177,7 @@ namespace MLCourse.Setup
                     return "Для проверки используйте отдельную незарегистрированную установку.";
                 if (p.RegisterArp && !string.IsNullOrEmpty(RegisteredDir(p.AllUsers)) &&
                     !Engine.SameDirectory(RegisteredDir(p.AllUsers),dir))
-                    return "Другая копия MLCourse уже зарегистрирована. Выберите её каталог для обновления.";
-                if (old!=null && LearnTrayControl.IsRunning(old.LauncherExe))
-                    return "Сохраните работу и завершите MLCourse через значок в области уведомлений.";
+                    return "Другая копия ML Course уже зарегистрирована. Выберите её каталог для обновления.";
                 return null;
             }
             catch(Exception e) { return e.Message; }
@@ -197,17 +196,17 @@ namespace MLCourse.Setup
         public int Remove(bool interactive)
         {
             var r=Report.Existing;
-            if (r==null || r.Legacy) throw new InvalidOperationException("Не найдена установка MLCourse с поддержкой удаления.");
+            if (r==null || r.Legacy) throw new InvalidOperationException("Не найдена установка ML Course с поддержкой удаления.");
             if (NeedsElevation(new InstallPlan{AllUsers=r.AllUsers}))
             {
                 if (!interactive) return ExitCodes.NeedAdmin;
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.UninstallExe){UseShellExecute=true,Verb="runas"});
                 return ExitCodes.Ok;
             }
-            if (interactive && MessageBox.Show("Удалить MLCourse "+r.Version+" из папки\n"+r.ProgramDir+"?\nДанные и проекты останутся.",
+            if (interactive && MessageBox.Show("Удалить ML Course "+r.Version+" из папки\n"+r.ProgramDir+"?\nДанные и проекты останутся.",
                 Program.Title,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return ExitCodes.Cancelled;
             bool ok=Uninstaller.Remove(r,Log.Write);
-            if (interactive) MessageBox.Show(ok?"Программа удалена. Учебные данные сохранены.":"Удаление не завершено. Закройте MLCourse и повторите попытку.\n"+Log.Path,Program.Title);
+            if (interactive) MessageBox.Show(ok?"Программа удалена. Учебные данные сохранены.":"Удаление не завершено. Закройте ML Course и повторите попытку.\n"+Log.Path,Program.Title);
             return ok?ExitCodes.Ok:ExitCodes.Error;
         }
     }
