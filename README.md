@@ -14,11 +14,12 @@
 
 ### Windows x64
 
-Запустите установщик и выберите встроенный Python. **Offline** работает без сети, **Lite** скачивает недостающие пакеты с PyPI. Если у вас нет установщика, воспользуйтесь командами для PowerShell ниже.
+- **[Скачать Offline (112 МиБ)](https://github.com/aicommunity/mlcourse/releases/download/0.0.1/MLCourse-0.0.1-Offline-x64.exe)** — всё необходимое для установки без интернета.
+- **[Скачать Lite (25 МиБ)](https://github.com/aicommunity/mlcourse/releases/download/0.0.1/MLCourse-0.0.1-Lite-x64.exe)** — при установке недостающие пакеты загружаются с PyPI.
 
-В меню «Пуск» откройте **«ML Course — интерактивный курс»**. Для выхода нажмите правой кнопкой на значок ML Course рядом с часами и выберите «Завершить».
+Запустите один из установщиков и выберите встроенный Python. В меню «Пуск» откройте **«ML Course — интерактивный курс»**. Для выхода нажмите правой кнопкой на значок ML Course рядом с часами и выберите «Завершить».
 
-[Установка и обновление в Windows](https://github.com/aicommunity/mlcourse/blob/main/installer/README.md)
+[Версия 0.0.1](https://github.com/aicommunity/mlcourse/releases/tag/0.0.1) · [Контрольные суммы SHA-256](https://github.com/aicommunity/mlcourse/releases/download/0.0.1/SHA256SUMS.txt) · [Установка и обновление в Windows](https://github.com/aicommunity/mlcourse/blob/main/installer/README.md)
 
 ### Через pip
 
