@@ -390,3 +390,21 @@ title = "Vaswani и соавт. · Attention Is All You Need"
 url = "https://arxiv.org/abs/1706.03762"
 license = "Библиография"
 change = "11.10 11.12 · ссылка для самостоятельного чтения. Текст и иллюстрации статьи не включены."
+
+[sgd_conditions]
+title = "Stanford EE270 · Convergence of SGD"
+url = "https://web.stanford.edu/class/ee270/Lecture16.pdf"
+license = "Библиография"
+change = "03.04 · условия сходимости. Материал изложен самостоятельно."
+
+[kde_error]
+title = "University of Washington · Density estimation"
+url = "https://faculty.washington.edu/yenchic/21Sp_stat542/Lec7_density.pdf"
+license = "Библиография"
+change = "06.04 · смещение, дисперсия и порядок средней квадратичной ошибки. Вывод выполнен самостоятельно."
+
+[bpe_bytes]
+title = "Hugging Face · Byte-Pair Encoding tokenization"
+url = "https://huggingface.co/docs/course/chapter6/5"
+license = "Библиография"
+change = "11.11 · исходный алфавит для BPE. Собственный пример, код и иллюстрации источника не включены."
