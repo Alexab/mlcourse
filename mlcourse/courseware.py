@@ -292,6 +292,13 @@ def validate():
             if not LEADS.get(key):errors.append(f'{key} · нет введения')
             if key not in LESSONS and key not in LABS:errors.append(f'{key} · нет объяснения')
             if u['route']=='core' and key not in problems.BANK:errors.append(f'{key} · нет проверки')
+            if key in LABS:
+                topics=u.get('lab_topics',[])
+                if not topics or not set(u['requires']).issubset(topics) or len(set(topics))!=len(topics):
+                    errors.append(f'{key} · проверьте список тем к лабораторной')
+                for target in topics:
+                    if target not in UNITS or target in LABS:
+                        errors.append(f'{key} · нет занятия по теории {target}')
             for dep in u['requires']:
                 if dep not in UNITS:errors.append(f'{key} · неизвестная зависимость {dep}')
         except KeyError:errors.append(f'{key} · нет модели')

@@ -1,5 +1,7 @@
 import {esc,table} from './plots.js'
 
+export const labPages={theory:'Задание',tasks:'Код и отчёт'}
+
 export function readLabSummary(){
  const grid=document.querySelector('#labReportSection [data-version]')
  if(!grid)return null

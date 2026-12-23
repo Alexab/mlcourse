@@ -550,8 +550,19 @@ header nav a[aria-current]{font-weight:700}
 }
 @media print{.scrollHint,#draftStatus{display:none}}
 
-.labLinks{display:flex;flex-wrap:wrap;align-items:baseline;gap:.45rem;margin:1rem 0}
-.labLinks small{flex-basis:100%}
+.labLinks{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:4px 20px;
+ height:auto;margin:0 0 20px;padding:12px 17px;border-radius:10px;background:#edf6f1;text-align:left}
+.labLinks strong{font-size:15px}
+.labLinks div{display:grid;gap:3px;min-width:0}
+.labLinks a{display:block;width:fit-content;height:auto;padding:2px 0;border:0;line-height:1.4;overflow-wrap:anywhere}
+.labLinks b{white-space:nowrap;margin-right:.25em;font-variant-numeric:tabular-nums}
+.labLinks a:hover{text-decoration-thickness:2px}
+#lessonReturn{font-weight:600}
+@media(max-width:670px){
+ .labLinks{grid-template-columns:1fr;padding:12px 14px;gap:2px}
+ .labLinks small{margin-top:5px}
+ .labLinks a{padding:5px 0}
+}
 .labMetricsGrid label{min-width:0;align-content:start}
 .labMetricsGrid [aria-invalid=true]{border-color:#a53521}
 .labMetricsGrid small:not(:empty){color:#922f1e}

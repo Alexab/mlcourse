@@ -121,7 +121,7 @@ def report(rows):
     problems, slow = deque(maxlen=50), deque(maxlen=12)
     tabs, stopped, runs = {}, set(), {}
     active_ms = background_ms = legacy = 0
-    skills = defaultdict(Counter)
+    skills, study_ms = defaultdict(Counter), defaultdict(Counter)
     started, graded, pending, helped, optional, forecasts = set(), set(), set(), set(), set(), {}
     first = last = None
     for row in rows:
@@ -149,6 +149,8 @@ def report(rows):
                     s['beat'] = t
                 elif kind in ('freeze', 'longtask'):
                     s['freezes'] += 1
+        if kind == 'study':
+            study_ms[row['unit']][row['view']] += row['ms']
         if kind == 'leave':
             active_ms += row.get('active_ms', 0)
             background_ms += row.get('background_ms', 0)
@@ -218,5 +220,6 @@ def report(rows):
         skills[k[2]]['ungraded'] += 1
     return dict(counts=dict(counts), runs=runs, open=list(tabs.values()), unclosed_runs=sorted(set(runs)-stopped),
                 api=dict(api), python=dict(python), incidents=dict(incidents), slow=list(slow), problems=list(problems),
-                skills=dict(skills), unexplained=sum(forecasts.values()), active_ms=active_ms, background_ms=background_ms,
+                study_ms=dict(study_ms), skills=dict(skills), unexplained=sum(forecasts.values()),
+                active_ms=active_ms, background_ms=background_ms,
                 first=first, last=last, total=sum(counts.values()), legacy=legacy)

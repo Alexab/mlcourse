@@ -4,6 +4,106 @@ import tempfile
 import threading
 from playwright.sync_api import sync_playwright
 from mlcourse.server import create_server
+from mlcourse.courseware import UNITS
+
+
+def lab_navigation(p,origin):
+    def opened(key):
+        p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=key)
+
+    def no_lab_return():
+        assert not p.locator('#lessonReturn[href^="#lesson/P."],#labReturn').count(),p.url
+
+    def via_course():
+        p.click('header nav a[href="#home"]')
+        p.click('a[href="#chapter/02"]')
+        p.click('.annotated a[href="#lesson/02.02"]')
+        opened('02.02')
+        no_lab_return()
+
+    via_course()
+    labs=[u for u in UNITS.values() if u['route']=='lab']
+    count=0
+    for i,lab in enumerate(labs):
+        w=[1366,390,320,680][i%4]
+        p.set_viewport_size(dict(width=w,height=768))
+        key=lab['id']
+        p.goto(origin+'#labs')
+        p.locator(f'.annotated a[href="#lesson/{key}"]').first.click()
+        opened(key)
+        assert p.inner_text('header nav a[href="#home"]')=='Курс'
+        assert p.locator('.switch button').all_inner_texts()==['Задание','Код и отчёт']
+        topics=lab['lab_topics']
+        links=p.locator('.labLinks a')
+        assert links.all_inner_texts()==[target+' '+UNITS[target]['title'] for target in topics]
+        for j,target in enumerate(topics):
+            view='tasks' if j%2 else 'theory'
+            p.click(f'[data-tab={view}]')
+            assert p.is_visible('.labLinks')
+            assert p.evaluate("""()=>['.labLinks','.journey'].every(s=>{
+              const el=document.querySelector(s)
+              return el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1
+            })"""),(key,w)
+            links.nth(j).click()
+            opened(target)
+            assert p.inner_text('header nav [aria-current]')=='Курс'
+            assert p.is_visible('#theory')
+            assert p.inner_text('#lessonReturn')=='↩ Вернуться к лабораторной '+key
+            assert p.get_attribute('#lessonReturn','href')=='#lesson/'+key
+            p.click('#labReturn' if j%2 else '#lessonReturn')
+            opened(key)
+            assert p.inner_text('header nav [aria-current]')=='Лабораторные'
+            assert p.get_attribute(f'[data-tab={view}]','aria-pressed')=='true'
+            count+=1
+    # A linked topic has a return to the exact itinerary, its neighbour does not.
+    # Going back restores the original visit, even after reloading the topic.
+    p.goto(origin+'#lesson/P.02/5')
+    opened('P.02')
+    p.click('.labLinks a[href="#lesson/02.02"]')
+    opened('02.02')
+    p.click('#lessonNext')
+    opened('02.03')
+    no_lab_return()
+    p.go_back()
+    opened('02.02')
+    assert p.get_attribute('#lessonReturn','href')=='#lesson/P.02/5'
+    p.reload()
+    opened('02.02')
+    assert p.get_attribute('#labReturn','href')=='#lesson/P.02/5'
+    p.click('#lessonReturn')
+    opened('P.02')
+    assert p.get_attribute('#lessonNext','href')=='#lesson/P.03/5'
+    via_course()
+    p.goto(origin+'#lesson/P.02')
+    opened('P.02')
+    p.goto(origin+'#lesson/02.02')
+    opened('02.02')
+    no_lab_return()
+    p.goto(origin+'#lesson/P.02')
+    opened('P.02')
+    p.click('#contents')
+    p.fill('#findLesson','01.01')
+    p.click('#found a[href="#lesson/01.01"]')
+    opened('01.01')
+    no_lab_return()
+    via_course()
+    p.goto(origin+'#lesson/01.01')
+    opened('01.01')
+    no_lab_return()
+    p.goto(origin+'#lesson/P.02')
+    opened('P.02')
+    p.click('[data-tab=tasks]')
+    draft=p.input_value('#source')+'\n# draft during reading\n'
+    p.fill('#source',draft)
+    for view,button in [('tasks','#labReturn'),('theory','#lessonReturn')]:
+        p.click(f'[data-tab={view}]')
+        p.click('.labLinks a[href="#lesson/02.02"]')
+        p.click('#dlgOk')
+        opened('02.02')
+        p.click(button)
+        opened('P.02')
+        assert p.is_visible('#'+view) and p.input_value('#source')==draft
+    print(len(labs),'labs,',count,'theory links, returns and unsaved code OK',flush=True)
 
 
 def check():
@@ -182,6 +282,7 @@ def check():
             lesson('08.07')
             jump('lessonNext','08.08')
             assert '#demo/08.08' in p.url and not p.is_visible('#rail')
+            lab_navigation(p,origin)
             assert not errors,errors[:5]
             print('OK: 9 viewports, lesson boundaries, route, branch, draft, scroll, dictionary, slide search, demo, tree, missing values, LOO and figures')
         finally:

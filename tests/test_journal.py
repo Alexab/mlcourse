@@ -164,7 +164,7 @@ def test_declared_events_match_ui():
     scripts='\n'.join(p.read_text(encoding='utf8') for p in root.glob('*.js'))
     events=set(re.findall(r"\b(?:event|note)\(['\"]([a-z_-]+)['\"]",scripts))
     assert events <= CLIENT_KINDS <= set(FIELDS)
-    assert {'poe','mini','screen','dataset','toggle','render'} <= events
+    assert {'study','poe','mini','screen','dataset','toggle','render'} <= events
 
 
 def test_v2_and_legacy_export_are_safe(tmp_path,monkeypatch,capsys):
@@ -205,7 +205,7 @@ def test_v2_and_legacy_export_are_safe(tmp_path,monkeypatch,capsys):
     assert old.read_bytes()==before
 
 
-def test_mode_switch_late_batch_period_and_pilot(tmp_path):
+def test_mode_switch_late_batch_and_period(tmp_path):
     s=Service(tmp_path)
     j=s.journal
     cfg=j.configure('full')
@@ -227,15 +227,11 @@ def test_mode_switch_late_batch_period_and_pilot(tmp_path):
     other=Service(tmp_path/'other')
     other.journal.configure('full')
     assert records(tmp_path/'other')[0]['learner']!=profile
-    j.pilot.touch()
     j.configure('off')
-    assert j.pilot.exists()
-    j.configure('off',stop_all=True)
     before=records(tmp_path)
-    assert not j.pilot.exists()
     s=Service(tmp_path)
     s.api('open',dict(unit='01.01'))
-    assert not s.journal.state()['mode']=='full' and records(tmp_path)==before
+    assert s.journal.state()['mode']=='off' and records(tmp_path)==before
     s.journal.clear()
     assert not records(tmp_path) and s.store.report()['profile']['name']=='Example'
 
@@ -351,3 +347,64 @@ def test_repeated_delivery_both_real_and_duplicate(tmp_path):
     assert j.client(tab,[first,first,second],epoch)['counts']=={'saved':2,'duplicate':1}
     assert [r['outcome'] for r in records(tmp_path)]==['wrong','correct']
     assert j.client(tab,[dict(first,id=uid(),unit=['bad'],outcome=42)],epoch)['counts']=={'invalid':1}
+
+
+def test_old_profile_does_not_enable_a_second_log(tmp_path):
+    s=Service(tmp_path)
+    (tmp_path/'progress'/'pilot.on').touch()
+    with s.store.db() as db:
+        db.execute('CREATE TABLE events (created INTEGER, unit TEXT, action TEXT, duration REAL)')
+        db.execute("INSERT INTO events VALUES(1,'01.01','PRIVATE-OLD',5)")
+    s=Service(tmp_path)
+    c=s.api('course',{})
+    assert 'pilot' not in c and 'pilot' not in c['journal'] and not c['journal']['chosen']
+    a=s.api('open',dict(unit='01.01'))['attempt']
+    with pytest.raises(ValueError):
+        s.api('activity',dict(unit='01.01',aid=a['id'],action='active',duration=8))
+    assert not records(tmp_path)
+    s.journal.configure('full')
+    s.api('open',dict(unit='01.01'))
+    assert 'events' not in s.api('report',{}) and 'PRIVATE-OLD' not in s.journal.export()
+    with s.store.db() as db:
+        assert [r[0] for r in db.execute('SELECT action FROM events')]==['PRIVATE-OLD']
+
+
+def test_study_intervals_full_only(tmp_path):
+    s=Service(tmp_path)
+    j=s.journal
+    full=j.configure('full')
+    tab=uid()
+    def sample(**changes):
+        return dict(dict(kind='study',id=uid(),route='#lesson/01.01',unit='01.01',
+                         view='theory',ms=1800,answer='PRIVATE-ANSWER'),**changes)
+    batch=[sample(),sample(ms=3700),sample(view='tasks',ms=2100),
+           sample(unit='P.01',route='#lesson/P.01',view='tasks',ms=500)]
+    assert j.client(tab,batch,full['epoch'])['kept']==4
+    assert j.client(tab,batch,full['epoch'])['counts']=={'duplicate':4}
+    bad=[sample(route='#demo/01.01'),sample(ms=-1),sample(view='demo'),sample(unit='01.02')]
+    assert j.client(tab,bad,full['epoch'])['counts']=={'invalid':4}
+    assert 'PRIVATE' not in j.export()
+    j.write('leave',route='#lesson/01.01',active_ms=9800)
+    for mode in ('technical','off'):
+        state=j.configure(mode)
+        assert j.client(tab,[sample()],state['epoch'])['counts']=={'disabled':1}
+    totals=j.summary()
+    assert totals['study_ms']=={'01.01':{'theory':5500,'tasks':2100},'P.01':{'tasks':500}}
+    assert totals['active_ms']==9800
+
+
+def test_single_journal_cli(tmp_path,monkeypatch,capsys):
+    from mlcourse.__main__ import main
+    def run(*args):
+        monkeypatch.setattr(sys,'argv',['mlcourse',*args,'--home',str(tmp_path)])
+        main()
+        return capsys.readouterr().out
+    for args in [('pilot','on'),('journal','stop-all')]:
+        with pytest.raises(SystemExit) as exc:
+            run(*args)
+        assert exc.value.code==2
+    for mode in ('full','technical','off'):
+        assert run('journal',mode).strip()==mode
+        state=json.loads(run('journal','state'))
+        assert state['mode']==mode and 'pilot' not in state
+    assert not (tmp_path/'progress'/'pilot.on').exists()

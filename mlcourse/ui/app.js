@@ -3,7 +3,7 @@ import {illustration,setupFigures} from './reading.js'
 import {illustrate} from './derivations.js'
 import {frame} from './steps.js'
 import {esc,num,charts,renderCharts,cartesian,isIsometric,table,color,surface} from './plots.js'
-import {note,enter,apiCall,changeView,leave,flush,trace,configureJournal} from './journal.js'
+import {note,enter,apiCall,changeView,pythonBusy,leave,flush,trace,configureJournal} from './journal.js'
 import {modeChoice,journalPanel,mountJournal} from './journal-panel.js'
 import {mountEditor,parseTraceback} from './editor.js'
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
@@ -499,7 +499,7 @@ function home(){
  let modules=[...new Set(list.map(u=>u.id.slice(0,2)))]
  root.innerHTML=`<div class="wrap"><section class="hero"><div><div class="eyebrow">Интерактивный курс　 /　${modules.length} лекций</div><h1>Машинное обучение</h1><p>Меняйте данные, вычисляйте прогноз и проверяйте свои гипотезы на работающих моделях.</p><a class="btn" href="#lesson/${next.id}">${done===list.length?'Повторить':Object.keys(course.progress).length?'Продолжить':'Начать курс'}　${next.id}　→</a></div>${hero()}</section>
  <section class="panel section diagCard" id="diagCard">${diagCardHtml()}</section>
- <div class="row spread section"><h2>Основная программа</h2><div class="row"><small>${done} из ${list.length} · ${dur(list.reduce((t,v)=>t+v.minutes,0))}</small><a class="btn" href="#map">Карта курса</a><button id="routes">Маршруты по темам</button></div></div>
+ <div class="row spread section"><h2>Основной курс</h2><div class="row"><small>${done} из ${list.length} · ${dur(list.reduce((t,v)=>t+v.minutes,0))}</small><a class="btn" href="#map">Карта курса</a><button id="routes">Маршруты по темам</button></div></div>
  <div class="grid">${modules.map((m,i)=>{
  let items=group(m),n=items.filter(u=>course.progress[u.id]===3).length
  return `<a class="card" href="#chapter/${m}"><div class="row spread"><span class="num">Лекция ${m}</span>${spark(i)}</div><h3>${items[0].module}</h3><div class="foot"><div class="row spread"><small>${items.length} зан. · ${dur(items.reduce((x,v)=>x+v.minutes,0))}</small><small>${n} / ${items.length}</small></div>${pct(n,items.length)}</div></a>`}).join('')}</div>
@@ -513,12 +513,12 @@ function home(){
  $('#routes').onclick=()=>modal('Тематические маршруты',Object.entries(course.routes).map(([k,v],i)=>`<details class="chapter"><summary>${k}</summary><p>${routeNotes[i]}</p>${v.split(' ').map(id=>line(unit(id),'lesson','#lesson/'+id+'/'+i)).join('')}</details>`).join(''))
 }
 function courseMap(){
- root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><section class="panel section dagSection" id="dagMap"></section></div>`
+ root.innerHTML=`<div class="wrap"><a href="#home">← Курс</a><section class="panel section dagSection" id="dagMap"></section></div>`
  renderDagSection($('#dagMap'))
 }
 function chapter(m){
  const items=group(m)
- root.innerHTML=`<div class="wrap"><a href="#home">← Программа</a><h1 class="section">${m==='P'?'Лабораторные работы':items[0].module}</h1><p>${m==='P'?'Лабораторные работы с проверкой функций. Сравнения моделей и выводы сохраняются в вашем отчёте.':items[0].route==='core'?'В теории разберите примеры и иллюстрации. В практике вас ждут задания, вопросы на понимание и Python.':'Дополнительные занятия не влияют на результат основного курса.'}</p><div class="panel annotated">${items.map(u=>line(u)+(u.lead?`<p class="annotation">${inline(u.lead)}</p>`:'')).join('')}</div></div>`
+ root.innerHTML=`<div class="wrap"><a href="#home">← Курс</a><h1 class="section">${m==='P'?'Лабораторные работы':items[0].module}</h1><p>${m==='P'?'Выберите работу. На вкладке «Задание» разберите условие и пример. На вкладке «Код и отчёт» проверьте функцию и запишите результаты. Ссылки на занятия курса есть в начале обеих вкладок.':items[0].route==='core'?'В теории разберите примеры и иллюстрации. В практике вас ждут задания, вопросы на понимание и Python.':'Дополнительные занятия не влияют на результат основного курса.'}</p><div class="panel annotated">${items.map(u=>line(u)+(u.lead?`<p class="annotation">${inline(u.lead)}</p>`:'')).join('')}</div></div>`
 }
 function demos(){
  root.innerHTML=`<div class="wrap"><h1>Демонстрации преподавателя</h1><p>Демонстрация начинается с исходных настроек. Расчёты и изменения не сохраняются в профиле студента.</p>${lastRead?`<a class="btn" href="${esc(lastRead)}">← Вернуться к занятию ${unit(lastRead.split('/')[1]).id}</a>`:''}<p>Выберите тему для демонстрации.</p>
@@ -529,10 +529,11 @@ function help(){
  <p>Основное занятие состоит из двух частей «Теория» и «Практика». Переключатель частей находится в верхней панели рядом с кнопками «Назад» и «Далее». «Далее» открывает следующее занятие. Список «Разделы занятия» в начале теории ведёт к нужному разделу и к интерактиву.</p>
  <p>В занятиях с интерактивом перед ним сказано, что показано на графике, и дано задание. Стрелки делают один шаг, «Пуск» проигрывает шаги подряд. Измените один параметр и нажмите «Сохранить результат», чтобы сравнить два состояния. Кнопка «Прогноз» предлагает угадать, как изменится показатель. Термин с пунктирным подчёркиванием открывает определение. Подсказка стоит у первого упоминания термина на странице.</p>
  <p>Сформулируйте ответ на вопрос в конце теории и раскройте «Сверить свой ответ». Практика начинается с тренировки. Запустите пример и измените параметр или решите короткую задачу до просмотра решения. Для зачёта выполните три задания и ответьте на все вопросы занятия. В отдельных занятиях третье задание требует запустить исправленную функцию. Вводите числа с точкой или запятой. Подсказки открываются по одной. «Проверить» даёт пояснение к одному ответу. Для записи результата нажмите «Проверить всё и сохранить результат». Внизу практики можно получить другой вариант и сохранить наблюдения для отчёта. </p>
- <p>В модуле 00 для зачёта занятия решите две разные обязательные задачи. Третья задача, вопросы и наблюдения добровольны. В углублениях ответьте на вопросы и запишите наблюдение. В лабораторной проверьте функцию на новых данных, затем внесите измерения и выводы. Частично заполненную форму можно сохранить как черновик.</p>
+ <p>В модуле 00 для зачёта занятия решите две разные обязательные задачи. Третья задача, вопросы и наблюдения добровольны. В углублениях ответьте на вопросы и запишите наблюдение.</p>
+ <p>В разделе «Лабораторные» откройте нужную работу. На вкладке «Задание» изучите условие, на вкладке «Код и отчёт» проверьте функцию на новых данных и внесите измерения и выводы. В начале обеих вкладок есть блок «Теория к работе». Выберите тему, а после чтения нажмите «Вернуться к лабораторной» над заголовком занятия. Частично заполненную форму можно сохранить как черновик.</p>
  <p>В «Отчёте» выберите, включать ли контакты, ответы, код и результаты экспериментов. Предпросмотр обновится перед скачиванием. В разделе «Данные» можно сравнить запуски на выбранном наборе или скачать всю историю.</p>
- <p>На главной странице «Пройти диагностику» подскажет, с какого модуля начать, а «Карта курса» покажет, на какие занятия опирается каждое следующее. Все занятия открыты. Дополнительные занятия и лабораторные работы открываются с главной страницы и не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
- <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. В настройках ⚙ доступны профиль, служебный журнал и выход. Для разбора сбоя выберите запуск, проверьте состав файла и нажмите «Скачать журнал». Передача только вручную. Для сдачи работы откройте «Отчёт». Файлы Python доступны в редакторе. Добровольная апробация ведёт отдельный журнал.</p>
+ <p>В разделе «Курс» кнопка «Пройти диагностику» подскажет, с какого модуля начать, а «Карта курса» покажет, на какие занятия опирается каждое следующее. Все занятия открыты. Дополнительные занятия и лабораторные работы не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
+ <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. В настройках ⚙ доступны профиль, служебный журнал и выход. Для разбора сбоя выберите запуск, проверьте состав файла и нажмите «Скачать журнал». Передача только вручную. Для сдачи работы откройте «Отчёт». Файлы Python доступны в редакторе.</p>
  <h2>Словарь</h2><input id="search" placeholder="Например, отступ" aria-label="Поиск термина"><div id="terms"></div></div>
  <div class="panel"><h2>Данные и источники</h2>${Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')}<p><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a></p><h3>Компоненты программы</h3><p><a href="/notices">Уведомления</a> · <a href="/katex/LICENSE">KaTeX — вывод формул, лицензия библиотеки</a></p></div></div>`
  $('#search').oninput=()=>$('#terms').innerHTML=Object.entries(course.glossary).filter(row=>row.join(' ').toLowerCase().includes($('#search').value.toLowerCase())).map(([term,meaning])=>`<p><strong>${esc(term)}</strong>　${inline(meaning)}</p>`).join('')
@@ -540,7 +541,7 @@ function help(){
 }
 import {attachCheck} from './checkpoints.js'
 import {selectReport,shownAnswers,composition} from './report.js'
-import {readLabSummary,summaryBlock,labForm,restoreLabDraft,validateLab} from './labforms.js'
+import {labPages,readLabSummary,summaryBlock,labForm,restoreLabDraft,validateLab} from './labforms.js'
 async function remember(c=current){
  if(!c||c.demo||!c.state)return
  clearTimeout(saveTimer)
@@ -563,14 +564,18 @@ async function navigate(){
  if(prev?.dirty&&!(await uiConfirm('Несохранённый код','В редакторе есть несохранённый код. Перейти, оставив изменения в черновике?','Перейти'))){history.replaceState(null,'',prev.hash);return}
  const n=++navEpoch
  stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;capture(prev)
- restoreReading=!!(lastRead===location.hash||backlinks.get(prev?.hash)===location.hash||viewsForBack)
+ restoreReading=!!(lastRead===location.hash||prev?.labOrigin===location.hash||backlinks.get(prev?.hash)===location.hash||viewsForBack)
  viewsForBack=false
  if(prev&&await remember(prev)===false){history.replaceState(null,'',prev.hash);return}
  if(navEpoch!==n)return
  let [where,key]=location.hash.slice(1).split('/')
  prev?.pyEditor?.destroy()
  current=null;serial++;dlg.close();root.className='';root.replaceChildren();window.scrollTo(0,0)
- history.replaceState({visited:true},'',location.href)
+ // A return to a lab belongs to this history entry, not every later visit to the topic.
+ const origin=history.state?.labOrigin
+ const lab=origin?.startsWith('#lesson/')&&unit(origin.split('/')[1])
+ const labOrigin=where==='lesson'&&lab?.lab_topics?.includes(key)?origin:null
+ history.replaceState({visited:true,labOrigin},'',location.href)
  enter(location.hash||'#home')
  document.title='ML Course · Машинное обучение'
  const inLabs=where==='lesson'&&unit(key)?.route==='lab'||where==='chapter'&&key==='P'
@@ -616,7 +621,7 @@ function playLabel(){
  el.title=play?'Приостановить':end?'Повторить с начала':'Воспроизвести шаги'
 }
 function stop(){clearInterval(play);play=null;playLabel()}
-function disabled(b){busy=b;for(let el of all('#codeActions button,#submit,[data-review],#another,[data-tab],#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
+function disabled(b){busy=b;pythonBusy(b);for(let el of all('#codeActions button,#submit,[data-review],#another,[data-tab],#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
 function rerender(delay=90){
  const c=current
  clearTimeout(sceneTimer)
@@ -1251,7 +1256,7 @@ function slideActions(c){
  const active=c.unit.slideActions.find(x=>suffix==='s'+x.slide.replace('/','-'))
  if(!active)return ''
  return `<section class="note" id="slideTask" tabindex="-1"><h3>${esc(active.slide)} · ${esc(active.topic)}</h3>
- <p>${esc(active.action)}</p>${active.owner!==c.unit.id?`<a class="item" href="#lesson/${active.owner}">Место в программе · ${active.owner}</a>`:''}</section>`
+ <p>${esc(active.action)}</p>${active.owner!==c.unit.id?`<a class="item" href="#lesson/${active.owner}">Место в курсе · ${active.owner}</a>`:''}</section>`
 }
 function chapterText(u){
  let out='',lines=[]
@@ -1320,10 +1325,25 @@ function placeSections(c){
    }else toc.append(button)
  })
 }
+function followLabTopic(e){
+ // Preserve native open-in-new-tab behaviour. Only this visit has a lab to return to.
+ if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+ e.preventDefault()
+ history.pushState({labOrigin:current.hash},'',e.currentTarget.hash)
+ void navigate()
+}
+function labTopics(u){
+ const [main,...related]=u.lab_topics
+ const link=id=>`<a href="#lesson/${id}"><b>${id}</b> ${esc(unit(id).title)}</a>`
+ return `<nav class="labLinks" aria-label="Теория к работе">
+ <strong>Теория к работе</strong><div>${link(main)}</div>
+ ${related.length?`<small>Также пригодится</small><div>${related.map(link).join('')}</div>`:''}
+ </nav>`
+}
 // Pages of a lesson. Python lives inside the practice page; demos keep a separate code page.
 function pagesOf(c){
  const u=c.unit
- return c.demo?[['theory','Сценарий'],['code','Python']]:u.lab?[['theory','Задача'],['tasks','Программа']]:[['theory','Теория'],['tasks','Практика']]
+ return c.demo?[['theory','Сценарий'],['code','Python']]:u.lab?Object.entries(labPages):[['theory','Теория'],['tasks','Практика']]
 }
 function fullscreenLabel(){
  const button=$('#fullscreen')
@@ -1355,19 +1375,23 @@ async function openLesson(key,demo=false,newTry=false){
  if(current!==c)return
  const {part:m,custom,title,list,at}=itinerary(c)
  document.title=key+' · '+u.title+' — ML Course'
- const back=backlinks.get(c.hash)
+ c.labOrigin=history.state?.labOrigin
+ const back=c.labOrigin||backlinks.get(c.hash)
+ const backUnit=back&&unit(back.split('/')[1])
+ const returnText=backUnit?`↩ Вернуться к ${backUnit.route==='lab'?'лабораторной ':''}${backUnit.id}`:''
  root.className=demo?(interactive?'demo':'demo staticLesson'):''
  root.innerHTML=`${directions(c)}<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':m==='P'?'#labs':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
  ${custom&&!demo?`<span class="routeContext">${esc(title)} · ${at+1} из ${list.length}</span>`:''}
- <div class="row">${back?`<a id="lessonReturn" href="${esc(back)}">↩ Вернуться к ${unit(back.split('/')[1]).id}</a>`:''}
+ <div class="row">${back?`<a id="lessonReturn" href="${esc(back)}">${returnText}</a>`:''}
  ${custom?`<a href="#${demo?'demo':'lesson'}/${key}">Выйти из маршрута</a>`:''}${demo?`<a class="btn" id="leaveDemo" href="${esc(lastRead||'#lesson/'+key)}">← ${lastRead?'К занятию '+lastRead.split('/')[1]:'Открыть занятие '+key}</a><button id="fullscreen">На весь экран</button>`:''}</div></div>
  <div class="row spread intro"><h1>${key}　${esc(u.title)}</h1><span class="muted" id="phase">${demo?'Демонстрация · без сохранения':status(course.progress[key])+' · '+dur(u.minutes)}</span></div>
  <div class="study">${demo?'':`<aside id="rail" aria-label="Занятия раздела">${rail(c)}</aside>`}<div class="reading" tabindex="-1"><div class="panel">
+ ${u.lab&&!demo?labTopics(u):''}
  <div id="theory" data-page>
  ${!demo?`<details id="localContents"><summary>Разделы занятия</summary></details>`:''}
  ${routePrep(c)}${slideActions(c)}
- ${!demo&&!itinerary(c).custom&&u.recap.length?`<details class="compact"><summary>Полезно вспомнить · ${u.recap.length}</summary>${u.recap.map(d=>line(unit(d.id))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
- ${u.lab?`<p class="lead">${inline(u.lead)}</p><h2>Задача</h2><p>${esc(u.lab)}</p>`:''}
+ ${!demo&&!custom&&u.recap.length?`<details class="compact"><summary>${u.lab?'Краткое напоминание':'Полезно вспомнить · '+u.recap.length}</summary>${u.recap.map(d=>(u.lab?'':line(unit(d.id)))+'<p>'+inline(d.body)+'</p>').join('')}</details>`:''}
+ ${u.lab?`<p class="lead">${inline(u.lead)}</p><h2>Задание</h2><p>${esc(u.lab)}</p>`:''}
  ${demo&&interactive?`<details class="compact"><summary>Подготовка демонстрации · 3–7 мин</summary><p>Перед демонстрацией повторите ${u.requires.join(', ')||'входные понятия'}. 1 мин на обсуждение, 2–4 мин на эксперимент, 1 мин на проверку по формуле. Сравните с другим набором параметров и обсудите частую ошибку.</p></details>
  <section id="demoTask"><h3>Исходные данные</h3><p>${inline(u.reading.guide)}</p>${u.experiment?'<h3>Задание</h3><p>'+inline(u.experiment)+'</p>':''}<button class="inspectModel">Перейти к интерактиву</button></section>
  ${u.predict?selfCheck('Вопрос для обсуждения',u.predict,u.reading.answer):''}
@@ -1378,7 +1402,8 @@ async function openLesson(key,demo=false,newTry=false){
  ${u.pitfall?`<div class="warn"><strong>Частая ошибка</strong><p>${inline(u.pitfall)}</p></div>`:''}</div>
  ${u.predict&&(!demo||!interactive)?selfCheck(demo?'Вопрос для обсуждения':'Вопрос для самопроверки',u.predict,u.reading.answer):''}
  ${!demo?`<section class="takeaway"><h3 id="conclusion">Итоги занятия</h3><p>${inline(u.reading.result)}</p></section>${sourcesLine(u)}
- <button class="primary toPractice" data-goto="tasks">${u.lab?'К программе →':'К практике →'}</button>`:''}
+ <div class="row"><button class="primary toPractice" data-goto="tasks">${u.lab?'К коду и отчёту →':'К практике →'}</button>
+ ${c.labOrigin?`<a class="btn noprint" id="labReturn" href="${esc(back)}">${returnText}</a>`:''}</div>`:''}
  </div>
  ${demo?'<div id="code" data-page hidden></div>':'<div id="tasks" data-page hidden></div>'}</div>
  </div>${interactive?`<aside class="lab" tabindex="-1"><div class="panel">
@@ -1420,7 +1445,6 @@ async function openLesson(key,demo=false,newTry=false){
    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el.animate([{outline:'3px solid #228778'},{outline:'3px solid transparent'}],{duration:1200})
  }
  if($('.inspectModel'))$('.inspectModel').onclick=()=>jump('.lab')
- if(!demo)all('#theory .item').forEach(el=>el.onclick=()=>backlinks.set(el.hash,c.hash))
  alignRail()
  if($('#conceal'))$('#conceal').onclick=()=>{
    const hidden=root.classList.toggle('conceal')
@@ -1439,6 +1463,11 @@ async function openLesson(key,demo=false,newTry=false){
    controls(c);showResult(c,result)
  }
  tasks(c);editor(c);inlineTerms()
+ if(!demo&&u.lab){
+   for(const link of all('.labLinks a,#theory .item,#tasks a[href^="#lesson/"]')){
+     if(u.lab_topics.includes(link.hash.split('/')[1]))link.onclick=followLabTopic
+   }
+ }else if(!demo)all('#theory .item').forEach(el=>el.onclick=()=>backlinks.set(el.hash,c.hash))
  if($('#predict')){$('#predict').hidden=!c.scene?.poe;$('#predict').onclick=()=>predict(c)}
  if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!(await uiConfirm('Новый вариант заданий','Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.','Начать')))return;if(await remember()===false)return;stop();await openLesson(key,false,true)}
  all('[data-tab]').forEach(x=>x.onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(!busy)switchView(x.dataset.tab)})
@@ -1448,7 +1477,7 @@ async function openLesson(key,demo=false,newTry=false){
  else {
    resumeView(c)
    const destination=$('#slideTask')||(!c.demo&&lessonSection(c))
-   if(destination){
+   if(destination&&!(u.lab&&restoreReading&&views.has(a.id))){
      goTab('theory');destination.tabIndex=-1
      destination.focus({preventScroll:true});destination.scrollIntoView({block:'center'})
    }else if(demo||!restoreReading||!views.has(a.id))heading.focus({preventScroll:true})
@@ -1466,7 +1495,6 @@ function switchView(name){
 function goTab(name){
  changeView(name)
  tab=name
- if(course.pilot&&current&&!current.demo)call('activity',{action:'view'})
  all('[data-page]').forEach(x=>x.hidden=x.id!==name)
  all('[data-tab]').forEach(x=>{x.classList.toggle('current',x.dataset.tab===name);x.setAttribute('aria-pressed',x.dataset.tab===name)})
 }
@@ -1662,9 +1690,8 @@ function tasks(c){
  const extraChoices=!u.tasks.length&&!u.lab&&(u.choices||[]).length?`<section id="extraChoices"><h3>Вопросы для самопроверки</h3><p class="compact">${c.prep?'Эти вопросы помогают повторить материал. Решайте по желанию.':'Ответьте на вопросы по материалу и запишите наблюдение ниже.'}</p>${u.choices.map((q,i)=>`<div class="task choice"><h4>${i+1} · Выберите ответ</h4><p><strong>${inline(q.question)}</strong></p><div class="stack">${q.options.map((o,j)=>`<label><input type="radio" name="choice${i}" value="${j}" ${String(a.answers['c'+i])===String(j)?'checked':''}><span>${inline(o)}</span></label>`).join('')}</div><button type="button" data-review="${i}">Проверить</button><div id="why${i}" role="status"></div></div>`).join('')}</section>`:''
  if(!u.tasks.length){
    $('#tasks').innerHTML=c.prep?prepPractice(c)+extraChoices+notes:u.lab?`<h2>Напишите и проверьте функцию</h2><p>${esc(u.lab)}</p>
-     <nav class="labLinks" aria-label="Подготовка к лабораторной"><strong>Вспомнить теорию</strong> ${(u.id==='P.01'?['00.02','00.03']:u.requires).map(id=>`<a href="#lesson/${id}">${id} · ${esc(unit(id).title)}</a>`).join(' · ')}<small>Вернитесь кнопкой браузера «Назад». Черновик сохранится.</small></nav>
      ${u.id==='P.01'?'<p>Перед реализацией откройте второй шаг интерактива. В коллекции «Измерения» второй файл содержит строку data и пустую строку. Переключитесь на «С пустым файлом». Сколько строк исчезло и почему изменился минимум длины?</p>':''}
-     ${u.id==='P.02'?'<p>Перед реализацией откройте три точки в 02.02. Оставьте равные веса и увеличьте k с 1 до 3. Объясните смену класса по меткам выбранных соседей. Те же действия выполнит ваша функция.</p>':''}
+     ${u.id==='P.02'?'<p>Перед реализацией откройте пример с тремя точками в <a href="#lesson/02.02">занятии 02.02</a>. Оставьте равные веса и увеличьте k с 1 до 3. Объясните смену класса по меткам выбранных соседей. Те же действия выполнит ваша функция.</p>':''}
      ${u.id==='P.09'?'<p>Истинные метки приведены только для проверки принятых ответов. Не передавайте их в solve. Поменяйте порог и сравните охват и ошибки на тех же строках.</p>':''}<p>Замените return None в solve и запустите пример. Кнопка «Проверить функцию» проверит форму и значения на новых данных.</p><div id="pythonBox"></div><p>${inline(u.reading.result)}</p>${notes}`:
      `<h2>Сравните результаты и объясните различие</h2><p>${inline(u.experiment)}</p><p>${u.interactive!==false?'Сохраните в теории два состояния интерактива или измените параметр в программе. ':''}Для завершения ${extraChoices?'ответьте на вопросы для самопроверки и ':''}запишите наблюдение и его причину (не меньше 20 знаков).</p>${warmup}${extraChoices}${notes}`
  }else{
@@ -1833,7 +1860,7 @@ function tasks(c){
    progress(c,r.progress)
    saveDraft(c)
    const done=r.verdict.every(Boolean)&&(r.choices||[]).every(Boolean)
-   $('#afterCheck').innerHTML=done?`<p class="feedback">Все ответы верны. Занятие освоено.</p>${next?`<a class="btn primary" href="${to(next.id)}">Следующее занятие · ${next.id} →</a>`:'<a class="btn primary" href="#home">К программе курса →</a>'}`:''
+   $('#afterCheck').innerHTML=done?`<p class="feedback">Все ответы верны. Занятие освоено.</p>${next?`<a class="btn primary" href="${to(next.id)}">Следующее занятие · ${next.id} →</a>`:'<a class="btn primary" href="#home">К курсу →</a>'}`:''
    if(done)toast('Все ответы верны. Занятие освоено.')
    else{
      const pending=all('#exercises .task:has(.bad)')
@@ -2004,21 +2031,11 @@ async function watchInstaller(){
 }
 course=await api('course')
 configureJournal(course.journal)
-window.addEventListener('ml-journal',e=>{course.journal=e.detail;course.pilot=e.detail.pilot})
+window.addEventListener('ml-journal',e=>{course.journal=e.detail})
 if(course.tray)await watchInstaller()
 showLearner()
 $('#learner').onclick=()=>profileForm(false)
 if(!course.profile?.name||!course.journal.chosen)await profileForm(true)
-let lastInput=Date.now(),tick=Date.now()
-for(const event of ['pointerdown','keydown','scroll','input','pointermove'])window.addEventListener(event,()=>lastInput=Date.now(),{passive:true})
-if(course.pilot){
-  $('header .brand').title='Включён локальный журнал пилотного прохождения'
-  setInterval(()=>{
-    let now=Date.now(),duration=(now-tick)/1000;tick=now
-    if(course.pilot&&!document.hidden&&current&&!current.demo&&!busy&&now-lastInput<60000)
-       call('activity',{action:'active',duration:Math.min(duration,10)})
-  },10000)
-}
 await navigate()
 
 
@@ -2129,7 +2146,6 @@ async function predict(c){
         if(idx===correctExplain)b.classList.add('good')
         else if(idx===chosen)b.classList.add('wrong')
       })
-      if(!c.demo&&course.pilot)call('activity',{action:'prediction'})
       note('poe',{unit:c.unit.id,step_type:'explain',outcome:explainRight?'correct':'wrong'})
       $('#explainOutcome').innerHTML=`<p class="feedback ${explainRight?'':'bad'}" style="margin-top:8px">${explainRight?'✓ Верное объяснение. ':'Сверьте причину. '}${esc(whyText)}</p>`
     })
@@ -2321,7 +2337,7 @@ function rail(c){
  const name=custom?title:part==='X'||part==='P'?title:'Лекция '+part
  return `<div class="sidehead"><b>${esc(name)}</b> <small>${n} / ${section.length}</small></div>${pct(n,section.length)}
  <div class="outline">${section.map(u=>`<a href="${to(u.id)}" ${u.id===list[at].id?'aria-current="page"':''}><b>${course.progress[u.id]===3?'✓ ':''}${u.id}</b>${esc(u.title)}</a>`).join('')}</div>
- <div class="sidelinks">${custom?`<a href="#lesson/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Словарь и источники</a><a href="#home">Все лекции</a></div>`
+ <div class="sidelinks">${custom?`<a href="#lesson/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Словарь и источники</a><a href="#home">Курс</a></div>`
 }
 function alignRail(){
  const a=$('.outline [aria-current]'),box=$('.outline')
@@ -2336,7 +2352,7 @@ function contents(c){
  const {list,to,part,custom,title}=itinerary(c),mode=c.demo?'demo':'lesson'
  const sections=[...new Set(course.units.map(u=>u.id.split('.')[0]))]
  modal('Содержание курса',`<input type="search" id="findLesson" placeholder="Тема, занятие или слайд 07/24" aria-label="Поиск занятия">
- <div class="row spread compact"><a href="#${c.demo?'demo':'home'}">${c.demo?'Все демонстрации':'Программа курса'}</a>${custom?`<a href="#${mode}/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Справочник</a></div><div id="found"></div>`)
+ <div class="row spread compact"><a href="#${c.demo?'demo':'home'}">${c.demo?'Все демонстрации':'Курс'}</a>${custom?`<a href="#${mode}/${c.unit.id}">Выйти из маршрута</a>`:''}<a href="#help">Справочник</a></div><div id="found"></div>`)
  const input=$('#findLesson')
  input.oninput=()=>{
     const q=input.value.toLowerCase().trim()
@@ -2359,7 +2375,7 @@ function contents(c){
     const chapters=sections.map(s=>html(group(s).filter(u=>!custom||!list.includes(u)),(custom?'Вне маршрута · ':'')+s+' · '+group(s)[0].module,!custom&&s===part)).join('')
     $('#found').innerHTML=((custom?html(list,title,true):'')+chapters+pages)||'<p>Совпадений нет.</p>'
     all('#found a').forEach(a=>a.onclick=()=>{
-       if(!c.demo&&a.hash!==c.hash)backlinks.set(a.hash,c.hash)
+       if(!c.demo&&!c.unit.lab&&a.hash!==c.hash)backlinks.set(a.hash,c.hash)
        dlg.close()
     })
  }

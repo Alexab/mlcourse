@@ -68,8 +68,6 @@ class Store:
                 job TEXT DEFAULT '', active INTEGER DEFAULT 1, code_pass TEXT DEFAULT '{}');
             CREATE TABLE IF NOT EXISTS snapshots (
                 id INTEGER PRIMARY KEY, unit TEXT, created INTEGER, label TEXT, state TEXT, metrics TEXT);
-            CREATE TABLE IF NOT EXISTS events (
-                created INTEGER, unit TEXT, action TEXT, duration REAL);
             CREATE TABLE IF NOT EXISTS case_runs (
                 id INTEGER PRIMARY KEY, created INTEGER, type TEXT DEFAULT 'compare',
                 name TEXT, kind TEXT DEFAULT '', split TEXT DEFAULT '',
@@ -306,11 +304,8 @@ class Store:
                      archived=not r['engine'] or key not in UNITS or r['topic']!=topic(key) or r['engine']!=model_version(key)) for r in rows]
 
     def log(self,key,action,duration=0.):
-        if key not in UNITS or action not in ('open','run','check','pass','hint','new','active','view','prediction'):return
+        if key not in UNITS or action not in ('open','run','check','pass','hint','new'):return
         if self.journal:self.journal.write('activity',unit=key,action=action,duration=duration)
-        if not (self.home/'progress'/'pilot.on').exists():return
-        with self.db() as db:
-            db.execute('INSERT INTO events VALUES(?,?,?,?)',(int(time.time()),key,action,duration))
 
     def profile(self,**change):
         """Name and optional e-mail of the learner; kept apart from progress, so a reset keeps them."""
@@ -395,7 +390,6 @@ class Store:
                         if include_code:d['code']=accepted['source']
                 rows.append(d)
             pin_keys=[r[0] for r in db.execute('SELECT DISTINCT unit FROM snapshots')]
-            events=[dict(r) for r in db.execute('SELECT * FROM events ORDER BY created')]
         if include_code:
             for a in rows:
                 if a.get('accepted_job'):continue
@@ -404,7 +398,7 @@ class Store:
                 if path.exists():a['code']=path.read_text(encoding='utf-8-sig',errors='replace')[:100000]
         return dict(profile=self.profile(),progress=self.progress(),attempts=rows,
                     pins=[s for k in pin_keys for s in self.pins(k)],
-                    events=events,caseRuns=self.case_runs(),diagnostic=self.diagnostic())
+                    caseRuns=self.case_runs(),diagnostic=self.diagnostic())
 
     def reset(self):
         path=self.home/'backups'/f'progress-{time.time_ns()}.sqlite'
@@ -420,7 +414,6 @@ class Store:
             db.execute('DELETE FROM executions')
             db.execute('DELETE FROM attempts')
             db.execute('DELETE FROM snapshots')
-            db.execute('DELETE FROM events')
             db.execute('DELETE FROM case_runs')
             db.execute('DELETE FROM diagnostic')
         return str(path)

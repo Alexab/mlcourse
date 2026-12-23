@@ -2,14 +2,15 @@
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
 const tab=uid(),queue=[],pending=new Map(),session=()=>document.querySelector('meta[name=session]').content
 const channel=typeof BroadcastChannel==='undefined'?null:new BroadcastChannel('mlcourse-journal')
-const learning=new Set(['mini','poe','help','task_start'])
-const privateOps=new Set(['activity','review','check','diagnostic','forecast','transfer','hint','prep','case_check','reflection'])
+const learning=new Set(['mini','poe','help','task_start','study'])
+const privateOps=new Set(['review','check','diagnostic','forecast','transfer','hint','prep','case_check','reflection'])
 const routePattern=/^#(?:home|map|labs|history|demo|help|cases(?:\/(?:ai4i|robot2|robot4|robot24|meter|iot))?|chapter\/(?:[0-9]{2}|P|X)|(?:lesson|demo)\/(?:[0-9]{2}|X|P)\.[0-9]{2}(?:\/[0-9]{1,2})?(?:\/s[0-9]{2}-[0-9]{1,3})?)$/
 const safeRoute=h=>routePattern.test(h)?h:'#home'
 const loss={overflow:0,rejected:0,filtered:0,confirmed:0,retried:0}
 let state={mode:'off',epoch:null},visit=uid(),action=uid(),seq=0,inFlight=null
 let route=null,view=null,viewStart=0,since=0,tick=performance.now(),printing=false,printStart=0,printEnd=0
 let visibleAt=0,background=0,active=0,lastInput=0,series=null,timer
+let hidden=document.hidden,focused=document.hasFocus(),running=false,modal=false,study=0
 let calls=[],burstAt=0,source='direct',lastControl,keyboard=false,repeat=false
 const modeOk=()=>state.chosen&&state.mode!=='off'
 function clearChanges(){
@@ -23,7 +24,7 @@ export function configureJournal(next,broadcast=false){
    loss.filtered+=queue.length+pending.size+Number(!!series)
    queue.length=0;clearChanges()
    visit=uid();action=uid();calls=[];lastControl=undefined
-   since=visibleAt=lastInput=Date.now();viewStart=since;active=background=0
+   since=visibleAt=lastInput=Date.now();viewStart=since;study=active=background=0
  }
  state=next
  if(broadcast)channel?.postMessage({run:state.run,epoch:state.epoch})
@@ -38,7 +39,7 @@ async function sync(){
  const old=state.epoch
  try{
    const next=await post({action:'state'})
-   if(old===state.epoch&&(next.epoch!==old||next.pilot!==state.pilot))configureJournal(next)
+   if(old===state.epoch&&next.epoch!==old)configureJournal(next)
  }catch{} // no recursive errors from the journal
 }
 if(channel)channel.onmessage=sync
@@ -104,26 +105,49 @@ async function send(final){
  })()
  return inFlight
 }
-export async function flush(final=false){
+export async function flush(final=false,periodic=false){
+ checkpoint(periodic)
  commitChanges()
  for(let n=0;queue.length&&n<8;n++){
    if(!await send(final))break
  }
  return delivery()
 }
-function account(){
- const now=Date.now()
- if(document.hidden)active+=Math.max(0,Math.min(now,lastInput+60000)-visibleAt)
- else background+=Math.max(0,now-visibleAt)
+// Close the interval using the *previous* visibility and focus state.
+// Technical time describes a visit. Study time is a subset, never added to it.
+function account(now=Date.now()){
+ if(route){
+   if(hidden)background+=Math.max(0,now-visibleAt)
+   else{
+     const ms=Math.max(0,Math.min(now,lastInput+60000)-visibleAt)
+     active+=ms
+     if(state.mode==='full'&&focused&&!running&&!printing&&!modal&&view&&route.startsWith('#lesson/'))study+=ms
+   }
+ }
  visibleAt=now
 }
-function interaction(){
- const now=Date.now()
- if(route&&!document.hidden)active+=Math.max(0,Math.min(now,lastInput+60000)-visibleAt)
- lastInput=visibleAt=now
+function checkpoint(periodic=false){
+ account()
+ if(study>0&&(!periodic||study>=10000)){
+   note('study',{view,ms:study})
+   study=0
+ }
 }
+function interaction(){
+ account()
+ lastInput=visibleAt
+}
+export function pythonBusy(value){
+ account()
+ running=value
+}
+window.addEventListener('blur',()=>{account();focused=false})
+window.addEventListener('focus',()=>{account();focused=true})
+const dialog=document.querySelector('#dialog')
+if(dialog)new MutationObserver(()=>{account();modal=dialog.open}).observe(dialog,{attributes:true,attributeFilter:['open']})
 export function changeView(next){
  if(view===next)return
+ checkpoint()
  commitChanges()
  const now=Date.now()
  note('tab',{view:next,fromView:view,ms:view?now-viewStart:0})
@@ -133,7 +157,7 @@ export function enter(hash){
  const next=safeRoute(hash)
  if(route===next)return
  leave()
- route=next;since=visibleAt=lastInput=Date.now();visit=uid();active=background=0
+ route=next;since=visibleAt=lastInput=Date.now();visit=uid();study=active=background=0
  note('enter',{source})
  source='direct'
 }
@@ -141,8 +165,7 @@ export function leave(){
  if(route===null)return
  commitChanges()
  if(view)changeView(null)
- if(document.hidden)background+=Date.now()-visibleAt
- else interaction()
+ account()
  note('leave',{ms:Date.now()-since,active_ms:active,background_ms:background})
  route=null
 }
@@ -204,14 +227,14 @@ window.addEventListener('error',e=>{
 })
 window.addEventListener('unhandledrejection',e=>{if(!e.reason?.logged)note('error',{code:'UnhandledRejection'})})
 document.addEventListener('visibilitychange',()=>{
- account();note(document.hidden?'hide':'show')
+ account();hidden=document.hidden;note(hidden?'hide':'show')
  if(document.hidden)void flush(true);else void sync()
  tick=performance.now()
 })
 window.addEventListener('pageshow',e=>{if(e.persisted)enter(location.hash||'#home')})
 window.addEventListener('pagehide',()=>{leave();void flush(true)})
-window.addEventListener('beforeprint',()=>{printing=true;printStart=performance.now();note('print',{opened:true})})
-window.addEventListener('afterprint',()=>{printing=false;printEnd=performance.now();note('print',{opened:false,ms:Math.round(printEnd-printStart)})})
+window.addEventListener('beforeprint',()=>{account();printing=true;printStart=performance.now();note('print',{opened:true})})
+window.addEventListener('afterprint',()=>{account();printing=false;printEnd=performance.now();note('print',{opened:false,ms:Math.round(printEnd-printStart)})})
 setInterval(()=>{
  const now=performance.now(),lag=now-tick-1000
  tick=now
@@ -221,4 +244,4 @@ try{
  new PerformanceObserver(list=>{for(const t of list.getEntries())if(t.duration>1000)note('longtask',{ms:Math.round(t.duration),control:lastControl,printing:printing||printEnd>0&&t.startTime<=printEnd&&t.startTime+t.duration>=printStart})}).observe({type:'longtask',buffered:true})
 }catch{}
 setInterval(()=>{if(route&&!document.hidden)note('beat',{visible:true})},30000)
-setInterval(()=>{void flush()},5000)
+setInterval(()=>{void flush(false,true)},5000)

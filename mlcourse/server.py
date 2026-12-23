@@ -211,7 +211,7 @@ class Service:
                         detailTitles={k:[d['title'] for d in v] for k,v in DETAILS.items()},widgets=WIDGETS,
                         progress=db.progress(),prepCounts=db.prep_counts(),tray=self.tray,version=__version__,routes=ROUTES,cases=CASES,
                         caseQuestions=public_questions(),caseRuns=db.case_runs(),labForms=lab_reports.SCHEMAS,
-                        pilot=(db.home/'progress'/'pilot.on').is_file(),journal=self.journal.state(),
+                        journal=self.journal.state(),
                         profile=db.profile(),diagnostic=db.diagnostic(),run=self.journal.run)
         if op=='diagnostic':
             if 'answers' not in b or b.get('answers') is None:
@@ -235,7 +235,7 @@ class Service:
             if action=='add':return self.journal.client(b.get('tab'),b.get('events'),b.get('epoch'))
             if action=='state':return self.journal.state()
             if action=='configure':
-                return self.journal.configure(b.get('mode'),stop_all=b.get('stopAll') is True,expected=b.get('epoch'))
+                return self.journal.configure(b.get('mode'),expected=b.get('epoch'))
             if action=='clear' and b.get('confirm')=='ЖУРНАЛ':return self.journal.clear()
             if action=='info':
                 return dict(bytes=self.journal.size(),folder=str(self.journal.folder),canOpen=os.name=='nt',
@@ -367,9 +367,6 @@ class Service:
                 if op in ('source','folder','save','run'):
                     db.prep_slot(a,b.get('slot'))
             if op=='draft':return db.draft(a,b)
-            if op=='activity':
-                db.log(key,b['action'],min(15,max(0,float(b.get('duration',0)))))
-                return dict(ok=True)
             if op=='remember':
                 state=exp.restore(b['state']) if UNITS[key].get('interactive',True) else {}
                 fields=dict(state=state)

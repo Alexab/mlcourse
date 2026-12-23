@@ -103,7 +103,7 @@ def test_persistence(tmp_path):
     s.api('pin',dict(b,label='Первый',state=state))
     for i in [1,2,3,4,4]:
         assert s.api('hint',dict(b,stage=0))['level']==i
-    assert not s.api('report',{})['events']
+    assert 'events' not in s.api('report',{})
     s=Service(tmp_path)
     d=s.api('open',{'unit':k})
     assert d['attempt']['note']=='Вывод' and d['pins'][0]['state']['t']==2
@@ -181,17 +181,18 @@ def test_lab(tmp_path,k):
     assert s.store.progress()[k]==3
     assert s.api('open',{'unit':k})['attempt']['answers']['summary']==summary
 
-def test_version_and_pilot(tmp_path,monkeypatch):
+def test_attempt_version_and_report(tmp_path,monkeypatch):
     s=Service(tmp_path)
-    (tmp_path/'progress'/'pilot.on').touch()
+    with s.store.db() as conn:
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='events'").fetchone()
+    s.journal.configure('full')
     k='01.08'
     a=s.api('open',dict(unit=k))['attempt']
-    s.api('activity',dict(unit=k,aid=a['id'],action='active',duration=8))
     complete(s,a,k)
     former=s.store.workfile(a)
-    report=s.store.report()
-    assert [r['action'] for r in report['events']]==['open','active','pass']
-    assert set(report['events'][0])=={'created','action','unit','duration'}
+    assert 'events' not in s.store.report()
+    rows=map(json.loads,s.journal.export().splitlines())
+    assert [r['action'] for r in rows if r['kind']=='activity']==['open','pass']
     assert s.store.progress()[k]==3
     monkeypatch.setitem(problems.BANK,k,(problems.BANK[k][0]+' Уточнение.',problems.BANK[k][1]))
     assert s.store.progress()[k]==-1

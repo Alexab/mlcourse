@@ -146,6 +146,12 @@ def check(browser_name):
             page.wait_for_selector('#labReportSection [data-field]')
             assert first.input_value()=='3' and page.input_value('#note')=='SavedMarker'
             page.wait_for_function("()=>document.querySelector('#source').selectionStart===9 && document.querySelector('#source').selectionEnd===15")
+            page.click('.labLinks a[href="#lesson/02.03"]')
+            page.wait_for_selector('#lessonReturn[href="#lesson/P.02"]')
+            page.click('#lessonReturn')
+            page.wait_for_selector('#labReportSection [data-field]')
+            assert first.input_value()=='3' and page.input_value('#note')=='SavedMarker'
+            page.wait_for_function("()=>document.querySelector('#source').selectionStart===9 && document.querySelector('#source').selectionEnd===15")
             page.goto(url+'cases/robot2')
             page.wait_for_selector('#caseHistory details')
             assert page.locator('#caseHistory section').count()==1

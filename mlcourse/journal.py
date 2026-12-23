@@ -32,7 +32,6 @@ class Journal:
         self.home = Path(home)
         self.folder = self.home / 'logs'
         self.settings = self.home / 'progress' / 'diagnostics.json'
-        self.pilot = self.settings.with_name('pilot.on')
         self.lock = threading.RLock()
         self.edit = StateLock(self.settings.with_suffix('.lock'), timeout=1)
         self.read_only = read_only
@@ -62,9 +61,9 @@ class Journal:
     def state(self):
         cfg = self._config()
         return dict(mode=cfg['mode'], epoch=cfg['epoch'], chosen=bool(cfg['epoch']),
-                    pilot=self.pilot.is_file(), run=self.run, losses=dict(self.errors))
+                    run=self.run, losses=dict(self.errors))
 
-    def configure(self, mode, *, stop_all=False, expected=None, reset=False):
+    def configure(self, mode, *, expected=None, reset=False):
         if mode not in MODES or self.read_only:
             raise ValueError('Неизвестный режим записи')
         with self.lock, self.edit:
@@ -77,15 +76,13 @@ class Journal:
             if reset:
                 cfg['period'] += 1
             else:
-                cfg['mode'] = 'off' if stop_all else mode
+                cfg['mode'] = mode
             cfg['epoch'] = uid()
             tmp = self.settings.with_suffix('.tmp')
             tmp.write_text(json.dumps(cfg), encoding='utf8')
             tmp.replace(self.settings)
             self._seen.clear()
             self._checked.clear()
-            if stop_all:
-                self.pilot.unlink(missing_ok=True)
             if self._service and cfg['mode'] != 'off' and not self._started:
                 self._begin()
             return self.state()

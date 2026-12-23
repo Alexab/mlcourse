@@ -1,13 +1,13 @@
 ﻿// User-facing controls and summaries for the local JSONL file.
 import {esc} from './plots.js'
+import {labPages} from './labforms.js'
 import {configureJournal,flush,delivery} from './journal.js'
 const $=q=>document.querySelector(q)
 const modes={full:'Техническая и методическая',technical:'Только техническая',off:'Выключено'}
 export function modeChoice(state){
  const selected=state.chosen?state.mode:'full'
- return `<label>Диагностика на этом компьютере<select id="journalMode">${Object.entries(modes).map(([v,t])=>`<option value="${v}" ${v===selected?'selected':''}>${t}</option>`).join('')}</select></label>
- <p class="compact">Техническая диагностика помогает разобрать сбои программы. Методическая добавляет сведения о ходе решения задач, ошибках и подсказках. Тексты ответов и программ в журнал не входят. Случайный код связывает запуски одного профиля. Передать файл можете только вы. Режим меняется в настройках ⚙. При отключении прогресс сохраняется.</p>
- <p id="pilotState" class="compact">${state.pilot?'Включена также добровольная апробация. Её события записываются отдельно.':'Добровольная апробация выключена.'}</p>`
+ return `<label>Диагностика в служебном журнале<select id="journalMode">${Object.entries(modes).map(([v,t])=>`<option value="${v}" ${v===selected?'selected':''}>${t}</option>`).join('')}</select></label>
+ <p class="compact">Техническая диагностика помогает разобрать сбои. Методическая добавляет время работы по разделам, попытки решения задач, ошибки и подсказки. Тексты ответов и программ в журнал не входят. Случайный код связывает запуски одного профиля. Журнал хранится на этом компьютере. Передать его можете только вы. В настройках ⚙ запись можно отключить без потери прогресса.</p>`
 }
 export function journalPanel(log){
  const {state,runs}=log
@@ -15,7 +15,7 @@ export function journalPanel(log){
  const preferred=keys.includes(state.run)?state.run:keys[0]
  return `<h3>Служебный журнал · ${Math.ceil(log.bytes/1024)} КБ</h3>
  ${modeChoice(state)}
- <div class="row"><button id="modeApply">Применить режим</button><button id="stopAll">Остановить все наблюдения</button></div>
+ <div class="row"><button id="modeApply">Применить режим</button></div>
  <p id="journalStatus" class="compact" role="status">Действующий режим — ${modes[state.mode]}. Старые записи остаются до удаления. Срок хранения до 30 суток, объём до 50 МиБ.</p>
  <details id="journalDetails"><summary>Выбрать период и посмотреть разбор</summary>
  <label>Запуск<select id="journalRun"><option value="">Все запуски</option>${keys.map(k=>`<option value="${k}" ${k===preferred?'selected':''}>${k===state.run?'Этот запуск · ':''}${esc(runs[k])} · ${k.slice(0,8)}</option>`).join('')}</select></label>
@@ -26,7 +26,7 @@ export function journalPanel(log){
  <p class="compact">В JSONL входят время, код профиля, запуск, раздел, действия и результаты в пределах выбранного режима. Личные данные добавляются только по вашему выбору. Для передачи самостоятельной работы используйте «Отчёт».</p>
  <div id="journalPreview" aria-live="polite"></div>
  <div class="row"><button id="journalSave" disabled>Скачать журнал</button><button id="journalRefresh">Обновить разбор</button></div>
- <details><summary>Хранение и удаление</summary><p>В исходных файлах старых версий могут быть имена, адреса и пути. Для передачи используйте «Скачать журнал». Удаление журнала сохраняет учебный прогресс и записи апробации.</p>
+ <details><summary>Хранение и удаление</summary><p>В исходных файлах старых версий могут быть имена, адреса и пути. Для передачи используйте «Скачать журнал». При удалении журнала учебный прогресс сохраняется.</p>
  <small>${esc(log.folder)}</small><div class="row">${log.canOpen?'<button id="journalFolder">Открыть папку</button>':''}<button id="journalClear">Удалить журнал</button></div></details>`
 }
 
@@ -39,9 +39,17 @@ const names={calculation:'Вычисления',concept:'Понятия',forecas
   error_precision:'округление',error_sign:'знак',error_method:'возможная ошибка в методе',error_wrong:'другие',
   error_shape:'форма массива',error_syntax:'синтаксис',error_runtime:'выполнение',error_type:'тип',error_value:'значение'}
 const title=key=>key.split(' · ').map(k=>esc(names[k]||k)).join(' · ')
+const sectionTime=s=>Object.entries(s.study_ms).sort(([a],[b])=>a.localeCompare(b)).map(([unit,ms])=>{
+ const names=unit.startsWith('P.')?[labPages.theory,labPages.tasks]:['Теория','Практика']
+ const seconds=n=>n?(n<1000?'менее 1 с':Math.round(n/1000)+' с'):'—'
+ return '<p><b>'+esc(unit)+'</b> · '+names[0]+' '+seconds(ms.theory)+' · '+names[1]+' '+seconds(ms.tasks)+'</p>'
+}).join('')
 const learning=s=>`<p>Показаны успешные проверки из числа оценённых. Отсутствие результата не означает ошибку. Использование подсказки само по себе не доказывает её эффект.</p>
  ${Object.entries(s.skills).map(([key,v])=>`<p><b>${title(key)}</b><br>Верно ${v.graded?v.correct+'/'+v.graded:'нет данных'} · первая самостоятельная ${ratio(v,'independent')} · с помощью ${ratio(v,'assisted')} · перенос ${ratio(v,'transfer')}. Обращений за помощью по разным заданиям — ${v.helped||0}. Начато дополнительных ${v.optional_started||0}, без проверки обязательных ${v.ungraded||0}, пропущено ${v.skipped||0}, некорректный ввод ${v.invalid||0}, технических сбоев ${v.technical||0}.<br>Категории ошибок · ${stat(Object.fromEntries(Object.entries(v).filter(([k])=>k.startsWith('error_'))))}.</p>`).join('')||'<p>Оценённых попыток в выбранных записях нет.</p>'}
- <p>Прогнозов без объяснения — ${s.unexplained}.</p>`
+ <p>Прогнозов без объяснения — ${s.unexplained}.</p>
+ <h4>Время работы по разделам</h4>
+ <p>Приблизительная оценка по действиям в активной вкладке. После минуты бездействия отсчёт приостанавливается. Ожидание Python исключено. Прочерк означает, что записей нет.</p>
+ ${sectionTime(s)||'<p>Нет записей о времени работы.</p>'}`
 const stat=o=>Object.entries(o).map(([k,v])=>`${title(k)} — ${v}`).join(', ')||'нет данных'
 const tech=s=>`<p>Запросы API · ${stat(s.api)}<br>Запуски Python · ${stat(s.python)}</p>
  <p>Недавнее взаимодействие в завершённых посещениях · ${Math.round(s.active_ms/1000)} с. В фоне · ${Math.round(s.background_ms/1000)} с. Эти интервалы не измеряют усвоение материала.</p>
@@ -81,18 +89,15 @@ export function mountJournal(log,{api,download,uiPrompt,toast}){
  $('#journalRefresh').onclick=()=>refresh()
  $('#journalDetails').onchange=()=>refresh()
  $('#journalFolder')?.addEventListener('click',()=>call({action:'folder'}))
- async function apply(stopAll){
+ $('#modeApply').onclick=async()=>{
    try{
-     const result=await call({action:'configure',mode:$('#journalMode').value,stopAll,epoch:log.state.epoch})
+     const result=await call({action:'configure',mode:$('#journalMode').value,epoch:log.state.epoch})
      configureJournal(result,true);log.state=result
      $('#journalMode').value=result.mode
-     $('#pilotState').textContent=result.pilot?'Апробация продолжает вести отдельные записи.':'Добровольная апробация выключена.'
      $('#journalStatus').textContent='Применено · '+modes[result.mode]+'. Старые записи остаются до удаления, максимум 30 суток и 50 МиБ.'
      await refresh()
    }catch(e){toast(e.message)}
  }
- $('#modeApply').onclick=()=>apply(false)
- $('#stopAll').onclick=()=>apply(true)
  $('#journalClear').onclick=async()=>{
    const word=await uiPrompt('Удалить служебный журнал','Для удаления всех локальных JSONL курса введите ЖУРНАЛ. Прогресс и ответы сохранятся.','',v=>v==='ЖУРНАЛ'?'':'Введите ЖУРНАЛ','Удалить')
    if(word==='ЖУРНАЛ'){

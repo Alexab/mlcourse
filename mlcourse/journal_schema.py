@@ -9,13 +9,13 @@ import math
 import re
 
 MODES = ('full', 'technical', 'off')
-LEARNING = set('task_start help assessment completion diagnostic poe mini transfer activity check'.split())
+LEARNING = set('study task_start help assessment completion diagnostic poe mini transfer activity check'.split())
 CLIENT_KINDS = set('enter leave screen tab click toggle set beat error api-error katex freeze longtask burst show hide '
-                   'render print dataset help task_start poe mini'.split())
+                   'render print dataset help task_start poe mini study'.split())
 OPS = set('course profile scene diagnostic report reset storage open new stop-active stop draft run save job '
-          'review hint transfer check pin activity reflection remember source folder demo forecast prep '
+          'review hint transfer check pin reflection remember source folder demo forecast prep '
           'case case_check update update-page shutdown'.split())
-PRIVATE_OPS = set('hint activity diagnostic review transfer check reflection forecast case_check prep'.split())
+PRIVATE_OPS = set('hint diagnostic review transfer check reflection forecast case_check prep'.split())
 SECTIONS = set('home map labs cases history demo help chapter lesson'.split())
 STATUS = set('ok error cancelled timeout running skipped'.split())
 OUTCOME = set('correct wrong technical skipped invalid'.split())
@@ -107,14 +107,14 @@ FIELDS = {
     'set': 'key value', 'beat': 'visible', 'error': 'code count end', 'katex': 'stage',
     'longtask': 'ms printing control', 'freeze': 'ms printing control', 'burst': 'op count',
     'hide': '', 'show': '', 'print': 'opened ms', 'render': 'step ms shown',
-    'activity': 'action duration', 'diagnostic': 'score total recommended', 'check': 'phase',
+    'study': 'view ms', 'activity': 'action duration', 'diagnostic': 'score total recommended', 'check': 'phase',
     'poe': 'step_type outcome', 'mini': 'item outcome', 'completion': 'phase outcome job revision variant',
     'assessment': 'item skill revision task_revision variant attempt required level job category outcome dataset',
     'transfer': 'item skill revision variant attempt level outcome',
     'task_start': 'item skill revision task_revision variant required', 'help': 'item skill revision task_revision variant level required',
 }
 COMMON = 'unit tab visit action_id request'
-REQUIRED = {'poe': {'step_type','outcome','unit'}, 'mini': {'unit','outcome'},
+REQUIRED = {'study': {'unit','view','ms'}, 'poe': {'step_type','outcome','unit'}, 'mini': {'unit','outcome'},
             'assessment': {'unit','outcome','item','skill'}, 'enter': {'route'}, 'leave': {'route'},
             'click': {'control'}, 'toggle': {'control','opened'}, 'set': {'key','value'},
             'help': {'item','unit'}, 'task_start': {'item','unit'}, 'dataset': {'dataset'}}
@@ -127,6 +127,10 @@ def fields(kind, row, client=False):
     allowed = (COMMON + ' ' + FIELDS[kind] + (' route at seq' if client else '')).split()
     data = {k: row[k] for k in allowed if k in row and TESTS[k](row[k])}
     if not REQUIRED.get(kind, set()).issubset(data):
+        return None
+    if kind == 'study' and (not is_id(data['unit'], UNITS) or data['view'] not in ('theory', 'tasks')
+                            or not integer(data['ms'], 86_400_000) or not data['ms']
+                            or not data.get('route', '').startswith('#lesson/' + data['unit'])):
         return None
     return data
 

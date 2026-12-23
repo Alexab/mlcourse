@@ -18,7 +18,7 @@ def main():
     parser=argparse.ArgumentParser(description='ML Course · локальная лаборатория машинного обучения')
     from . import __version__
     parser.add_argument('--version',action='version',version=f'mlcourse {__version__}')
-    parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','pilot','report','list','help','journal'])
+    parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','report','list','help','journal'])
     parser.add_argument('option',nargs='?',default='')
     parser.add_argument('--home',type=Path)
     parser.add_argument('--run',help='Код запуска для журнала')
@@ -54,17 +54,11 @@ def main():
         for error in errors:print(error)
         print(f'{len(UNITS)} занятий. Замечаний: {len(errors)}')
         if errors:raise SystemExit(1)
-    elif ns.action in ('status','pilot','report'):
+    elif ns.action in ('status','report'):
         from .storage import Store
         db=Store(ns.home)
         if ns.action=='status':print(db.progress())
         if ns.action=='report':print(json.dumps(db.report(),ensure_ascii=False))
-        if ns.action=='pilot':
-            file=db.home/'progress'/'pilot.on'
-            if ns.option=='on':file.touch()
-            if ns.option=='off':file.unlink(missing_ok=True)
-            if ns.option=='export':print(json.dumps(db.report()['events'],ensure_ascii=False))
-            else:print('on' if file.exists() else 'off')
     elif ns.action=='journal':
         from .journal import Journal
         log=Journal(ns.home,read_only=True)
@@ -78,12 +72,12 @@ def main():
                 if ns.include_name:contact['name']=profile.get('name')
                 if ns.include_email:contact['email']=profile.get('email')
             print(log.export(**filters,contact=contact),end='')
-        elif ns.option in ('full','technical','off','stop-all'):
+        elif ns.option in ('full','technical','off'):
             journal=Journal(ns.home)
-            print(journal.configure('off' if ns.option=='stop-all' else ns.option,stop_all=ns.option=='stop-all')['mode'])
+            print(journal.configure(ns.option)['mode'])
         elif ns.option=='state':print(json.dumps(log.state()))
         elif ns.option=='analyze':print(json.dumps(log.summary(**filters),ensure_ascii=False,indent=2))
-        else:
+        elif ns.option in ('','summary'):
             s=log.summary(**filters)
             print(f"Журнал · {s['total']} событий · {s['legacy']} в старом формате")
             print('Период',s['first'] or '—','…',s['last'] or '—')
@@ -97,6 +91,8 @@ def main():
             for o in s['open']:
                 # The last run may still be going: an open section there is not yet a fault.
                 print('Открытый раздел',o['route'],'с',o['since'],'последняя запись',o['last'],'последнее действие',o.get('control','—'))
+        else:
+            parser.error('Для journal укажите summary, analyze, export, path, state, full, technical или off')
     else:
         from .server import serve
         serve(ns.home,ns.port,not ns.no_browser and not ns.launcher_ready,fragment,ns.launcher_ready)

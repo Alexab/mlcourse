@@ -27,6 +27,7 @@ def check():
             print('Chromium',browser.version,flush=True)
             p.goto(url+'lesson/01.01')
             assert p.input_value('#journalMode')=='full' and p.input_value('#learnerName')=='PRIVATE-NAME'
+            assert 'апробац' not in p.locator('#dialog').text_content().lower()
             assert not rows()
             p.click('#profileForm button')
             p.wait_for_selector('#localContents')
@@ -37,12 +38,15 @@ def check():
             p.click('[data-v="0"]')
             p.click('[data-explain="0"]')
             p.click('#options')
+            p.wait_for_function("()=>document.querySelector('#journalPreview')?.textContent.includes('Время работы по разделам')")
+            assert 'апробац' not in p.locator('#dialog').text_content().lower()
             with p.expect_download() as downloaded:
                 p.click('#journalSave')
             text=downloaded.value.path().read_text(encoding='utf8')
             assert not any(v in text for v in ('PRIVATE-NAME','private@','Уменьшится',str(home)))
             exported=list(map(json.loads,text.splitlines()))
             assert [r['step_type'] for r in exported if r['kind']=='poe']==['predict','explain']
+            assert any(r['kind']=='study' and r['unit']=='01.01' and r['view']=='theory' and r['ms']>0 for r in exported)
             assert exported[-1]['kind']=='export' and not exported[-1]['delivery']['pending']
             p.keyboard.press('Escape')
 
@@ -66,11 +70,45 @@ def check():
             p.wait_for_selector('.intro h1')
             p.click('[data-tab=tasks]')
             assert p.locator('header nav a[aria-current]').get_attribute('href')=='#labs'
+            p.wait_for_timeout(40)
+            p.evaluate(flush)
+            assert set(j.summary()['study_ms']['P.01'])=={'theory','tasks'}
             p.goto(url+'cases')
             p.select_option('#dataset','robot4')
             p.evaluate(flush)
             assert any(r.get('menu')=='labs' and r.get('unit')=='P.01' for r in rows())
             assert any(r['kind']=='dataset' and r['dataset']=='robot4' for r in rows())
+            # Model time deterministically. Keep this visit isolated from real UI timings.
+            p.evaluate("""async()=>{
+                const j=await import('/journal.js'),original=Date.now
+                let t=original()-180000
+                j.leave()
+                try{
+                    Date.now=()=>t
+                    j.enter('#lesson/01.02')
+                    j.changeView('theory')
+                    t+=12000
+                    await j.flush(false,true)
+                    j.pythonBusy(true)
+                    t+=7000
+                    j.pythonBusy(false)
+                    dispatchEvent(new Event('blur'))
+                    t+=3000
+                    dispatchEvent(new Event('focus'))
+                    t+=60000
+                    j.changeView('tasks')
+                    document.dispatchEvent(new Event('pointerdown'))
+                    t+=3400
+                    j.leave()
+                    j.enter('#demo/01.02')
+                    j.changeView('theory')
+                    t+=10000
+                    j.leave()
+                    await j.flush()
+                }finally{Date.now=original}
+            }""")
+            intervals=[(r['view'],r['ms']) for r in rows() if r['kind']=='study' and r['unit']=='01.02']
+            assert intervals==[('theory',12000),('theory',38000),('tasks',3400)],intervals
             p.goto(url+'map')
             for width in (1024,1366,1440,800,1024,1366):
                 p.set_viewport_size(dict(width=width,height=768))
