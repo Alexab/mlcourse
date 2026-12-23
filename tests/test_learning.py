@@ -170,7 +170,8 @@ def test_lab(tmp_path,k):
     assert result.get('passed'),result
     assert result.get('phase')==2
     assert s.store.progress()[k]==2
-    summary={'dataset':'Тестовые данные','metric':'Accuracy / MSE','value':'0.96','baseline':'Эталон 0.96'}
+    from tools.lab_examples import valid_summary
+    summary=valid_summary(k)
     note=f'Лабораторная работа {k}: проведено сравнение реализации solve с эталонным алгоритмом и граничными случаями.'
     if k=='P.01':
         with pytest.raises(ValueError):s.api('reflection',dict(b,note='Коротко',summary=summary))
@@ -669,7 +670,7 @@ def test_diagnostic_api_and_recommendations(tmp_path):
 
 def test_extra_unit_reflection_gating_with_choices(tmp_path):
     s=Service(tmp_path)
-    k='00.01'
+    k='X.01'
     opened=s.api('open',{'unit':k})
     a=opened['attempt']
     b=dict(unit=k,aid=a['id'])

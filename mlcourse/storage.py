@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .courseware import UNITS, revision, code, questions
 from .problems import BANK
+from . import prep, prep_store
 from .state_lock import StateLock
 
 
@@ -44,9 +45,10 @@ class Store:
         self.file=self.home/'progress'/'learn-v6.sqlite'
         with self.db() as db:
             schema=db.execute('PRAGMA user_version').fetchone()[0]
-            if schema<4 and db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+            if (schema<4 or not db.execute("SELECT 1 FROM sqlite_master WHERE name='prep_slots'").fetchone()) and db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
                 # Copy the committed database (including WAL) before any DDL.
-                target=self.home/'backups'/f'before-v4-{time.time_ns()}.sqlite'
+                label='before-v4' if schema<4 else 'before-prep'
+                target=self.home/'backups'/f'{label}-{time.time_ns()}.sqlite'
                 backup=sqlite3.connect(target)
                 try:db.backup(backup)
                 finally:backup.close()
@@ -80,6 +82,7 @@ class Store:
                 breakdown TEXT DEFAULT '{}', answers TEXT DEFAULT '{}',
                 completed INTEGER DEFAULT 0);
             """)
+            db.executescript(prep_store.SCHEMA)
             ver=db.execute('PRAGMA user_version').fetchone()[0]
             cols={r[1] for r in db.execute('PRAGMA table_info(attempts)').fetchall()}
             if 'code_pass' not in cols:
@@ -146,8 +149,29 @@ class Store:
                         # An observation is editable after a quiz. A submitted lab or
                         # reflection keeps its graded text until explicit resubmission.
                         db.execute("UPDATE attempts SET note=? WHERE id=? AND (phase<3 OR ?)",
-                                   (str(body['note'])[:6000],a['id'],a['unit'] in BANK))
+                                   (str(body['note'])[:6000],a['id'],a['unit'] in BANK or bool(prep.exercises(a['unit']))))
             return dict(owner=owner,version=version,draft=body)
+
+    def prep_counts(self):
+        with self.db() as db:return prep_store.summary(db)
+
+    def prep_open(self,a,item=None,new_slot=None):
+        with self.db() as db:
+            a['prep']=prep_store.select(db,a,item,new_slot)
+            history=db.execute("""SELECT 1 FROM attempts WHERE unit=? AND id<>?
+                UNION ALL SELECT 1 FROM prep_slots WHERE attempt=? AND current=0 LIMIT 1""",
+                (a['unit'],a['id'],a['id'])).fetchone()
+            return dict(slot=a['prep']['slot'],exercises=prep_store.exercises(db,a['id']),history=bool(history))
+
+    def prep_history(self,a):
+        # Local read-only recovery, separate from both export paths. Do not call
+        # workfile here: a missing file in an archived attempt must stay missing.
+        with self.db() as db:
+            return prep_store.history(db,a,self.home)
+
+    def prep_slot(self,a,slot):
+        with self.db() as db:a['prep']=prep_store.get(db,a,slot)
+        return a['prep']
 
     def start_run(self,item,a,check):
         with self.db() as db:
@@ -155,11 +179,21 @@ class Store:
                        (item['id'],a['id'],a['unit'],a['revision'],a['seed'],fingerprint(item['source']),
                         item['source'],item['checking'],fingerprint(check),os.getpid()))
 
+            if a.get('prep'):
+                slot=a['prep']['slot']
+                prep_store.get(db,a,slot)
+                db.execute('INSERT INTO prep_runs VALUES(?,?)',(item['id'],slot))
+                if check:
+                    db.execute('UPDATE prep_slots SET last_check=? WHERE slot=?',(item['id'],slot))
+
     def finish_run(self,result):
+        learning=None
         with self.db() as db:
             r=db.execute('SELECT * FROM executions WHERE job=?',(result['id'],)).fetchone()
             if not r or r['status']!='running':return
-            if result['status']=='ok' and r['checking']:
+            if r['checking'] and prep.exercises(r['unit']):
+                learning=prep_store.finish(self,db,r,result)
+            elif result['status']=='ok' and r['checking']:
                 aid=r['attempt']
                 cp=dict(status='ok',job=r['job'],hash=r['hash'],
                         output=(result['output'].strip().splitlines() or [''])[-1])
@@ -172,6 +206,17 @@ class Store:
                     result.update(passed=True,phase=db.execute('SELECT phase FROM attempts WHERE id=?',(aid,)).fetchone()[0])
             db.execute('UPDATE executions SET status=?,result=? WHERE job=?',
                        (result['status'],json.dumps(result,ensure_ascii=False),r['job']))
+
+        if learning:
+            a,category,complete=learning
+            if complete:self.log(a['unit'],'pass')
+            if self.journal:
+                slot=a['prep']
+                outcome='correct' if category=='ok' else 'technical' if category in ('cancelled','technical') else 'wrong'
+                self.journal.learning('assessment',a['unit'],a,item=slot['item'],skill='python',outcome=outcome,
+                                      category=category,required=bool(slot['required']),level=a['hint_level'],
+                                      job=r['job'],variant=slot['slot'])
+                if complete:self.journal.learning('completion',a['unit'],a,outcome='correct')
 
     def result(self,jid,aid):
         with self.db() as db:
@@ -223,10 +268,15 @@ class Store:
 
     def workfile(self,a):
         folder=self.home/'projects'/a['unit']/f"v6-{a['id']}-{a['seed']}"
+        slot=a.get('prep')
+        if slot:
+            folder=folder/f"{slot['item']}-{slot['variant']}"
         folder.mkdir(parents=True,exist_ok=True)
         p=folder/'main.py'
         with self.lock:
-            if not p.exists():p.write_text(code(a['unit'],a['seed']),encoding='utf8')
+            if not p.exists():
+                source=prep.TASKS[slot['item']].template(slot['variant']) if slot else code(a['unit'],a['seed'])
+                p.write_text(source,encoding='utf8')
         return p
 
     def source(self,a):
@@ -333,6 +383,9 @@ class Store:
                 d['code_pass']=json.loads(d.get('code_pass') or '{}')
                 key=d['unit']
                 d['archived']=key not in UNITS or d['topic']!=topic(key) or d['revision']!=revision(key)
+                if prep.exercises(key):
+                    d['exercises']=prep_store.exercises(db,d['id'],include_code,report=True)
+                    if d['exercises']:d['prepCounts']=prep_store.counts(d['exercises'])
                 if d['accepted_job']:
                     accepted=db.execute('SELECT hash,source,test_version FROM executions WHERE job=? AND attempt=?',
                                         (d['accepted_job'],d['id'])).fetchone()
@@ -361,6 +414,8 @@ class Store:
             finally:backup.close()
             db.execute('UPDATE attempts SET active=0')
             db.execute('UPDATE identity SET generation=generation+1')
+            db.execute('DELETE FROM prep_runs')
+            db.execute('DELETE FROM prep_slots')
             db.execute('DELETE FROM drafts')
             db.execute('DELETE FROM executions')
             db.execute('DELETE FROM attempts')

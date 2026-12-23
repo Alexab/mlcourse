@@ -32,6 +32,7 @@ main{width:min(94%,1560px);margin:24px auto 80px}
 .item:first-of-type{margin-top:14px}.item:hover,.item.current{background:#eff7f3}.item small{margin-left:auto;white-space:nowrap}.item i{font-style:normal}
 .intro{margin:18px 0}.intro h1{font-size:clamp(25px,2.25vw,37px)}
 .breadcrumb{font-size:14px;color:var(--muted)}.crumbLink{text-decoration:none;font-weight:600}
+@media(min-width:911px){.routeContext{display:none}}
 .study{display:grid;grid-template-columns:minmax(350px, .87fr) minmax(490px,1.18fr);gap:19px;align-items:start}
 .reading{min-width:0}.reading .panel{padding:23px}.reading h2{margin-top:0}.paper p{font-size:16.5px;line-height:1.62}.paper strong{color:var(--green)}
 .note,.mathbox,.warn{border-radius:9px;padding:14px 16px;margin:14px 0;overflow:auto;background:#edf6f1}
@@ -63,7 +64,8 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 @media(max-width:980px){.study,.demo .study{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-template-columns:1.35fr 1fr}.hero>div{padding:24px}.reading .panel{padding:17px}nav a{font-size:14px}}
 @media(max-width:670px){.hero,.grid{display:block}.card{margin-bottom:10px}.hero svg{display:none}header{height:auto;flex-wrap:wrap;padding:9px 12px;gap:5px}nav{order:3;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:4px;width:100%;height:auto}nav a{min-height:33px}main{margin-top:14px}.panel{padding:14px}.knobs{grid-template-columns:1fr}.player{flex-wrap:wrap}.item{flex-wrap:wrap}.brand{font-size:20px}.item small{white-space:normal}.intro h1{font-size:24px}.plot{min-height:164px}}
 @media print{body{background:white}header,button,.noprint,#toast{display:none!important}.study,.grid{display:block}.scroll{max-height:none;overflow:visible}.panel,.card{break-inside:avoid;padding:8px}.report p{overflow-wrap:anywhere}main{width:100%;margin:0}tr{break-inside:avoid}*{print-color-adjust:exact}}
-.conceal #formula,.conceal #metrics,.conceal #explain,.conceal #tablePanel,.conceal #pins{display:none}
+.conceal #formula,.conceal #metrics,.conceal #explain,.conceal #pins,.conceal .demoResultTitle,.conceal .demoValue,.conceal #computation h3,.conceal #computation h3~.scrollHint,.conceal #computation h3~.scroll{display:none}
+.conceal .demoOutput::after{content:"?";font-weight:600;color:var(--green)}
 #file,.report p,.paper p,#terms{overflow-wrap:anywhere}
 .report td,.report th{white-space:normal}.report .scroll{max-height:none}
 #reportOptions input{accent-color:var(--green)}.report .shot{max-width:640px;margin:auto}
@@ -156,7 +158,7 @@ body:fullscreen{overflow:auto;background:#f4f6f4}body:fullscreen header{display:
 .rotate{display:flex;align-items:center;font-size:14px;gap:1em}
 .rotate input{flex:1}
 .bars .highlight{background:#ffefd2}
-.conceal .frame,.conceal #predictBox{display:none}
+.conceal #frameDetail,.conceal #predictBox{display:none}
 .journey .switch button{padding:7px 10px;white-space:nowrap}
 .journey #topLesson{min-width:0}
 @media(min-width:1220px) and (max-width:1370px){#topLesson strong{display:none}}
@@ -302,6 +304,11 @@ table.plain th,table.plain td{white-space:normal;overflow-wrap:break-word}
 }
 #found .synopsis{display:block;color:var(--muted);font-size:14px;line-height:1.45;margin-top:3px;overflow-wrap:anywhere}
 #found .item>span:nth-child(2){min-width:0}
+@media(max-width:670px){
+ #found .item{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:4px 10px}
+ #found .item>span:nth-child(2){overflow-wrap:anywhere}
+ #found .item>small,#found .item>b{grid-column:2;margin:0;color:var(--muted)}
+}
 
 /* P2-A: Incremental SVG transitions, crosshair, direct manipulation, baseline/Δ, pins, dialog, collapsible knobs, POE */
 .plot .dot,.plot .cursor-line,.plot .cursor-grip,.plot .focus-handle,.plot .line-handle,.plot .radius-handle{transition:cx .18s ease,cy .18s ease,x .18s ease,y .18s ease,r .15s ease,transform .18s ease}
@@ -351,15 +358,16 @@ table.plain th,table.plain td{white-space:normal;overflow-wrap:break-word}
 .mini svg [data-drag]{cursor:grab;touch-action:none}
 
 /* P3-C: Offline Python editor, traceback jump, student plots, lab report & case UI */
-.py-editor{display:flex;align-items:stretch;background:#142c2b;border:1px solid #264d4a;border-radius:8px;overflow:hidden;max-width:100%;margin:8px 0}
+.py-editor{position:relative;padding-left:44px;background:#142c2b;border:1px solid #264d4a;border-radius:8px;overflow:hidden;max-width:100%;margin:8px 0}
 .py-editor:focus-within{outline:3px solid #dd8a31;outline-offset:2px}
-.py-gutter{flex:none;width:44px;padding:12px 6px 12px 4px;background:#0f2322;color:#789e98;border-right:1px solid #234744;font:14px/1.6 Consolas,"Courier New",monospace;text-align:right;user-select:none;overflow:hidden}
+/* Only the textarea sets the height. Line numbers must not stretch its overlay. */
+.py-gutter{position:absolute;inset:0 auto 0 0;width:44px;padding:12px 6px 32px 4px;background:#0f2322;color:#789e98;border-right:1px solid #234744;font:14px/1.6 Consolas,"Courier New",monospace;text-align:right;user-select:none;overflow:hidden}
 .py-ln{height:1.6em;line-height:1.6;padding-right:4px;border-radius:3px;cursor:pointer}
 .py-ln:hover{color:#c9ebe3}
 .py-ln.is-active{color:#e6fff7;background:#1c3d3b}
 .py-ln.is-error{color:#ffd5cc;background:#8f2d1e;font-weight:700}
-.py-stage{position:relative;flex:1;min-width:0;overflow:hidden}
-.py-highlight{position:absolute;inset:0;margin:0;padding:12px 24px 32px 12px;font:14px/1.6 Consolas,"Courier New",monospace;tab-size:4;letter-spacing:0;font-variant-ligatures:none;white-space:pre;color:#e2f5ee;background:transparent;overflow:hidden;pointer-events:none}
+.py-stage{position:relative;min-width:0;overflow:hidden}
+.py-highlight{position:absolute;inset:0;margin:0;padding:12px 36px 32px 12px;font:14px/1.6 Consolas,"Courier New",monospace;tab-size:4;letter-spacing:0;font-variant-ligatures:none;white-space:pre;color:#e2f5ee;background:transparent;overflow:hidden;pointer-events:none}
 .py-highlight code{font:inherit;display:block;min-width:max-content}
 .py-line{display:block;min-height:1.6em;line-height:1.6}
 .py-line.is-active{background:rgba(255,255,255,.055)}
@@ -513,6 +521,21 @@ table.plain th,table.plain td{white-space:normal;overflow-wrap:break-word}
 
 /* Keep narrow equations and plots readable without moving the whole document. */
 .hasScrollHint{outline-offset:3px}
+header nav a:hover:not([aria-current]){border-color:transparent;text-decoration:underline;text-underline-offset:.2em}
+header nav a[aria-current]{font-weight:700}
+.plot-tooltip .tip-row strong{color:inherit}
+.plot-tooltip .tip-coord{white-space:normal;overflow-wrap:anywhere}
+.plot-tooltip .tip-curves{font-size:12px;margin:2px 0}
+.plot-tooltip .tip-row span{min-width:0}
+.mini .picture svg,.mathExplore .trace svg{touch-action:none}
+.mini .picture.dragging,.mathExplore .trace.dragging{user-select:none}
+.miniPoe .poeFirst{color:var(--ink);font-weight:500}
+.miniPoe .poeFeedback:empty,.miniPoe .poeFirst:empty{display:none}
+.miniPoe .poeRetry{margin-top:10px}
+.miniPoe button[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.miniPoe button:disabled{opacity:.82}
+.miniPoe button[aria-pressed=true]:disabled{opacity:1}
+.miniPoe .poeFollowup{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .hasScrollHint:focus-visible{outline:2px solid var(--green)}
 .scrollHint{display:block;color:var(--ink);font-size:.85rem;line-height:1.55;margin:.3rem 0}
 #slideTask{scroll-margin-block-start:9rem}
@@ -526,3 +549,14 @@ table.plain th,table.plain td{white-space:normal;overflow-wrap:break-word}
  .reading .paper p:has(.katex),.reading .derivation p:has(.katex){overflow-x:auto}
 }
 @media print{.scrollHint,#draftStatus{display:none}}
+
+.labLinks{display:flex;flex-wrap:wrap;align-items:baseline;gap:.45rem;margin:1rem 0}
+.labLinks small{flex-basis:100%}
+.labMetricsGrid label{min-width:0;align-content:start}
+.labMetricsGrid [aria-invalid=true]{border-color:#a53521}
+.labMetricsGrid small:not(:empty){color:#922f1e}
+.numberAnswer{display:grid;gap:.35rem;max-width:min(24rem,100%)}
+.numberAnswer small,#fileFields{font-weight:400;line-height:1.55}
+.feedback,.reportAnswers{overflow-wrap:anywhere;min-width:0}
+.feedback .katex{display:inline-block;vertical-align:middle;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.2em 0}
+@media print{.report details>pre{display:block}}

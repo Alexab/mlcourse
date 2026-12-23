@@ -146,4 +146,6 @@ def records(rng,t,e,kind):
     return scene('Читаем файлы по очереди','В списке показаны строки без символов перевода строки. Пустая строка имеет длину 0. В пустом файле строк нет.',
         rf'N={len(items)},\quad n_a={freq}',{'Строк':len(items),'Минимум':min(sizes,default='—'),'Максимум':max(sizes,default='—'),'Средняя длина':np.mean(sizes) if sizes else '—','Букв a':freq},
         ['Файл','Строки','Строк','Букв a'],rows,active=t,preview=dict(first=1,title='Прочитанные файлы'),
-        caption=['Добавляем файл',f'{t+1}.txt. В нём строк {len(sets[t])}. Всего собрано {len(items)} строк, букв a — {freq}.'])
+        caption=['Добавляем файл',f'{t+1}.txt. В нём строк {len(sets[t])}. ' + (
+            f'Всего собрано {len(items)} строк, букв a — {freq}. Результат solve — ({min(sizes)}, {max(sizes)}, {np.mean(sizes):.4g}, {freq}).'
+            if sizes else 'Строк нет. Статистика длин не определена. По условию solve вернёт (0, 0, 0.0, 0).')])

@@ -139,18 +139,56 @@ def _eval_env(v):
     return {k: (np.array(val) if isinstance(val, list) else val) for k, val in v.items()}
 
 
-def _build_hints(key, stage, hint, params, spec, eval_env):
-    is_code = key in CODE and stage == 2
-    if is_code:
-        arg_desc = ', '.join(
-            f'{name} (массив формы {np.asarray(val).shape})' if isinstance(val, list) else f'{name} = {val}'
-            for name, val in params.items()
-        )
-        hint_data = f'Параметры функции solve: {arg_desc}. Обратите внимание на оси и размерности массивов.'
-    else:
-        vals_str = ', '.join(_fmt_val(val) for val in params.values())
-        hint_data = f'Выпишите исходные величины из условия: {vals_str}. Проверьте знаки и порядок подстановки.'
+_START = {
+    "01.01": (
+        "Какое событие вы считаете ошибкой и сколько всего решений проверено?",
+        "Обе доли относятся к одной выборке. Какая из них должна стоять первой в разности?",
+        "Посчитайте варианты по каждой оси сетки отдельно. Учли ли вы начальную точку?",
+    ),
+    "01.04": (
+        "Могут ли два одинаковых по модулю промаха разных знаков погасить друг друга в MAE?",
+        "Какой вклад даст более крупный промах, если оценивать квадрат ошибки?",
+        "В какой момент надо извлечь корень, чтобы вернуть исходные единицы измерения?",
+    ),
+}
 
+
+def _direction(key, stage, expr, params):
+    """Ask about the structure of the calculation before giving the operation."""
+    if key in _START:
+        return _START[key][stage]
+    arrays = [f"{name} {np.shape(x)}" for name,x in params.items() if isinstance(x,list)]
+    if arrays:
+        return "Формы входов — " + ", ".join(arrays) + ". Какие оси останутся перед последним усреднением или суммированием?"
+    tree = ast.parse(expr, mode="eval").body
+    if isinstance(tree, ast.BinOp):
+        direction = {
+            ast.Div: "Какая величина задаёт масштаб или общее количество? Проверьте, что относится к знаменателю.",
+            ast.Mult: "Разделите расчёт на множители. Как изменится результат, если один из них равен нулю?",
+            ast.Add: "Какие части дают отдельные вклады в итог? Проверьте, не считаете ли один вклад дважды.",
+            ast.Sub: "От какой исходной величины отсчитывается разность? Важен порядок вычитания.",
+            ast.Pow: "Что нужно вычислить целиком перед возведением в степень?",
+        }.get(type(tree.op))
+        if direction:
+            return direction
+    if isinstance(tree, ast.IfExp):
+        return "Сначала определите, какая ветвь условия выполняется. Куда относится случай равенства?"
+    if isinstance(tree, ast.Call):
+        name = ast.unparse(tree.func)
+        if name in ("min","max"):
+            return "Какие значения требуется сравнить? Проверьте, есть ли ограничение снизу или сверху."
+        if "log" in name:
+            return "Восстановите аргумент логарифма. Какое основание соответствует единицам в задаче?"
+        if name == "math.hypot":
+            return "Представьте две компоненты как катеты прямоугольного треугольника."
+        if name == "math.exp":
+            return "Каким должен быть знак показателя, чтобы экспонента была меньше единицы?"
+    return "Какая из величин в условии соответствует искомому параметру? Сверьте его смысл с определением."
+
+
+def _build_hints(key, stage, hint, params, spec, eval_env):
+    expr = BANK[key][1][stage][1]
+    direction = _direction(key, stage, expr, params)
     steps = spec.get('steps', '')
     checkpoints = spec.get('checkpoint', ())
     cp_parts = []
@@ -165,17 +203,19 @@ def _build_hints(key, stage, hint, params, spec, eval_env):
         cp_parts.append(f'{label} = {cp_str}')
 
     if steps:
-        hint_algo = f'{steps}\n{hint}'
+        hint_algo = steps
     else:
-        vals_str = ', '.join(_fmt_val(val) for val in params.values())
-        hint_algo = (
-            f'Пошаговый план расчёта:\n'
-            f'1. {hint}\n'
-            f'2. Используйте данные из условия ({vals_str}) и выполните вычисления по шагам, проверяя знак и масштаб результата.'
-        )
+        # Keep grouping and signs when substituting actual inputs, including negatives.
+        class Substitute(ast.NodeTransformer):
+            def visit_Name(self, node):
+                if node.id in params:
+                    return ast.parse(repr(params[node.id]), mode='eval').body
+                return node
+        tree = Substitute().visit(ast.parse(expr, mode='eval'))
+        hint_algo = 'Подстановка в Python без вычисления ответа\n' + ast.unparse(tree)
     if cp_parts:
         hint_algo += '\nКонтрольная точка на ваших данных: ' + ', '.join(cp_parts) + '.'
-    return [hint, hint_data, hint_algo]
+    return [hint, direction, hint_algo]
 
 
 def _context(key, seed, stage, *, example=False):
@@ -271,7 +311,10 @@ def _parse_number(answer):
     if isinstance(answer, bool):
         return None
     try:
-        x = float(str(answer).strip().replace(',', '.'))
+        raw = str(answer).strip().replace(',', '.').replace('−', '-')
+        if '_' in raw:
+            return None
+        x = float(raw)
     except (TypeError, ValueError):
         return None
     return x if math.isfinite(x) else None
@@ -301,6 +344,33 @@ def diagnose(key, seed, stage, answer):
     if abs(expected) > 1e-6 and matches(x, -expected):
         return 'Проверьте знак результата: полученное значение совпадает с правильным по модулю, но имеет противоположный знак.'
     return ''
+
+
+def feedback(key, seed, stage, answer, ok):
+    """Distinguish observed input errors from plausible calculation mistakes."""
+    if ok:
+        return "correct", ""
+    if key in CODE and stage == 2:
+        return "code", "Проверьте функцию и запустите сохранённую программу для этого варианта."
+    if answer is None or not str(answer).strip():
+        return "empty", "Введите численный ответ."
+    x = _parse_number(answer)
+    if x is None:
+        return "invalid", "Нужно конечное число. Для дробной части используйте точку или запятую."
+    expected = _context(key, seed, stage)[1]
+    if abs(expected) > 1e-6 and matches(x, -expected):
+        return "sign", diagnose(key, seed, stage, answer)
+    diagnostic = diagnose(key, seed, stage, answer)
+    if diagnostic:
+        return "method", "Возможная причина. " + diagnostic
+    # Match the user's actual decimal precision, not an arbitrary neighbourhood.
+    raw = str(answer).strip().replace(",", ".")
+    if "." in raw and "e" not in raw.lower():
+        digits = len(raw.rsplit(".", 1)[1])
+        if 0 < digits < 4 and x == round(expected, digits):
+            return "precision", ("Похоже, результат округлён слишком рано. Сохраните точность "
+                                 "промежуточных вычислений и округлите итог до четырёх знаков после запятой.")
+    return "wrong", "Сверьте ход решения с условием. Если нужно, откройте подсказку."
 
 
 def check(key, seed, stage, answer):

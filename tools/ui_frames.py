@@ -14,6 +14,7 @@ def check():
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         server=create_server(Path(home))
         server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
+        server.service.journal.configure('full')
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         p=browser.new_page(viewport={'width':1366,'height':825})
@@ -26,7 +27,9 @@ def check():
 
         def open_page(key,demo=True):
             p.goto(origin+('#demo/' if demo else '#lesson/')+key)
-            p.wait_for_function('k=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=key)
+            # A cold start can train several comparison models (notably 08.10).
+            # Keep the independent playback deadline below for subsequent steps.
+            p.locator('.intro h1').filter(has_text=key).wait_for(timeout=60000)
             p.wait_for_selector('#formula .katex' if UNITS[key].get('interactive',True) else '#explanation table')
 
         report={}
@@ -50,6 +53,8 @@ def check():
             p.wait_for_selector('#another',state='attached')
             assert p.url.endswith('#lesson/01.04')
             for k in UNITS:
+                if k.endswith('.01'):
+                    print('Playback chapter', k, flush=True)
                 open_page(k)
                 if not UNITS[k].get('interactive',True):
                     assert not p.locator('.lab').count()

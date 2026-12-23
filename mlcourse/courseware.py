@@ -11,7 +11,7 @@ except ModuleNotFoundError:  # Python 3.10
 from pathlib import Path
 from functools import lru_cache
 
-from . import problems,transfer,choices
+from . import problems,transfer,choices,prep
 from .experiments import load
 from .labs import LABS
 
@@ -182,6 +182,9 @@ def assessment_id(key):
     """Keep mathematical expressions intact, ignore prose spacing and final punctuation."""
     def prose(text):
         return ' '.join(text.split()).rstrip(' .!?…')
+    required=[(q.item,q.revision) for q in prep.exercises(key) if q.required]
+    if required:
+        return hashlib.sha256(repr(required).encode()).hexdigest()[:16]
     parts=[]
     if key in problems.BANK:
         story,items=problems.BANK[key]
@@ -214,7 +217,23 @@ def questions(key,seed):
 def code(key,seed):
     chapter,number=key.split('.')
     if number in EXAMPLES.get(chapter,{}):return EXAMPLES[chapter][number]
-    if key in LABS:return LABS[key]['starter']
+    if key in LABS:
+        # The labelled experiment is for local exploration only. The assessed
+        # function, its tests and previously issued revisions remain unchanged.
+        if key == 'P.09':
+            return LABS[key]['starter'].split('if __name__')[0]+'''if __name__ == "__main__":
+    P = np.array([[.25,.75],[.50,.50],[.875,.125],[.625,.375]])
+    truth = np.array([1,0,0,1])  # используем только для оценки
+    for tau in (0, .25, .75):
+        labels = np.asarray(solve(P, tau))
+        if labels.shape != truth.shape:
+            print("Верните из solve по одной метке на каждую строку.")
+            break
+        accepted = labels != -1
+        errors = accepted & (labels != truth)
+        print("Порог", tau, "принято", accepted.sum(), "ошибок", errors.sum())
+'''
+        return LABS[key]['starter']
     if key in problems.CODE:return problems.starter(key,seed)
     if 'code' in READING[key]:return READING[key]['code']
     return problems.starter(key,seed)
@@ -241,6 +260,13 @@ def blocks(key,body):
     return result
 
 
+def recall(key,prerequisite):
+    """Use a contextual bridge for single dependencies, otherwise keep the complete takeaway."""
+    if len(UNITS[key]['requires'])==1 and READING[key].get('recall'):
+        return READING[key]['recall']
+    return READING[prerequisite]['result']
+
+
 def lesson(key,seed):
     m=model(key)
     unit=UNITS[key]
@@ -253,7 +279,7 @@ def lesson(key,seed):
         ex=problems.problem(key,seed,0,example=True)[0]
     links=[dict(slide=p,topic=SLIDE_INDEX[p][1],owner=SLIDE_INDEX[p][3],action=v)
            for p,v in SLIDE_ACTIONS.items() if SLIDE_INDEX[p][0]==key]
-    return dict(**unit,slideActions=links,lead=LEADS[key],body=text,reading=READING[key],blocks=blocks(key,text),recap=[dict(id=k,body=READING[k]['result'].split('. ')[0].rstrip('.')+'.') for k in unit['requires']],details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
+    return dict(**unit,slideActions=links,lead=LEADS[key],body=text,reading=READING[key],blocks=blocks(key,text),recap=[dict(id=k,body=recall(key,k)) for k in unit['requires']],details=DETAILS.get(key,[]),predict=field('?'),experiment=field('!'),pitfall=field('~'),
                 engine=m.calc.__name__,steps=m.steps,sweep=m.sweep,descending=m.descending,controls=m.controls,editable=m.editable,example=ex,warmup=WARMUPS.get(key),
                 tasks=questions(key,seed),choices=choices.public(key,seed),bonus=transfer.task(key,seed)[0],lab=LABS.get(key,{}).get('description'))
 

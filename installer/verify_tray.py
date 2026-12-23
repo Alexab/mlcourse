@@ -86,9 +86,9 @@ def verify(target):
                 else:
                     key='00.01'
                     opened=api('open',unit=key)
-                    b=dict(unit=key,aid=opened['attempt']['id'])
-                    api('save',**b,text='import time\nprint(1)\ntime.sleep(17)\n',hash=opened['source']['hash'])
-                    job=api('run',**b)
+                    b=dict(unit=key,aid=opened['attempt']['id'],slot=opened['prep']['slot'])
+                    saved=api('save',**b,text='import time\nprint(1)\ntime.sleep(17)\n',hash=opened['source']['hash'])
+                    job=api('run',**b,hash=saved['hash'])
                     assert job['status']=='running'
                     try:
                         api('reset',confirm='СБРОС')
@@ -99,7 +99,7 @@ def verify(target):
                     wait(lambda:api('job',job=job['id'],**b)['status']=='cancelled',10)
                     assert send('exit')==0
                 assert child.wait(timeout=20)==0
-                assert list((home/'projects').glob('*/*/main.py'))
+                assert list((home/'projects').rglob('main.py'))
             finally:
                 if child.poll() is None:
                     send('exit')

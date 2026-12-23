@@ -18,6 +18,7 @@ def check():
     with tempfile.TemporaryDirectory() as home,sync_playwright() as pw:
         server=create_server(Path(home))
         server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
+        server.service.journal.configure('full')
         threading.Thread(target=server.serve_forever,daemon=True).start()
         store=server.service.store
         url=f'http://127.0.0.1:{server.server_port}/#'
@@ -231,7 +232,7 @@ def check():
             page.click('#diagCancel')
             page.wait_for_selector('#dialog',state='hidden')
             page.click('#options')
-            page.locator('#dialog summary').click()
+            page.locator('#dialog summary').filter(has_text='Предыдущие запуски').click()
             page.click('#clean')
             page.wait_for_selector('#dialog #dlgOk')
             page.click('#dlgOk')

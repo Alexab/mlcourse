@@ -295,6 +295,14 @@ export function mountEditor(area, options = {}) {
     pre.scrollLeft = area.scrollLeft;
     gutter.scrollTop = area.scrollTop;
   };
+  // Follow the native editing viewport, including non-overlay scrollbars.
+  const viewport = new ResizeObserver(() => {
+    if (!area.clientHeight) return;
+    pre.style.width = area.clientWidth + 'px';
+    pre.style.height = gutter.style.height = area.clientHeight + 'px';
+    syncScroll();
+  });
+  viewport.observe(area);
 
   const currentLine = () => {
     if (document.activeElement !== area) return null;
@@ -358,8 +366,16 @@ export function mountEditor(area, options = {}) {
     refresh();
   };
 
+  let releaseTab = false;
   const handleKeydown = (e) => {
     if (readOnly) return;
+    if (e.key === 'Escape') {
+      releaseTab = true;
+      return;
+    }
+    const leave = releaseTab;
+    releaseTab = false;
+    if (leave && e.key === 'Tab') return;
     const val = area.value;
     const start = area.selectionStart;
     const end = area.selectionEnd;
@@ -452,6 +468,7 @@ export function mountEditor(area, options = {}) {
     setErrorLine,
     jumpToLine,
     destroy() {
+      viewport.disconnect();
       area.removeEventListener('input', onInput);
       area.removeEventListener('scroll', syncScroll);
       area.removeEventListener('keydown', handleKeydown);

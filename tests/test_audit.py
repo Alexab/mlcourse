@@ -198,7 +198,11 @@ def test_xr_and_pruning():
 def test_python_lessons():
     assert view('00.01',2)['metrics']['Значение']=="'121212'"
     assert view('00.02',start=5,stop=2)['metrics']['Длина среза']==0
-    assert view('00.04')['metrics']['MSE на контроле']<view('00.04',shift=1)['metrics']['MSE на контроле']
+    assert view('00.04')['metrics']['Несовпадений']==0
+    assert view('00.04',shift=1)['metrics']['Несовпадений']==3
+    assert view('00.04',shift=1,order=1)['metrics']['Несовпадений']==2
+    assert view('00.03',2)['matrix']==[[-2,-10],[0,0],[2,10]]
+    assert view('00.03',axis=1)['metrics']['Число средних']==3
 
 
 

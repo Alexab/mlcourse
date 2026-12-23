@@ -21,6 +21,12 @@ def main():
     parser.add_argument('action',nargs='?',default='ui',choices=['ui','demo','doctor','status','pilot','report','list','help','journal'])
     parser.add_argument('option',nargs='?',default='')
     parser.add_argument('--home',type=Path)
+    parser.add_argument('--run',help='Код запуска для журнала')
+    parser.add_argument('--since',help='Начало отбора записей журнала в формате ISO 8601')
+    parser.add_argument('--until',help='Конец отбора записей журнала включительно')
+    parser.add_argument('--file',dest='files',type=Path,action='append',help='Локальный файл JSONL для разбора. Можно указать несколько.')
+    parser.add_argument('--include-name',action='store_true',help='Добавить имя при выгрузке журнала')
+    parser.add_argument('--include-email',action='store_true',help='Добавить почту при выгрузке журнала')
     parser.add_argument('--launcher-ready',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--no-tray',action='store_true',help='Работать в терминале без значка Windows')
     parser.add_argument('--port',type=int,default=0)
@@ -61,21 +67,36 @@ def main():
             else:print('on' if file.exists() else 'off')
     elif ns.action=='journal':
         from .journal import Journal
-        log=Journal(ns.home, read_only=True)
+        log=Journal(ns.home,read_only=True)
+        filters=dict(run=ns.run,since=ns.since,until=ns.until,files=ns.files)
         if ns.option=='path':print(log.folder)
-        elif ns.option=='export':print(log.export() if log.folder.is_dir() else '',end='')
+        elif ns.option=='export':
+            contact={}
+            if ns.include_name or ns.include_email:
+                if ns.files:parser.error('Контакты нельзя добавлять к внешним файлам')
+                profile=json.loads((ns.home/'progress'/'profile.json').read_text(encoding='utf8'))
+                if ns.include_name:contact['name']=profile.get('name')
+                if ns.include_email:contact['email']=profile.get('email')
+            print(log.export(**filters,contact=contact),end='')
+        elif ns.option in ('full','technical','off','stop-all'):
+            journal=Journal(ns.home)
+            print(journal.configure('off' if ns.option=='stop-all' else ns.option,stop_all=ns.option=='stop-all')['mode'])
+        elif ns.option=='state':print(json.dumps(log.state()))
+        elif ns.option=='analyze':print(json.dumps(log.summary(**filters),ensure_ascii=False,indent=2))
         else:
-            if not log.folder.is_dir():
-                print('Журнала пока нет:',log.folder)
-                return
-            s=log.summary()
-            print(f"Журнал: {len(s['files'])} файлов, {s['bytes']/1024:.0f} КБ, {log.folder}")
-            print('События:',', '.join(f'{k} {v}' for k,v in sorted(s['counts'].items())))
+            s=log.summary(**filters)
+            print(f"Журнал · {s['total']} событий · {s['legacy']} в старом формате")
+            print('Период',s['first'] or '—','…',s['last'] or '—')
+            print('Качество записей',s['quality'],'· без отметки завершения',len(s['unclosed_runs']))
+            for run,t in s['runs'].items():print('Запуск',run,t)
+            print('События',', '.join(f'{k} {v}' for k,v in sorted(s['counts'].items())))
+            print('API',s['api'],'· Python',s['python'])
+            for label,stats in s['skills'].items():print(label,dict(stats))
             for r in s['problems']:
-                print(r.get('t'),r['kind'],r.get('op') or r.get('what') or '',r.get('route') or r.get('unit') or '',str(r.get('msg') or r.get('action') or '')[:160].replace('\n',' '))
+                print(r['t'],r['kind'],r.get('op') or r.get('what') or '',r.get('route') or r.get('unit') or '',r.get('code',''))
             for o in s['open']:
                 # The last run may still be going: an open section there is not yet a fault.
-                print('Последний открытый раздел:',o['route'],'с',o['since'],'последняя запись',o['last'],'последнее действие',o['action'] or 'нет')
+                print('Открытый раздел',o['route'],'с',o['since'],'последняя запись',o['last'],'последнее действие',o.get('control','—'))
     else:
         from .server import serve
         serve(ns.home,ns.port,not ns.no_browser and not ns.launcher_ready,fragment,ns.launcher_ready)

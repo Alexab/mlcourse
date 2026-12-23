@@ -35,13 +35,17 @@ def check():
             for name in r['figures']:
                 widget=p.locator(f'[data-figure="{name}"]')
                 assert widget.is_visible(),(k,name)
-                widget.locator('.expand').click()
-                assert widget.evaluate("e=>e.classList.contains('large')")
+                expandable = widget.locator('.picture svg').count() > 0
+                assert widget.locator('.expand').count() == int(expandable), (k, name)
+                if expandable:
+                    widget.locator('.expand').click()
+                    assert widget.evaluate("e=>e.classList.contains('large')")
                 for key in ('End','Home'):
                     widget.locator('input').press(key)
                     html=widget.locator('.picture').inner_html()
                     assert html and all(w not in html for w in ('NaN','undefined','Infinity')),(k,name)
-                widget.locator('.expand').click()
+                if expandable:
+                    widget.locator('.expand').click()
                 assert not widget.evaluate("e=>e.classList.contains('large')")
                 count+=1
             if k=='03.02':

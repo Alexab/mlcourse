@@ -12,6 +12,7 @@ def check():
     with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
         server=create_server(Path(home))
         server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
+        server.service.journal.configure('full')
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         p=browser.new_page(viewport={'width':1366,'height':768})
@@ -121,7 +122,7 @@ def check():
             p.screenshot(path=out/'navigation-phone.png')
             p.set_viewport_size(dict(width=1366,height=768))
             go('00.02')
-            assert 'class Mean:' in p.locator('#explanation').inner_text()
+            assert 'enumerate(rows, start=1)' in p.locator('#explanation').inner_text()
             assert '@@' not in p.locator('#explanation').inner_text()
             go('00.04')
             assert p.get_attribute('#lessonNext','href')=='#home'

@@ -34,6 +34,7 @@ def check():
 
         try:
             p.goto(url+'home')
+            assert p.input_value('#journalMode')=='full'
             p.fill('#learnerName','Анна Петрова')
             p.fill('#learnerEmail','anna@example.org')
             p.click('#profileForm button')
@@ -62,7 +63,8 @@ def check():
             p.fill('#answer0','9')
             p.click('[data-review="0"]')
             p.wait_for_selector('#result0.bad')
-            assert 'Разделите' in p.inner_text('#result0') and not p.inner_text('#result1')
+            assert p.get_attribute('#result0','data-reason')=='wrong'
+            assert 'подсказку' in p.inner_text('#result0') and not p.inner_text('#result1')
             p.fill('#answer0','8')
             assert not p.inner_text('#result0')
             p.click('#submit')
@@ -149,15 +151,14 @@ def check():
             assert 'Анна Петрова' in p.inner_text('#preview') and 'PRIVATE-NOTE' in p.inner_text('#preview')
             # Real browser exception; exclude only this deliberate probe from diagnostics.
             p.evaluate("setTimeout(()=>{throw Error('journal-probe')},0)")
-            p.wait_for_timeout(5300)
             p.click('#options')
             with p.expect_download() as downloaded:
                 p.click('#journalSave')
             text=downloaded.value.path().read_text(encoding='utf8')
-            assert all(s not in text for s in ('PRIVATE-NOTE','PRIVATE-CODE','12345.6789'))
+            assert all(s not in text for s in ('PRIVATE-NOTE','PRIVATE-CODE','12345.6789','Анна','anna@example.org','journal-probe'))
             rows=[json.loads(line) for line in text.splitlines()]
             assert any(r.get('view')=='tasks' for r in rows)
-            assert any(r['kind']=='error' and 'journal-probe' in r.get('msg','') for r in rows)
+            assert any(r['kind']=='error' and r.get('code')=='Error' for r in rows)
             assert not [r for r in rows if r['kind'] in ('freeze','burst','api-error','crash')]
             assert len(errors)==1 and 'journal-probe' in errors[0],errors
             print('Profile, report, controls, 12 folds, static lesson, journal OK')

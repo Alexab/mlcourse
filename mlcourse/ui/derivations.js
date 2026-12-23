@@ -1,7 +1,7 @@
 // Small, self-contained numerical illustrations in the text of the lessons.
 // All x coordinates and y values use the scales described in the accompanying question.
 import {esc,color} from './plots.js'
-import {compileExpr,resolveSpec,formatRead} from './reading.js'
+import {compileExpr,resolveSpec,formatRead,miniPrediction,bindFigureDrag} from './reading.js'
 
 const fmt=v=>Math.abs(v)<1e-10?'0':String(+v.toFixed(4)).replace('.',',')
 
@@ -40,7 +40,7 @@ function snap(val,lo,hi,step){
  return +Math.min(hi,Math.max(lo,snapped)).toFixed(9)
 }
 
-export function illustrate(key,section,idx=0,widgets){
+export function illustrate(key,section,idx=0,widgets,answers){
  if(!section)return
  if(typeof idx==='object'&&idx!==null){widgets=idx;idx=0}
  const raw=widgets?.derivations?.[key]??widgets?.[key]??FALLBACK[key]
@@ -55,10 +55,9 @@ export function illustrate(key,section,idx=0,widgets){
  const params=spec.params||null
  const el=document.createElement('div')
  el.className='mathExplore'
- const poe=spec.poe?`<details class="miniPoe"><summary>Мини-прогноз</summary><div class="note"><p>${esc(spec.poe.question)}</p><div class="row">${spec.poe.options.map((o,i)=>`<button type="button" data-poe="${i}">${esc(o)}</button>`).join('')}</div><p class="poeFeedback"></p></div></details>`:''
  el.innerHTML=`<p>${esc(spec.prompt)}</p><div class="trace"></div>
  <label>${esc(spec.axis)} <b></b><input type="range" min="${lo}" max="${hi}" step="${step}" value="${x0}"></label>
- <output></output><p class="observation"></p>${poe}`
+ <output></output><p class="observation"></p>`
  const target=section.querySelector('.selfcheck')
  if(target)target.before(el)
  else section.append(el)
@@ -70,7 +69,6 @@ export function illustrate(key,section,idx=0,widgets){
    el.querySelector('output').innerHTML=spec.lines.map((l,i)=>`<span style="color:${color(i)}">${esc(l.name)}　${fmt(fns[i](v,params))}</span>`).join('')
    el.querySelector('.observation').textContent=formatRead(spec.read,v,fmt,params)
  }
- let dragging=false
  const moveToEvent=e=>{
    const svg=trace.querySelector('svg')
    if(!svg)return
@@ -79,23 +77,7 @@ export function illustrate(key,section,idx=0,widgets){
    const val=snap(lo+(hi-lo)*Math.min(1,Math.max(0,(ux-62)/304)),lo,hi,step)
    if(Number(slider.value)!==val){slider.value=val;slider.oninput()}
  }
- trace.onpointerdown=e=>{
-   if(!e.target.closest('svg'))return
-   dragging=true
-   trace.setPointerCapture?.(e.pointerId)
-   moveToEvent(e)
- }
- trace.onpointermove=e=>{if(dragging)moveToEvent(e)}
- trace.onpointerup=trace.onpointercancel=()=>{dragging=false}
- if(spec.poe){
-   const box=el.querySelector('.miniPoe')
-   box?.querySelectorAll('button[data-poe]').forEach(btn=>btn.onclick=()=>{
-     box.querySelectorAll('button[data-poe]').forEach(b=>b.disabled=true)
-     const ok=Number(btn.dataset.poe)===spec.poe.correct
-     const fb=box.querySelector('.poeFeedback')
-     fb.className='poeFeedback feedback'+(ok?'':' bad')
-     fb.textContent=(ok?'Верно. ':'Проверьте на графике. ')+spec.poe.why
-   })
- }
+ bindFigureDrag(trace,moveToEvent)
+ miniPrediction(el,spec.poe,answers)
  slider.oninput()
 }

@@ -1,5 +1,6 @@
 // Miniatures have local state. Figures sharing a sync group notify their peers.
 import {esc,num} from './plots.js'
+import {note} from './journal.js'
 
 const exprCache=new Map()
 const FUNCS={
@@ -278,11 +279,89 @@ function geometry(spec,x){
  return `<svg viewBox="0 0 600 ${h}" role="img" aria-label="${esc(label)}" style="touch-action:none;cursor:ew-resize">${graph}</svg><strong>${esc(label)}</strong>`
 }
 
+// One prediction, its retries and (where appropriate) a separate transfer task.
+// The first answer remains visible during retries. None of these checks gives credit.
+export function miniPrediction(container,spec,answers={},transfer=null){
+ if(!spec)return
+ const details=document.createElement('details')
+ details.className='miniPoe'
+ details.innerHTML='<summary>Мини-прогноз</summary><div class="note"></div>'
+ container.append(details)
+ const host=details.querySelector('.note')
+ const unit=location.hash.split('/')[1]
+ const index=document.querySelectorAll('.miniPoe').length
+ const exercise=(question,followup)=>{
+   const card=document.createElement('div')
+   card.className=followup?'poeFollowup':'poeMain'
+   card.innerHTML=`${followup?'<strong>Другой пример</strong>':''}<p>${esc(question.question)}</p>
+   <div class="row">${question.options.map((o,i)=>`<button type="button" data-poe="${i}" aria-pressed="false">${esc(o)}</button>`).join('')}</div>
+   <p class="poeFirst"></p><p class="poeFeedback" role="status" tabindex="-1"></p>
+   <button type="button" class="poeRetry" hidden>Попробовать ещё раз</button>`
+   host.append(card)
+   const item='mini'+(followup?100+index:index)
+   const state=answers[item]??={first:null,last:null,tries:0}
+   const first=card.querySelector('.poeFirst'),feedback=card.querySelector('.poeFeedback')
+   const retry=card.querySelector('.poeRetry'),buttons=card.querySelectorAll('[data-poe]')
+   function render(){
+     const answered=state.last!==null,ok=state.last===question.correct
+     if(state.first!==null)first.textContent='Первый ответ — '+question.options[state.first]+(state.first===question.correct?' (верно).':' (ошибка).')
+     buttons.forEach((b,i)=>{b.disabled=answered;b.setAttribute('aria-pressed',String(i===state.last))})
+     feedback.className='poeFeedback'+(answered?(ok?' feedback':' feedback bad'):'')
+     feedback.textContent=!answered?'':ok?'Верно. '+question.why:state.tries===1?'Пока неверно. Проверьте прогноз на иллюстрации и попробуйте ещё раз.':'Пока неверно. '+question.why
+     retry.hidden=!answered||ok
+     if(ok&&!followup&&transfer)exercise(transfer,true)
+   }
+   retry.onclick=()=>{
+     state.last=null
+     render()
+     buttons[0].focus({preventScroll:true})
+   }
+   buttons.forEach((button,i)=>button.onclick=()=>{
+     const ok=i===question.correct
+     state.first??=i
+     state.last=i
+     state.tries++
+     render()
+     const focus=ok?feedback:retry
+     focus.focus({preventScroll:true})
+     if(!container.closest('.demo'))note('mini',{unit,item,outcome:ok?'correct':'wrong'})
+   })
+   render()
+ }
+ exercise(spec,false)
+}
+
+// SVG labels are real text. Cancel native selection only for the active drag.
+export function bindFigureDrag(host,move){
+ let pointer=null
+ const end=e=>{
+   if(pointer!==e.pointerId)return
+   pointer=null
+   host.classList.remove('dragging')
+   if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId)
+ }
+ host.onpointerdown=e=>{
+   if(pointer!==null||e.button!==0||!e.target.closest('svg'))return
+   e.preventDefault()
+   pointer=e.pointerId
+   host.classList.add('dragging')
+   host.setPointerCapture(pointer)
+   move(e)
+ }
+ host.onpointermove=e=>{
+   if(pointer!==e.pointerId)return
+   const rect=host.querySelector('svg')?.getBoundingClientRect()
+   if(!rect||e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return end(e)
+   move(e)
+ }
+ host.onpointerup=host.onpointercancel=host.onlostpointercapture=host.onpointerleave=end
+}
+
 function renderBody(name,spec){
  if(!spec)return ''
  const [lo,hi,step,value]=spec.range
- const poe=spec.poe?`<details class="miniPoe"><summary>Мини-прогноз</summary><div class="note"><p>${esc(spec.poe.question)}</p><div class="row">${spec.poe.options.map((o,i)=>`<button type="button" data-poe="${i}">${esc(o)}</button>`).join('')}</div><p class="poeFeedback"></p></div></details>`:''
- return `<div class="row spread"><h3>${esc(spec.title)}</h3><button type="button" class="expand">Крупнее</button></div><div class="picture"></div><label>${esc(spec.axis)} <output></output><input type="range" min="${lo}" max="${hi}" step="${step}" value="${value}"></label><p>${esc(spec.note)}</p>${poe}`
+ const expand=spec.geom||spec.plot?'<button type="button" class="expand" aria-expanded="false">Крупнее</button>':''
+ return `<div class="row spread"><h3>${esc(spec.title)}</h3>${expand}</div><div class="picture"></div><label>${esc(spec.axis)} <output></output><input type="range" min="${lo}" max="${hi}" step="${step}" value="${value}"></label><p>${esc(spec.note)}</p>`
 }
 
 export function illustration(name,widgets){
@@ -303,7 +382,7 @@ function snap(val,lo,hi,step){
  return +Math.min(hi,Math.max(lo,snapped)).toFixed(9)
 }
 
-export function setupFigures(article,widgets){
+export function setupFigures(article,widgets,answers){
  if(widgets)cachedWidgets=widgets
  const nodes=[...article.querySelectorAll('.mini')]
  for(const node of nodes){
@@ -361,7 +440,6 @@ export function setupFigures(article,widgets){
      }
    }
    const pic=node.querySelector('.picture')
-   let dragging=false
    const moveToEvent=e=>{
      const svg=pic.querySelector('svg')
      if(!svg)return
@@ -378,30 +456,24 @@ export function setupFigures(article,widgets){
      }
      if(Number(input.value)!==val){input.value=val;input.oninput()}
    }
-   pic.onpointerdown=e=>{
-     if(!e.target.closest('svg'))return
-     dragging=true
-     pic.setPointerCapture?.(e.pointerId)
-     moveToEvent(e)
-   }
-   pic.onpointermove=e=>{if(dragging)moveToEvent(e)}
-   pic.onpointerup=pic.onpointercancel=()=>{dragging=false}
-   if(spec.poe){
-     const box=node.querySelector('.miniPoe')
-     box?.querySelectorAll('button[data-poe]').forEach(btn=>btn.onclick=()=>{
-       box.querySelectorAll('button[data-poe]').forEach(b=>b.disabled=true)
-       const ok=Number(btn.dataset.poe)===spec.poe.correct
-       const fb=box.querySelector('.poeFeedback')
-       fb.className='poeFeedback feedback'+(ok?'':' bad')
-       fb.textContent=(ok?'Верно. ':'Проверьте на графике. ')+spec.poe.why
-     })
-   }
+   bindFigureDrag(pic,moveToEvent)
+   miniPrediction(node,spec.poe,answers,key==='residual'?{
+     question:'Модуль ошибки вырос с 1 до 3. Во сколько раз вырос квадрат ошибки?',
+     options:['В 3 раза','В 6 раз','В 9 раз'],correct:2,
+     why:'Квадрат ошибки вырос с 1² до 3². Отношение 9 / 1 равно 9.'
+   }:null)
    paint()
-   node.querySelector('.expand').onclick=e=>{
+   const expand=node.querySelector('.expand')
+   if(!expand)continue
+   node.onkeydown=e=>{
+     if(e.key==='Escape'&&node.classList.contains('large'))expand.click()
+   }
+   expand.onclick=e=>{
      const open=node.classList.toggle('large')
+     expand.setAttribute('aria-expanded',String(open))
      e.currentTarget.textContent=open?'Вернуться к тексту':'Крупнее'
      if(open)node.dataset.y=window.scrollY
-     else scrollTo(0,+node.dataset.y)
+     else{scrollTo(0,+node.dataset.y);expand.focus({preventScroll:true})}
    }
  }
 }

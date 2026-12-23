@@ -10,6 +10,7 @@ def visit():
     with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
         server=create_server(Path(h))
         server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
+        server.service.journal.configure('full')
         threading.Thread(target=server.serve_forever,daemon=True).start()
         b=pw.chromium.launch()
         p=b.new_page(viewport=dict(width=1366,height=768))

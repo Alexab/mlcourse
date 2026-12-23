@@ -1,8 +1,11 @@
 export const esc=x=>String(x??'').replace(/[<>"'&]/g,c=>({'<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','&':'&amp;'}[c]))
 export const num=x=>x==null?'не определено':typeof x==='number'?String(+x.toPrecision(6)).replace('.',','):esc(x)
 export const color=i=>i<0?'#88969b':['#087a69','#cf5728','#4964ac','#9d508f','#ac7616','#528594','#6e8068','#aa3561','#253d77','#775235','#038497','#633f75'][i%12]
-export function table(head,rows,active=-1){
- return `<div class="scroll"><table><thead><tr>${head.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr data-i="${i}" class="${i===active?'active':''}">${r.map(v=>`<td>${num(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+export function table(head,rows,active=-1,inputs=null){
+ const masked=inputs&&head.map((name,i)=>i>0&&!inputs.includes(name))
+ const cell=(value,i)=>masked?.[i]?
+   `<td class="demoOutput"><span class="demoValue">${num(value)}</span></td>`:`<td>${num(value)}</td>`
+ return `<div class="scroll"><table><thead><tr>${head.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr data-i="${i}" class="${i===active?'active':''}">${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`
 }
 const tag=(name,a,b='')=>`<${name} ${Object.entries(a).map(([k,v])=>`${k}="${esc(v)}"`).join(' ')}>${b}</${name}>`
 const text=(x,y,s,a={})=>tag('text',{x,y,fill:'#425b5f','font-size':13,'text-anchor':'middle',...a},esc(s))
@@ -575,14 +578,20 @@ function attachCrosshair(wrap){
    const {left,right,top,bottom,width,height,bounds,X,Y,curves}=meta
    if(u.x<left||u.x>right||u.y<top||u.y>bottom){hide();return}
    const [x0,x1,y0,y1]=bounds
-   const dx=x0+(u.x-left)/width*(x1-x0)
-   const dy=y0+(bottom-u.y)/height*(y1-y0)
+   // A marker has area. While hovering it, use its exact coordinates for
+   // both the crosshair and the interpolation of the comparison curves.
+   const dot=e.target.closest('.dot[data-point]')
+   const point=dot&&meta.sub.points?.[Number(dot.dataset.point)]
+   const dx=point?point[0]:x0+(u.x-left)/width*(x1-x0)
+   const dy=point?point[1]:y0+(bottom-u.y)/height*(y1-y0)
+   if(point){u.x=X(dx);u.y=Y(dy)}
    const cv=svgEl.querySelector('.layer-crosshair .cross-v')
    const ch=svgEl.querySelector('.layer-crosshair .cross-h')
    const cdots=svgEl.querySelector('.layer-crosshair .cross-dots')
    if(cv){cv.removeAttribute('hidden');cv.setAttribute('x1',u.x);cv.setAttribute('x2',u.x);cv.setAttribute('y1',top);cv.setAttribute('y2',bottom)}
    if(ch){ch.removeAttribute('hidden');ch.setAttribute('x1',left);ch.setAttribute('x2',right);ch.setAttribute('y1',u.y);ch.setAttribute('y2',u.y)}
-   const rows=[`<div class="tip-coord">x = ${num(+dx.toPrecision(4))}, y = ${num(+dy.toPrecision(4))}</div>`]
+   const origin=point?'Точка':'Курсор'
+   const rows=[`<div class="tip-coord">${origin} · x = ${num(point?dx:+dx.toPrecision(4))}, y = ${num(point?dy:+dy.toPrecision(4))}</div>`]
    let dotHtml=''
    curves.forEach((l,i)=>{
      if(!l.label||!l.xy||l.xy.length<2||l.dashed)return
@@ -610,6 +619,7 @@ function attachCrosshair(wrap){
      }
    })
    if(cdots)cdots.innerHTML=dotHtml
+   if(rows.length>1)rows.splice(1,0,'<div class="tip-curves">Значения линий при этом x</div>')
    tip.innerHTML=rows.join('')
    tip.hidden=false
    const box=wrap.getBoundingClientRect()
