@@ -205,8 +205,12 @@ class Service:
     def api(self,op,b):
         db=self.store
         key=b.get('unit','')
+        if op=='resolve_link':
+            from .sources import resolve
+            return dict(action=resolve(b.get('key')))
         if op=='course':
-            return dict(units=[dict(u,lead=LEADS.get(k,'')) for k,u in UNITS.items()],sources=SOURCES,glossary=GLOSSARY,
+            from .sources import REFERENCES
+            return dict(units=[dict(u,lead=LEADS.get(k,'')) for k,u in UNITS.items()],sources=SOURCES,references=REFERENCES,glossary=GLOSSARY,
                         glossaryForms=GLOSSARY_FORMS,slides=SLIDE_INDEX,slideActions=list(SLIDE_ACTIONS),
                         detailTitles={k:[d['title'] for d in v] for k,v in DETAILS.items()},widgets=WIDGETS,
                         progress=db.progress(),prepCounts=db.prep_counts(),tray=self.tray,version=__version__,routes=ROUTES,cases=CASES,

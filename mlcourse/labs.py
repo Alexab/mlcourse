@@ -255,8 +255,19 @@ def solve(image,kernel):
 if __name__=="__main__":
     X,y=xy("digits")
     print(solve(X.values[0].reshape(8,8),np.array([[-1,1],[-1,1]])))''',
-'''from scipy.signal import correlate2d
-for n in (2,3,4):
-    x=rng.normal(size=(8,9));k=rng.normal(size=(n,2))
-    same(solve(x,k),correlate2d(x,k,mode="valid"))
-same(solve(np.arange(6.).reshape(2,3),np.array([[2.]])),2*np.arange(6.).reshape(2,3))''')
+'''def check_window(image, kernel):
+    h,w=kernel.shape
+    rows,cols=image.shape
+    expected=np.array([[sum(image[y+i,x+j]*kernel[i,j] for i in range(h) for j in range(w))
+                        for x in range(cols-w+1)] for y in range(rows-h+1)])
+    answer=np.asarray(solve(image,kernel))
+    if answer.shape!=expected.shape:
+        raise ValueError(f"Для ядра {h}×{w} ожидается форма {expected.shape}, получена {answer.shape}.")
+    if not np.all(np.isfinite(answer)):
+        raise ValueError("Результат должен содержать только конечные числа.")
+    same(answer,expected)
+
+check_window(np.arange(1.,9.).reshape(2,4),np.array([[1.,0.,-1.],[0.,2.,1.]]))
+for h,w in ((1,1),(1,3),(3,1),(3,2),(4,2),(8,9),tuple(rng.integers(2,7,size=2))):
+    check_window(rng.normal(size=(8,9)),rng.normal(size=(h,w)))
+check_window(np.zeros((4,5)),np.array([[1.,0.],[-1.,2.]]))''')

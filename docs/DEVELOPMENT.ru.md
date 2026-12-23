@@ -56,10 +56,10 @@ python -m mlcourse journal export --home ./artifacts/profile --run КОД_ЗАП
 
 ## Проверка и сборка
 
-Выполняйте команды из корня репозитория в активном окружении. Для проверок интерфейса понадобится Chromium.
+Выполняйте команды из корня репозитория в активном окружении. Для полного набора проверок установите Chromium и Firefox. См. [проверки прохождения, заданий и источников](COURSE_REGRESSION.ru.md).
 
 ```sh
-python -m playwright install chromium
+python -m playwright install chromium firefox
 python -m pytest -q
 python installer/verify.py --package
 python -m tools.ui_smoke --all

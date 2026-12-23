@@ -9,7 +9,7 @@ import {mountEditor,parseTraceback} from './editor.js'
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const root=$('#root'),dlg=$('#dialog')
 let course,current,tab='theory',busy=false,play,saveTimer,sceneTimer,sceneAbort,toastTimer,serial=0,renderSeq=0
-const views=new Map(),backlinks=new Map()
+const views=new Map()
 // The ravine runs along x: looking across it keeps the floor and the path in view.
 const VIEW_ANGLE=64
 let lastRead,restoreReading=false,navEpoch=0,cachedPrintCss=null
@@ -22,12 +22,24 @@ const dur=m=>{m=Math.round(m);if(m<=90)return m+' мин';const h=Math.floor(m/6
 const pct=(n,total)=>`<div class="progress"><div style="width:${100*n/total}%"></div></div>`
 const formula=(s,block=true)=>{try{return katex.renderToString(s,{displayMode:block,throwOnError:true,trust:false})}catch(e){console.warn(e);note('katex',{stage:'render'});return esc(s)}}
 const box=s=>`<div class="mathbox" tabindex="0" title="Прокрутите длинную формулу или нажмите для увеличения">${formula(s)}</div>`
-export const inline=s=>s.split(/(\$[^$\n]+\$|`[^`\n]+`)/g).map((part,i)=>{
- if(i%2&&part.startsWith('$'))return formula(part.slice(1,-1),false)
- if(i%2&&!/^`#cases\/[a-z0-9_]+`$/i.test(part))return '<code>'+esc(part.slice(1,-1))+'</code>'
- return esc(part).replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/`?(#cases\/([a-z0-9_]+))`?/gi,'<a href="$1">$1</a>')
-}).join('')
-function paper(s){
+// Keep code and math opaque while pairing emphasis across token boundaries.
+export function inline(s){
+ const parts=s.split(/(\$[^$\n]+\$|`[^`\n]+`|\*\*)/g)
+ let opening=-1
+ const output=parts.map((part,i)=>{
+   if(i%2&&part==='**'){
+     if(opening<0){opening=i;return '**'}
+     parts[opening]=null
+     opening=-1
+     return '</strong>'
+   }
+   if(i%2&&part.startsWith('$'))return formula(part.slice(1,-1),false)
+   if(i%2&&!/^`#cases\/[a-z0-9_]+`$/i.test(part))return '<code>'+esc(part.slice(1,-1))+'</code>'
+   return esc(part).replace(/`?(#cases\/([a-z0-9_]+))`?/gi,'<a href="$1">$1</a>')
+ })
+ return output.map((token,i)=>parts[i]===null?'<strong>':token).join('')
+}
+export function paper(s){
  const body=[],snippet=[],items=[],rows=[]
  function flush(){
    if(snippet.length)body.push('<pre class="script"><code>'+esc(snippet.splice(0).join('\n'))+'</code></pre>')
@@ -535,7 +547,7 @@ function help(){
  <p>В разделе «Курс» кнопка «Пройти диагностику» подскажет, с какого модуля начать, а «Карта курса» покажет, на какие занятия опирается каждое следующее. Все занятия открыты. Дополнительные занятия и лабораторные работы не влияют на результат основного курса. В «Содержании» можно найти занятие по номеру или по теме. В меню «Демонстрация» открывается отдельный режим для преподавателя.</p>
  <p>Редактор запускает локальный Python с правами вашего пользователя. Работайте только с понятным вам кодом. В настройках ⚙ доступны профиль, служебный журнал и выход. Для разбора сбоя выберите запуск, проверьте состав файла и нажмите «Скачать журнал». Передача только вручную. Для сдачи работы откройте «Отчёт». Файлы Python доступны в редакторе.</p>
  <h2>Словарь</h2><input id="search" placeholder="Например, отступ" aria-label="Поиск термина"><div id="terms"></div></div>
- <div class="panel"><h2>Данные и источники</h2>${Object.values(course.sources).map(s=>`<p><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a> · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')}<p><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a></p><h3>Компоненты программы</h3><p><a href="/notices">Уведомления</a> · <a href="/katex/LICENSE">KaTeX — вывод формул, лицензия библиотеки</a></p></div></div>`
+ <div class="panel"><h2>Данные и источники</h2>${Object.entries(course.sources).map(([id,s])=>`<p>${readingLink(id,course.references[id],esc)} · ${esc(s.license)}<br><small>${esc(s.change)}</small></p>`).join('')}<p><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a></p><h3>Компоненты программы</h3><p><a href="/notices">Уведомления</a> · <a href="/katex/LICENSE">KaTeX — вывод формул, лицензия библиотеки</a></p></div></div>`
  $('#search').oninput=()=>$('#terms').innerHTML=Object.entries(course.glossary).filter(row=>row.join(' ').toLowerCase().includes($('#search').value.toLowerCase())).map(([term,meaning])=>`<p><strong>${esc(term)}</strong>　${inline(meaning)}</p>`).join('')
  $('#search').oninput()
 }
@@ -564,7 +576,7 @@ async function navigate(){
  if(prev?.dirty&&!(await uiConfirm('Несохранённый код','В редакторе есть несохранённый код. Перейти, оставив изменения в черновике?','Перейти'))){history.replaceState(null,'',prev.hash);return}
  const n=++navEpoch
  stop();clearTimeout(sceneTimer);sceneAbort?.abort();sceneAbort=null;capture(prev)
- restoreReading=!!(lastRead===location.hash||prev?.labOrigin===location.hash||backlinks.get(prev?.hash)===location.hash||viewsForBack)
+ restoreReading=!!(lastRead===location.hash||prev?.labOrigin===location.hash||prev?.returnTo?.hash===location.hash||viewsForBack)
  viewsForBack=false
  if(prev&&await remember(prev)===false){history.replaceState(null,'',prev.hash);return}
  if(navEpoch!==n)return
@@ -575,7 +587,8 @@ async function navigate(){
  const origin=history.state?.labOrigin
  const lab=origin?.startsWith('#lesson/')&&unit(origin.split('/')[1])
  const labOrigin=where==='lesson'&&lab?.lab_topics?.includes(key)?origin:null
- history.replaceState({visited:true,labOrigin},'',location.href)
+ const {returnTo,restore}=history.state||{}
+ history.replaceState({visited:true,labOrigin,returnTo,restore},'',location.href)
  enter(location.hash||'#home')
  document.title='ML Course · Машинное обучение'
  const inLabs=where==='lesson'&&unit(key)?.route==='lab'||where==='chapter'&&key==='P'
@@ -609,7 +622,7 @@ function enlarge(e){
 }
 root.addEventListener('click',enlarge)
 root.addEventListener('keydown',e=>{
- if(e.key==='Enter')enlarge(e)
+ if(e.key==='Enter'&&e.target.closest('.mathbox')){e.preventDefault();enlarge(e)}
  if(e.key==='Escape'&&root.classList.contains('full')&&!document.fullscreenElement)$('#zoom').click()
 })
 
@@ -624,6 +637,11 @@ function stop(){clearInterval(play);play=null;playLabel()}
 function disabled(b){busy=b;pythonBusy(b);for(let el of all('#codeActions button,#submit,[data-review],#another,[data-tab],#source'))el.disabled=b;if($('#halt'))$('#halt').disabled=!b}
 function rerender(delay=90){
  const c=current
+ if($('#liveBonus')){
+   if($('#bonusDone'))$('#bonusDone').hidden=true
+   if($('#bonusResult'))$('#bonusResult').textContent=''
+   if($('#tryBonus'))$('#tryBonus').disabled=true
+ }
  clearTimeout(sceneTimer)
  sceneAbort?.abort();sceneAbort=null
  const n=++serial
@@ -634,10 +652,11 @@ function rerender(delay=90){
        if(sceneAbort===controller)sceneAbort=null
        if(serial!==n||current!==c)return
        showResult(c,result)
+       if($('#liveBonus #tryBonus'))$('#tryBonus').disabled=false
     }catch(e){
        if(sceneAbort===controller)sceneAbort=null
        if(e.name==='AbortError')return
-       if(serial===n){stop();c.state=structuredClone(c.scene.state);updateKnobs();toast(e.message)}
+       if(serial===n){stop();c.state=structuredClone(c.scene.state);updateKnobs();toast(e.message);if($('#liveBonus #tryBonus'))$('#tryBonus').disabled=false}
     }
  },delay)
 }
@@ -737,7 +756,8 @@ function showResult(c,s){
  all('#graphic .ribbon button[data-step]').forEach(el=>el.onclick=()=>move(+el.dataset.step))
  for(const el of all('[data-key]')){
    const k=el.dataset.key,p=s.state.params,engine=c.unit.engine
-   const hidden=(engine==='expert'&&s.state.t>0&&['a','b'].includes(k))||locked[c.unit.id]?.includes(k)||
+   const hidden=(engine==='bandwidth'&&k==='k'&&!p.adapt)||
+       (engine==='expert'&&s.state.t>0&&['a','b'].includes(k))||locked[c.unit.id]?.includes(k)||
        (engine==='generalize'&&p.task===1&&['n','noise','truth','sample','final'].includes(k))||
        (engine==='linreg'&&((p.view===0&&['rho','rank','lam'].includes(k))||(p.view===1&&['a','b','lam'].includes(k))||(p.view===2&&['a','b','rank'].includes(k))||(p.view===3&&['a','b','rank','lam'].includes(k))))||
        (engine==='pn_plane'&&p.mode===0&&['p1','n1','p2','n2'].includes(k))||
@@ -1301,6 +1321,17 @@ function observeWidths(){
  document.fonts.ready.then(refresh)
 }
 observeWidths()
+// Tabbing to a term can leave most of its label outside a wide table on a
+// phone. Scroll this container only, preserving the reader's vertical position.
+root.addEventListener('focusin',event=>{
+ const el=event.target
+ const table=el.closest('.tablewrap')
+ if(!table||el===table||table.scrollWidth<=table.clientWidth)return
+ const bounds=table.getBoundingClientRect(),box=el.getBoundingClientRect()
+ const left=bounds.left+5,right=bounds.right-5
+ if(box.left<left)table.scrollLeft+=box.left-left
+ else if(box.right>right)table.scrollLeft+=Math.min(box.right-right,box.left-left)
+})
 function placeSections(c){
  const u=c.unit
  if(c.demo)return
@@ -1325,11 +1356,37 @@ function placeSections(c){
    }else toc.append(button)
  })
 }
+// Never store answers or code in browser history. The owner and attempt
+// identify the draft. Only restore view state for that exact visit.
+function returnPoint(c,kind){
+ capture(c)
+ const {tab,y,caret,positions,focus,open,illustrations}=views.get(c.attempt.id)||{}
+ return {kind,hash:c.hash,owner:c.owner,draft:draftKey(c),view:{tab,y,caret,positions,focus,open,illustrations}}
+}
+function followTopic(e,c){
+ if(c.demo||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+ const dest=e.currentTarget.hash
+ if(!dest.startsWith('#lesson/')||dest===c.hash)return
+ const {custom,list}=itinerary(c)
+ if(custom&&list.some(u=>u.id===dest.split('/')[1]))return
+ const route=c.returnTo?.kind==='route'
+ if(!custom&&!route&&c.unit.lab)return
+ e.preventDefault()
+ const returnTo=route?c.returnTo:returnPoint(c,custom?'route':'topic')
+ history.pushState({returnTo},'',dest)
+ void navigate()
+}
+function restoreTopic(e,c){
+ if(!c.returnTo||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+ e.preventDefault()
+ history.pushState({restore:c.returnTo},'',e.currentTarget.hash)
+ void navigate()
+}
 function followLabTopic(e){
  // Preserve native open-in-new-tab behaviour. Only this visit has a lab to return to.
  if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
  e.preventDefault()
- history.pushState({labOrigin:current.hash},'',e.currentTarget.hash)
+ history.pushState({labOrigin:current.hash,returnTo:returnPoint(current,'lab')},'',e.currentTarget.hash)
  void navigate()
 }
 function labTopics(u){
@@ -1350,9 +1407,11 @@ function fullscreenLabel(){
  if(button)button.textContent=document.fullscreenElement?'Выйти из полноэкранного режима':'На весь экран'
 }
 document.addEventListener('fullscreenchange',fullscreenLabel)
+import {readingLink,enableSources} from './sources.js'
+enableSources()
 function sourcesLine(u){
- const own=course.sources['teaching_'+u.reading.ref]
- return `<p class="sources">${own?`Источник: <a href="${own.url}" target="_blank" rel="noopener">${esc(own.title)}</a> · `:''}<a href="#help">Все источники и лицензии</a></p>`
+ const own=course.references[u.id]
+ return `<p class="sources">${own?`По теме · ${readingLink(u.id,own,esc)} · `:''}<a href="#help">Все источники и лицензии</a></p>`
 }
 async function openLesson(key,demo=false,newTry=false){
  const expected=location.hash
@@ -1365,20 +1424,30 @@ async function openLesson(key,demo=false,newTry=false){
  const interactive=u.interactive!==false
  let result
  if(interactive){
-   const initial=await call('scene',{state:{seed:demo?0:a.seed}})
+   const initial=await call('scene',{state:{seed:demo?0:a.seed}},c)
+   if(current!==c||location.hash!==expected)return
    c.initial=structuredClone(initial.state)
    c.initialMetrics=structuredClone(initial.metrics)
    c.pinScenes.set(JSON.stringify(initial.state),initial)
-   result=Object.keys(a.state).length?await call('scene',{state:a.state}):initial
+   result=Object.keys(a.state).length?await call('scene',{state:a.state},c):initial
    c.pinScenes.set(JSON.stringify(result.state),result)
  }
  if(current!==c)return
  const {part:m,custom,title,list,at}=itinerary(c)
  document.title=key+' · '+u.title+' — ML Course'
- c.labOrigin=history.state?.labOrigin
- const back=c.labOrigin||backlinks.get(c.hash)
+ const {returnTo,restore}=history.state||{}
+ if(!demo&&restore?.hash===c.hash&&restore.draft===draftKey(c)&&restore.view?.tab){
+   views.set(a.id,{...views.get(a.id),...restore.view})
+   history.replaceState({...history.state,restore:null},'',location.href)
+   restoreReading=true
+ }
+ if(!demo&&returnTo?.owner===c.owner&&returnTo?.hash?.startsWith('#lesson/')&&unit(returnTo.hash.split('/')[1])){
+   if(returnTo.kind!=='lab'||history.state.labOrigin===returnTo.hash)c.returnTo=returnTo
+ }
+ c.labOrigin=c.returnTo?.kind==='lab'?c.returnTo.hash:null
+ const back=c.returnTo?.hash
  const backUnit=back&&unit(back.split('/')[1])
- const returnText=backUnit?`↩ Вернуться к ${backUnit.route==='lab'?'лабораторной ':''}${backUnit.id}`:''
+ const returnText=c.returnTo?.kind==='route'?'↩ Вернуться в маршрут':backUnit?`↩ Вернуться к ${backUnit.route==='lab'?'лабораторной ':''}${backUnit.id}`:''
  root.className=demo?(interactive?'demo':'demo staticLesson'):''
  root.innerHTML=`${directions(c)}<div class="row spread breadcrumb"><a class="crumbLink" href="${demo?'#demo':m==='P'?'#labs':'#chapter/'+m}">← ${demo?'Демонстрации':esc(u.module)}</a>
  ${custom&&!demo?`<span class="routeContext">${esc(title)} · ${at+1} из ${list.length}</span>`:''}
@@ -1467,7 +1536,11 @@ async function openLesson(key,demo=false,newTry=false){
    for(const link of all('.labLinks a,#theory .item,#tasks a[href^="#lesson/"]')){
      if(u.lab_topics.includes(link.hash.split('/')[1]))link.onclick=followLabTopic
    }
- }else if(!demo)all('#theory .item').forEach(el=>el.onclick=()=>backlinks.set(el.hash,c.hash))
+ }else if(!demo)all('#theory .item').forEach(el=>el.onclick=e=>followTopic(e,c))
+ if(!demo){
+   for(const link of all('#lessonReturn,#labReturn'))link.onclick=e=>restoreTopic(e,c)
+   for(const link of all('#lessonPrev,#lessonNext,#rail a'))if(c.returnTo?.kind==='route')link.onclick=e=>followTopic(e,c)
+ }
  if($('#predict')){$('#predict').hidden=!c.scene?.poe;$('#predict').onclick=()=>predict(c)}
  if($('#another'))$('#another').onclick=async()=>{if(c.dirty)return toast('Сохраните программу перед сменой варианта.');if(!(await uiConfirm('Новый вариант заданий','Начать новый вариант заданий? Текущая попытка сохранится в отчёте, статус занятия не изменится.','Начать')))return;if(await remember()===false)return;stop();await openLesson(key,false,true)}
  all('[data-tab]').forEach(x=>x.onclick=()=>{if(root.classList.contains('full'))$('#zoom').click();if(!busy)switchView(x.dataset.tab)})
@@ -1682,7 +1755,7 @@ function tasks(c){
  const notes=u.lab?labReportHtml:`<section class="notes"><h3>Наблюдения</h3><p>Опишите, что вы изменили, как поменялся результат и почему. Текст сохраняется на этом компьютере и входит в отчёт.</p><textarea maxlength="6000" id="note" rows="7" aria-label="Наблюдения"></textarea>
  ${u.route==='extra'&&!c.prep?'<div class="row"><button class="primary" id="reflect">Завершить занятие</button></div><p id="reflectOutcome" role="status"></p>':'<button id="writeNote">Сохранить наблюдения</button>'}</section>`
  const warmup=required?`<section class="warmup"><h3>Попробуйте посчитать самостоятельно</h3>
-   ${u.warmup?`<h4>Шаг перед функцией solve</h4><p>${esc(u.warmup.guide)}</p>
+   ${u.warmup?`<h4>Шаг перед функцией solve</h4><p>${inline(u.warmup.guide)}</p>
    <pre class="script">${esc(u.warmup.code)}</pre><details><summary>Проверить промежуточный результат</summary><pre class="script">${esc(u.warmup.output)}</pre></details>`:''}
    <p>${esc(u.example.story)} <strong>${esc(u.example.question)}</strong></p>
    <details class="reason"><summary>Сверить решение на этих числах</summary><p>${esc(u.example.reason)}</p><pre class="script">${esc(u.example.code)}</pre><p>Результат — ${esc(u.example.answer)}.</p></details></section>`:
@@ -1702,10 +1775,10 @@ function tasks(c){
    ${warmup}
    <section id="exercises"><h2 tabindex="-1">Самостоятельные задания</h2>
    ${u.reading.bridge?'<p>'+inline(u.reading.bridge)+'</p>':''}
-   ${commonStory?`<p>${esc(commonStory)}</p>`:''}
+   ${commonStory?`<p class="taskStory">${esc(commonStory)}</p>`:''}
    <p>Достаточно четырёх знаков после запятой. Проверяйте себя по ходу работы. В конце нажмите «Проверить всё и сохранить результат».</p>`+u.tasks.map((q,i)=>`<div class="task">
    <h3>${i+1} · ${q.codeRequired?'Завершите программу':['Вычислите ответ','Объясните результат','Примените метод'][i]}</h3>
-   ${commonStory?'':`<p>${esc(q.story)}</p>`}<p><strong>${esc(q.question)}</strong>${i===1?' Объясните себе, чем определяется результат. При желании запишите объяснение в наблюдениях.':''}</p>
+   ${commonStory?'':`<p class="taskStory">${esc(q.story)}</p>`}<p><strong>${esc(q.question)}</strong>${i===1?' Объясните себе, чем определяется результат. При желании запишите объяснение в наблюдениях.':''}</p>
    ${q.codeRequired?'<div id="pythonBox"></div>':''}<div class="row">
    ${q.codeRequired?`<small id="codeStatus">${c.codePassed?'Есть сохранённый результат. Проверьте ответы.':'Запустите программу для этого варианта.'}</small>`:`<label class="numberAnswer">Ответ ${i+1}<input id="answer${i}" aria-label="Ответ ${i+1}" aria-describedby="precision${i}" placeholder="Число" value="${esc(a.answers[i]??'')}"><small id="precision${i}">Дробный ответ можно округлить до 4 знаков после запятой. Подойдут точка и запятая.</small></label>`}
    <button data-review="${i}">Проверить</button><button data-hint="${i}">Подсказка</button></div><div id="hint${i}"></div><div id="result${i}" role="status"></div></div>`).join('')+
@@ -1969,7 +2042,7 @@ $('#options').onclick=async()=>{
    const r=await api('reset',{confirm:word})
    configureJournal(r.journal,true)
    course.progress={};course.prepCounts={};course.caseRuns=[];course.diagnostic=null
-   sessionResults.clear();views.clear();backlinks.clear();lastRead=null
+   sessionResults.clear();views.clear();lastRead=null
    history.replaceState(null,'','#home');await navigate();toast('Копия сохранена　'+r.backup)
  }
  $('#exit').onclick=async()=>{if(await remember()===false)return;stop();current=null;leave();await flush();await api('shutdown');dlg.close();document.body.innerHTML='<main><h1>Работа завершена</h1><p>Можно закрыть эту вкладку.</p></main>'}
@@ -2283,7 +2356,7 @@ function applied(initialCase=null){
        <h3>Матрица ошибок · только контроль</h3>${charts({matrix:r.matrix,matrixLabels:r.classes},false,'')}
        ${r.rules?`<details><summary>Первые уровни дерева из блока 1</summary><pre class="script">${esc(r.rules)}</pre></details>`:''}
        <p>Если для класса нет верных положительных ответов, вклад в F1 здесь равен нулю. Повторный выбор настроек по этим блокам требует дополнительной независимой проверки.</p>
-       <a href="${source.url}" target="_blank" rel="noopener">${esc(source.title)}</a> · ${esc(source.license)}</div>`
+       ${readingLink(r.source,course.references[r.source],esc)} · ${esc(source.license)}</div>`
     }finally{button.disabled=false}
  }
 }
@@ -2299,7 +2372,9 @@ function bonus(c,q){
  <button id="tryBonus">${q.live?'Проверить настройки':'Сверить решение'}</button><p id="bonusResult" role="status"></p></div>`)
  $('#tryBonus').onclick=async()=>{
     const values=all(q.options?'#bonus input:checked':'#bonus input').map(x=>x.value)
+    const version=serial
     const result=await call('transfer',{values,state:c.state})
+    if(current!==c||q.live&&version!==serial)return
     const target=$('#bonusResult')
     target.textContent=(result.correct?'Верно. ':'Пока не получилось. ')+result.why
     target.className=result.correct?'feedback':'feedback bad'
@@ -2374,9 +2449,9 @@ function contents(c){
     }).join('')}</details>`:''
     const chapters=sections.map(s=>html(group(s).filter(u=>!custom||!list.includes(u)),(custom?'Вне маршрута · ':'')+s+' · '+group(s)[0].module,!custom&&s===part)).join('')
     $('#found').innerHTML=((custom?html(list,title,true):'')+chapters+pages)||'<p>Совпадений нет.</p>'
-    all('#found a').forEach(a=>a.onclick=()=>{
-       if(!c.demo&&!c.unit.lab&&a.hash!==c.hash)backlinks.set(a.hash,c.hash)
+    all('#found a').forEach(a=>a.onclick=e=>{
        dlg.close()
+       followTopic(e,c)
     })
  }
  input.oninput();input.focus()

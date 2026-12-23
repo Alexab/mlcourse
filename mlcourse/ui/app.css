@@ -571,3 +571,7 @@ header nav a[aria-current]{font-weight:700}
 .feedback,.reportAnswers{overflow-wrap:anywhere;min-width:0}
 .feedback .katex{display:inline-block;vertical-align:middle;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.2em 0}
 @media print{.report details>pre{display:block}}
+
+.sourceOptions:not([hidden]){display:block;margin:.5rem 0;padding:.6rem;border-left:3px solid currentColor}
+.sourceOptions [role=status]{display:block}
+.readingLink{overflow-wrap:anywhere}

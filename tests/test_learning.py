@@ -232,13 +232,28 @@ def test_transfer():
         '05.06':(12,{}),
         '06.02':(8,dict(cost=8)),
         '06.09':(0,dict(rho=.95,out=6,trim=1,lam=.2)),
-        '07.04':(0,dict(shape=1,m=4,eps=.85)),
+        '07.04':(0,dict(shape=2,m=4,eps=.85)),
         '07.12':(7,{}),
         '08.03':(8,dict(noise=1)),
         '08.06':(8,dict(kind=2,noise=1)),
         '11.01':(0,dict(cross=-2)),
         '11.02':(6,dict(kind=0,width=2,depth=1,f_x1sq=1,f_x2sq=1)),
         '11.04':(10,dict(kind=0,scale=2.5,bn=1)),
+    }
+    # Change one independent observation in each successful scene. These
+    # thresholds are part of the exercise, independent of the checker table.
+    rejected = {
+        '01.01': ('Доля ошибок на графике',.12), '01.04': ('MAE',1.2),
+        '01.08': ('t',1), '02.02': ('Фактическое k',2),
+        '02.04': ('@adapt',1), '02.06': ('Эталонов',13), '03.03': ('Q',.08),
+        '03.07': ('Нарушений',1), '03.10': ('FPR',.21), '04.01': ('@line',0),
+        '04.03': ('M',0), '04.08': ('Сумма штрафов',1.5),
+        '05.01': ('p',3), '05.02': ('@delta',.1), '05.06': ('Порог',999),
+        '06.02': ('MAP','B'), '06.09': ('Валидация',.87),
+        '07.04': ('Групп',1), '07.12': ('E_m',.15),
+        '08.03': ('Изменена метка','нет'), '08.06': ('Пней',5),
+        '11.01': ('Ошибок',1), '11.02': ('Ошибка на контроле',.05),
+        '11.04': ('σ градиента',.009),
     }
     live_keys=[k for k in KEYS if task(k,0)[0].get('live')]
     assert len(live_keys)>=18 and set(live_keys)==set(settings)
@@ -251,8 +266,20 @@ def test_transfer():
                 edits=cfg[2] if len(cfg)>2 else {}
                 z=model(k).evaluate(dict(seed=i,params=params,t=step,edits=edits))
                 assert check(k,i,[],z)['correct'],(k,i)
+                field,wrong=rejected[k]
+                if field=='t':
+                    z['state']['t']=wrong
+                elif field.startswith('@'):
+                    z['state']['params'][field[1:]]=wrong
+                else:
+                    z['metrics'][field]=wrong
+                assert not check(k,i,[],z)['correct'],(k,i,field)
             else:
                 assert check(k,i,val,None)['correct'] and not check(k,i,[],None)['correct']
+                for j in range(len(val)):
+                    wrong=list(val)
+                    wrong[j]+=1
+                    assert not check(k,i,wrong,None)['correct'],(k,i,j)
 
 
 def test_applied():

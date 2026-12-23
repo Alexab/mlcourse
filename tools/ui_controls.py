@@ -97,6 +97,8 @@ class Session:
             expect(self.loc('#found')).to_contain_text('Вне маршрута')
             self.loc('#found a[href="#lesson/P.04"]').click()
             self.lesson('P.04')
+            expect(self.loc('#lessonReturn')).to_have_text('↩ Вернуться в маршрут')
+            expect(self.loc('#lessonReturn')).to_have_attribute('href', f'#lesson/P.03/{route}')
             self.loc('#lessonReturn').click()
             self.lesson('P.03')
             expect(self.loc('#lessonNext')).to_have_attribute('href', f'#lesson/P.06/{route}')

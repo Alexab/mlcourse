@@ -100,7 +100,12 @@ def boundary(rng,t,e,a,b,c):
     x,y,ids=points(rng,e,n=6)
     w=np.array([a,b])
     norm=np.linalg.norm(w)
-    s=x@w+c
+    def score(u):
+        z=u@w+c
+        # A grid point exactly on the plane should stay a tie after rescaling.
+        rounding=4*np.finfo(float).eps*(np.abs(u)@np.abs(w)+abs(c))
+        return np.where(np.abs(z)<=rounding,0.,z)
+    s=score(x)
     m=(2*y-1)*s
     i=t%len(y)
     d=m/norm if norm else np.full(len(m),np.nan)
@@ -108,7 +113,7 @@ def boundary(rng,t,e,a,b,c):
     return scene('Отступ объекта от границы решения','Круг — метка −1, квадрат — +1. Пунктир соединяет объект с его ортогональной проекцией. В последнем столбце дан ненормированный вес для выборки около границы.' if norm else 'Нулевой вектор не определяет нормаль. Расстояние не задано.',
         rf's={a}x_1+({b})x_2+({c})',{'M':m[i],'M / ‖w‖':d[i],'Ошибок и ничьих':np.sum(m<=0)},
         ['№','s','M','M / ‖w‖','exp(−|M|)'],zip(np.array(ids)+1,s,m,d,np.exp(-abs(m))),
-        **cloud(x,y,ids,stepLimit=len(x)-1,active=i,dotParam='__t__',links=[[x[i],projection]],heat=field(lambda u:(u@w+c>=0).astype(int))))
+        **cloud(x,y,ids,stepLimit=len(x)-1,active=i,dotParam='__t__',links=[[x[i],projection]],heat=field(lambda u:(score(u)>=0).astype(int))))
 
 
 @register('03.07',25,True,mode=('Правило',0,['Перцептрон','Pocket','ADALINE']),xor=('Данные',1,['ИЛИ','XOR']),eta=('Шаг',.2,.05,1,.05),m=('Проверить отступ',-.5,-2,2,.1))
@@ -210,7 +215,7 @@ def roc_auc(rng,t,e):
         caption=['Меняем порог',f'Порог {cursor_vals[t]:.2f}: FPR = {fp/5:.1f}, TPR = {tp/5:.1f}. Каждая ступень сдвигает лишь одну ось ROC.'])
 
 
-@register('03.11',15,rho=('Сходство',.95,0,1,.01),alpha=('Доля L1',.5,0,1,.05))
+@register('03.11',15,rho=('Сходство',.95,0,1,.01),alpha=('Доля L1',0,0,1,.05))
 def regularize(rng,t,e,rho,alpha):
     from sklearn.linear_model import ElasticNet, Ridge
     x=rng.normal(size=(90,5))

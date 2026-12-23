@@ -100,6 +100,14 @@ def check():
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
                     tab('tasks')
                     src=page.input_value('#source')
+                    if k=='P.12':
+                        bad='from scipy.signal import correlate2d; return correlate2d(image,kernel[:,:2],"valid")'
+                        page.fill('#source',src.replace('return None',bad))
+                        page.click('#assess')
+                        page.wait_for_selector('#outputFolder',state='visible',timeout=65000)
+                        page.click('#labSubmit')
+                        assert 'Сначала' in page.inner_text('#labOutcome')
+                        assert 'Освоено' not in page.inner_text('#phase')
                     page.fill('#source',src.replace('return None',body))
                     page.click('#assess')
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Практика выполнена")',timeout=65000)

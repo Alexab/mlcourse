@@ -293,7 +293,7 @@ def _nw(x,y,u,h,kind,adapt=False,k=5):
     return np.divide(w@y,tot,out=np.full(len(u),np.nan),where=tot>0)
 
 
-@register('02.08',2,kind=('Ядро',4,KERNELS),adapt=('Ширина',0,['Фиксированная h','До k-го соседа']),k=('Соседей k',5,1,30,1))
+@register('02.08',2,kind=('Ядро',4,KERNELS),adapt=('Ширина',0,['Фиксированная h','До (k+1)-го соседа']),k=('Соседей k',5,1,30,1))
 def bandwidth(rng,t,e,kind,adapt,k):
     x,y=_wave()
     u=np.linspace(-5,5,301)
@@ -306,17 +306,27 @@ def bandwidth(rng,t,e,kind,adapt,k):
         if kk==4:w=np.exp(-2*(d/h)**2)
         tot=w.sum(1)
         z=np.divide(w@y,tot,out=np.full(len(x),np.nan),where=tot>0)
-        return np.nanmean((z-y)**2) if np.isfinite(z).mean()>.9 else np.nan
+        return np.mean((z-y)**2) if np.isfinite(z).all() else np.nan
     table=np.array([[loo(h,kk) for kk in range(5)] for h in grid])
     best=[grid[np.nanargmin(table[:,kk])] for kk in range(5)]
     view=min(t,2)
-    return scene('Форма ядра и ширина окна','100 зашумлённых измерений волны. Три кривые — оценки Надарая — Ватсона при h = 0,1, 1 и 3. Ядро меняет гладкость кривой, ширина — её точность. Внизу — ошибка LOO по ширине для всех пяти ядер: минимумы почти совпадают по высоте.',
+    comparison=[]
+    for label,errors in zip(KERNELS,table.T):
+        ok=np.isfinite(errors)
+        comparison.append(curve(label,np.log10(grid[ok]),errors[ok]))
+    if adapt:
+        summary=f'Для каждого запроса ширину задаёт расстояние до соседа с номером {int(k)+1}. Внизу для сравнения остаётся ошибка LOO при фиксированных ширинах.'
+        caption=['Переменная ширина',f'Измените k = {int(k)} и проследите, какие изгибы сохранятся.']
+    else:
+        summary='Меняйте ширину при одном ядре, затем ядро при одной ширине. Сравните сглаживание на верхнем графике и ошибку LOO на нижнем. Там показаны только ширины, для которых получены все 100 прогнозов.'
+        caption=['Добавляем кривую',['Окно h = 0,1. Где заметен шум?','Сравните изгибы при h = 0,1 и h = 1.','Какие вершины сгладились при h = 3?'][view]]
+    return scene('Форма ядра и ширина окна',summary,
         r'\operatorname{LOO}(h)=\frac1n\sum_{i=1}^n\big(a_h(x_i;X\setminus x_i)-y_i\big)^2',
         {'Лучшая h для ядра':best[kind],'LOO в минимуме':np.nanmin(table[:,kind]),'Разброс минимумов по ядрам':np.nanmax(np.nanmin(table,0))-np.nanmin(np.nanmin(table,0))},
         ['Ядро','Лучшая h','Минимум LOO'],[(KERNELS[kk],best[kk],np.nanmin(table[:,kk])) for kk in range(5)],activeRow=kind,
         points=np.c_[x,y,np.zeros(len(x))],lines=curves[:view+1] if not adapt else curves,axes=['x','y'],
-        comparison=dict(title='LOO по ширине окна для пяти ядер',lines=[curve(KERNELS[kk],np.log10(grid),np.nan_to_num(table[:,kk],nan=1.5)) for kk in range(5)],bounds=[np.log10(.05),np.log10(4),0,.6],axes=['lg h','LOO, MSE'],cursor=np.log10(best[kind])),
-        caption=['Добавляем кривую',['Узкое окно h = 0,1 повторяет шум.','При h = 1 кривая близка к волне.','Широкое окно h = 3 сглаживает волну.'][view]])
+        comparison=dict(title='LOO по ширине окна для пяти ядер',lines=comparison,bounds=[np.log10(.05),np.log10(4),0,.6],axes=['lg h','LOO, MSE'],cursor=np.log10(best[kind])),
+        stepLimit=0 if adapt else 2,caption=caption)
 
 
 @register('02.10',4,data=('Данные',0,['120 точек демо лекции','Компактный класс среди рассеянного']))

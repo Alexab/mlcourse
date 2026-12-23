@@ -215,3 +215,22 @@ def test_prep_history_stays_out_of_reports_and_cleanup(tmp_path):
     result=s.store.report(True)['attempts'][0]
     assert result['phase']==3 and result['prepCounts']['required']==2
     assert len([e for e in result['exercises'] if e.get('code')])==2
+
+
+@pytest.mark.parametrize('key',['00.01','00.02','00.03','00.04'])
+@pytest.mark.parametrize('reverse',[False,True])
+def test_both_required_orders(tmp_path,key,reverse):
+    from mlcourse.prep import exercises
+    s=Service(tmp_path)
+    try:
+        base,_=opened(s,key)
+        first,second,optional=exercises(key)
+        if reverse:
+            first,second=second,first
+        assert do_run(s,base,first.item)['phase']==1
+        assert do_run(s,base,second.item)['phase']==3
+        failure=do_run(s,base,optional.item,'def solve(*args):return None')
+        assert failure['status']=='error' and not failure.get('passed'),failure
+        assert s.store.progress()[key]==3
+    finally:
+        s.jobs.close()
