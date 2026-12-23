@@ -14,12 +14,14 @@
 
 ### Windows x64
 
-- **[Скачать Offline (112 МиБ)](https://github.com/aicommunity/mlcourse/releases/download/0.0.1/MLCourse-0.0.1-Offline-x64.exe)** — всё необходимое для установки без интернета.
-- **[Скачать Lite (25 МиБ)](https://github.com/aicommunity/mlcourse/releases/download/0.0.1/MLCourse-0.0.1-Lite-x64.exe)** — при установке недостающие пакеты загружаются с PyPI.
+- **[Скачать Offline (112 МиБ)](https://github.com/aicommunity/mlcourse/releases/download/0.0.2/MLCourse-0.0.2-Offline-x64.exe)** — всё необходимое для установки без интернета.
+- **[Скачать Lite (25 МиБ)](https://github.com/aicommunity/mlcourse/releases/download/0.0.2/MLCourse-0.0.2-Lite-x64.exe)** — при установке недостающие пакеты загружаются с PyPI.
 
 Запустите один из установщиков и выберите встроенный Python. В меню «Пуск» откройте **«ML Course — интерактивный курс»**. Для выхода нажмите правой кнопкой на значок ML Course рядом с часами и выберите «Завершить».
 
-[Версия 0.0.1](https://github.com/aicommunity/mlcourse/releases/tag/0.0.1) · [Контрольные суммы SHA-256](https://github.com/aicommunity/mlcourse/releases/download/0.0.1/SHA256SUMS.txt) · [Установка и обновление в Windows](https://github.com/aicommunity/mlcourse/blob/main/installer/README.md)
+[Версия 0.0.2](https://github.com/aicommunity/mlcourse/releases/tag/0.0.2) · [Контрольные суммы SHA-256](https://github.com/aicommunity/mlcourse/releases/download/0.0.2/SHA256SUMS.txt) · [Установка и обновление в Windows](https://github.com/aicommunity/mlcourse/blob/main/installer/README.md)
+
+При обновлении с 0.0.1 сохраните прежнюю папку данных. Если изменились условия зачёта, прежние результаты останутся в истории, а для новой версии задания понадобится повторная сдача.
 
 ### Через pip
 
@@ -52,7 +54,7 @@ python -m venv .venv
 
 По умолчанию курс сохраняет прогресс и код в `Документы\MLCourse` в Windows и `~/Documents/MLCourse` в Ubuntu. В разделе **«Отчёт»** можно скачать результаты в HTML или JSON либо сохранить PDF через печать.
 
-### Изменения в исходниках после выпуска 0.0.1
+### Работа с курсом
 
 Модуль **00** подходит тем, кто умеет программировать, но ещё не знаком с Python. В каждом занятии две обязательные задачи и одна дополнительная. Модуль можно пропустить. Перейти ко всем лекциям можно через пункт **«Курс»** в верхнем меню.
 
