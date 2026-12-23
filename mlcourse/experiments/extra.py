@@ -3,16 +3,23 @@ from scipy.special import expit
 from . import register,scene,curve
 from ..datasets import xy
 
-@register('00.03',5,n=('Столбцы',3,['1','2','3','4','6','12']),start=('Старт',2,0,9,1),mul=('Умножить на',2,1,6,1))
-def arrays(rng,t,e,n,start,mul):
-    cols=[1,2,3,4,6,12][n]
-    x=np.arange(12)
-    z=x.copy()
-    z[start:start+t+1]*=mul
-    a=z.reshape(-1,cols)
-    return scene('Один буфер, разные формы','Срез содержит элементы с начальной позиции до правой границы, не включая её. Шаг расширяет срез. Столбцы сохраняют порядок C.',
-       rf'{a.shape[0]}\times{cols}=12',{'Форма':str(a.shape),'Сумма':sum(z),'Среднее':z.mean()},
-       ['Индекс','Было','Стало'],zip(range(12),x,z),matrix=a,active=start+t,stepLimit=11-start,matrixBox=[(start+t)//cols,(start+t)%cols,1])
+@register('00.03',2,axis=('Свернуть ось',0,['0 · строки','1 · столбцы']),last=('Последнее значение',30,20,50,5))
+def arrays(rng,t,e,axis,last):
+    X=np.array([[1.,10.],[3.,20.],[5.,last]])
+    means=X.mean(axis=axis,keepdims=True)
+    offsets=np.broadcast_to(means,X.shape)
+    shown=[X,offsets,X-offsets][t]
+    title=['Исходные измерения','Что вычитаем','Отклонения от средних'][t]
+    description=['Каждая строка — объект. Два столбца — два измерения.',
+                 'Вычитаемые средние повторяются в каждой '+('строке.' if not axis else 'колонке.'),
+                 'Вычтем соответствующее среднее из каждой ячейки. Проверьте сумму по выбранной оси.'][t]
+    return scene('Средние и центрирование',description,
+                 [r'X\in\mathbb R^{3\times2}',r'\bar x_j=\frac13\sum_i x_{ij}' if not axis else r'\bar x_i=\frac12\sum_j x_{ij}',
+                 r'z_{ij}=x_{ij}-\bar x_j' if not axis else r'z_{ij}=x_{ij}-\bar x_i'][t],
+                 {'Показано':title,'Число средних':means.size,'Средние':', '.join(f'{v:.4g}' for v in means.ravel())},
+                 ['Строка','Столбец','Было','Среднее','Разность'],
+                 [[i,j,X[i,j],offsets[i,j],X[i,j]-offsets[i,j]] for i,j in np.ndindex(X.shape)],
+                 matrix=shown,caption=[title,description])
 
 
 @register('00.01',4,value=('Целое значение',12,0,20,1),mul=('Умножить на',3,1,6,1),convert=('Тип',0,['str','int','float']))
@@ -41,21 +48,23 @@ def records(rng,t,e,start,stop,order):
                  active=t,barSelection=[start,stop],barScale=9,bars=[(str(i)+' · '+k,v) for i,(k,v) in enumerate(rows)])
 
 
-@register('00.04',7,n=('Строк обучения',5,3,7,1),shift=('Связь строк',0,['Совпадают','Сдвинуты ответы обучения']))
-def first_fit(rng,t,e,n,shift):
-    x=np.arange(8,dtype=float)
-    y=2*x+np.array([.5,1.1,.9,.4,1.3,1.,.6,1.2])
-    train=np.roll(y[:n],shift)
-    a,b=np.linalg.lstsq(np.c_[x[:n],np.ones(n)],train,rcond=None)[0]
-    fit=a*x+b
-    shown=np.r_[train,y[n:]]
-    return scene('Соответствие признаков и ответов','Круги — переданные в обучение ответы, квадраты — неизменённый контроль. Сдвиг циклически переставляет только метки обучения. Длины таблиц остаются прежними.',
-                 rf'\hat y={a:.3f}x+({b:.3f})',
-                 {'MSE на контроле':np.mean((fit[n:]-y[n:])**2),'MSE среднего':np.mean((train.mean()-y[n:])**2)},
-                 ['x','Исходный y','Переданный y','Прогноз','Часть'],
-                 [[i,y[i],shown[i],fit[i],'обучение' if i<n else 'контроль'] for i in range(len(x))],
-                 points=np.c_[x,shown,x>=n],active=t,
-                 lines=[curve('МНК',x,fit),curve('Среднее',x,np.full(len(x),train.mean()))])
+@register('00.04',2,shift=('Порядок меток',0,['Тот же, что у X','Исходный']),order=('Позиции строк X',0,['2, 0, 1','0, 2, 1','0, 1, 2']))
+def table_pairs(rng,t,e,shift,order):
+    ids=[30,10,20]
+    perm=[[2,0,1],[0,2,1],[0,1,2]][order]
+    labels=[0,1,2] if shift else perm
+    rows=[[p,ids[i],10*(i+1),2*i+1,ids[j],[1,1,0][j],'да' if i==j else 'нет']
+          for p,(i,j) in enumerate(zip(perm,labels))]
+    row=rows[t]
+    n=sum(int(i!=j) for i,j in zip(perm,labels))
+    text=f'Позиция {t}. Признаки объекта {row[1]} получили метку объекта {row[4]}. '+(
+        'Идентификаторы совпадают.' if row[1]==row[4] else 'Связь нарушена, даже если числовые метки равны.')
+    return scene('Идентификаторы после перестановки','Для каждой позиции сравним идентификаторы признаков и меток.',
+                 rf'\mathrm{{id}}_X[{t}]={row[1]},\quad \mathrm{{id}}_y[{t}]={row[4]}',
+                 {'Строк':3,'Несовпадений':n,'Позиция':t,'Пара верна':row[-1]},
+                 ['Позиция','ID у X','b','a','ID у y','Метка','Пара верна'],rows,
+                 active=t,bars=[('ID у X',row[1]),('ID у y',row[4])],barScale=30,
+                 caption=['Сверяем идентификаторы',text])
 
 
 _line=dict(b=('Свободный член',1,-2,3,.01),a=('Наклон',1,-1,3,.01))

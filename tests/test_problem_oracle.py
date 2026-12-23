@@ -455,3 +455,22 @@ def test_mistake_diagnostics():
         # Unparseable answer stays safe
         bad = problems.check('01.07', seed, 2, 'not-a-number')
         assert bad['correct'] is False and bad['diagnose'] == ''
+
+
+@pytest.mark.parametrize('key',list(problems.BANK))
+def test_visible_precision(key):
+    story,stages=problems.BANK[key]
+    for seed in (0,1,47,59):
+        for j in range(3):
+            display,target,*_=problems.problem(key,seed,j)
+            params=read_values(story+' '+stages[j][0],display['story']+' '+display['question'])
+            expected=float(reference(key,**params)[j])
+            delta=max(.000051,abs(expected)*1e-6)
+            assert problems.matches(f'{expected:.4f}'.replace('.',','),target)
+            for sign in (-1,1):
+                for margin,ok in ((.99,True),(1.01,False)):
+                    answer=expected+sign*delta*margin
+                    assert problems.matches(str(answer),target)==ok,(key,j,seed,answer,expected)
+            for wrong in (-expected,expected*10):
+                if abs(expected-wrong)>2*delta:
+                    assert not problems.matches(str(wrong),target),(key,j,seed)

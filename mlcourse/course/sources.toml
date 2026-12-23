@@ -109,6 +109,12 @@ url = "https://developers.google.com/machine-learning/crash-course/classificatio
 change = "От балла к решению через порог, затем подсчёт изменившихся ответов."
 license = "CC BY 4.0 для текста, кроме оговорённых исключений"
 
+[teaching_pandas]
+title = "pandas · Выбор строк и столбцов DataFrame"
+url = "https://pandas.pydata.org/docs/getting_started/intro_tutorials/03_subset_data.html"
+change = "Выбор столбцов по имени и строк по позиции с проверкой формы и индекса."
+license = "pandas · BSD 3-Clause, в курсе только ссылка на документацию"
+
 [teaching_data]
 title = "Inria · Scikit-learn MOOC"
 url = "https://inria.github.io/scikit-learn-mooc/python_scripts/02_numerical_pipeline_introduction.html"
@@ -272,8 +278,8 @@ change = "Один шаг добавления или удаления приз�
 license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
 
 [teaching_fisher]
-title = "Penn State STAT 504 · Contingency tables"
-url = "https://online.stat.psu.edu/stat504/Lesson04"
+title = "SciPy · Fisher exact test"
+url = "https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.fisher_exact.html"
 change = "Таблица сопряжённости и проверка гипотезы при заданных итогах."
 license = "По условиям правообладателя на сайте источника, права на перенос не предполагаются"
 
@@ -408,3 +414,27 @@ title = "Hugging Face · Byte-Pair Encoding tokenization"
 url = "https://huggingface.co/docs/course/chapter6/5"
 license = "Библиография"
 change = "11.11 · исходный алфавит для BPE. Собственный пример, код и иллюстрации источника не включены."
+
+[statsmodels_nonparametric]
+title = "statsmodels · KernelReg и LOWESS"
+url = "https://www.statsmodels.org/stable/nonparametric.html"
+license = "Библиография"
+change = "02.08 и 02.09 · выбор ширины окна и локальное сглаживание. Реализация и примеры курса самостоятельные."
+
+[scipy_stats]
+title = "SciPy · Дискретные распределения и статистические тесты"
+url = "https://docs.scipy.org/doc/scipy/reference/stats.html"
+license = "Библиография"
+change = "05.02 и 05.03 · гипергеометрическое распределение и точный тест Фишера. Справочные ссылки."
+
+[schapire_adaboost]
+title = "Robert E. Schapire · Explaining AdaBoost"
+url = "https://www.schapire.net/papers/explaining-adaboost.pdf"
+license = "Библиография"
+change = "08.04, X.16, P.10 · обновление распределения весов и анализ отступов. Примеры и графики авторские."
+
+[comboost]
+title = "Фрей, Ивахненко, Решетняк · ComBoost, ИИП-2012"
+url = "https://mmro.ru/files/2012-iip-09.pdf#page=89"
+license = "Библиография"
+change = "08.06 · алгоритм 1 на с. 88 сборника. Учебная реализация и задания авторские."

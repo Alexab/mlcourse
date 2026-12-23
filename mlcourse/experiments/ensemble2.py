@@ -202,8 +202,21 @@ def mixture_steps(rng,t,e):
         caption=['Чередуем шаги',_ru(f'Итерация {it}: MSE {mse:.3f}. ')+('Старт: компетентность одинакова.' if it==0 else 'Эксперты делят ось: каждый отвечает за свой режим.' if it>=5 else 'Ответственность объектов перераспределяется.')])
 
 
+# The table in 08.10 uses a fixed sample, estimators and five equal folds.
+# Cache correct counts, not rounded scores. tests/test_ensemble_summary.py
+# independently recomputes them. Other releases use live cross-validation.
+_FOLD_HITS = (
+    (53, 55, 56, 52, 52),
+    (52, 56, 55, 56, 50),
+    (53, 57, 55, 56, 50),
+    (52, 55, 55, 53, 51),
+    (52, 56, 56, 53, 52),
+)
+
+
 @lru_cache(None)
 def _summary():
+    import sklearn
     from sklearn.ensemble import AdaBoostClassifier,GradientBoostingClassifier,BaggingClassifier,RandomForestClassifier
     from sklearn.datasets import make_moons
     from sklearn.model_selection import cross_val_score
@@ -214,15 +227,25 @@ def _summary():
             ('Бэггинг деревьев',BaggingClassifier(DecisionTreeClassifier(),n_estimators=100,random_state=0)),
             ('Случайный лес',RandomForestClassifier(100,random_state=0))]
     out=[]
-    for name,m in models:
-        out.append((name,cross_val_score(m,x,y,cv=5).mean(),m.fit(x,y)))
+    for i,(name,m) in enumerate(models):
+        scores=(np.array(_FOLD_HITS[i])/60 if sklearn.__version__=='1.7.2'
+                else cross_val_score(m,x,y,cv=5))
+        out.append((name,scores.mean(),m))
     return x,y,out
+
+
+@lru_cache(maxsize=5)
+def _summary_model(t):
+    from sklearn.base import clone
+    x,y,out=_summary()
+    return clone(out[t][2]).fit(x,y)
 
 
 @register('08.10',4)
 def ensemble_summary(rng,t,e):
     x,y,out=_summary()
-    name,acc,m=out[t]
+    name,acc,_=out[t]
+    m=_summary_model(t)
     what=['—','Смещение и разброс','Смещение и разброс','Разброс','Разброс и корреляцию']
     how=['—','Последовательное исправление ошибок','Последовательное исправление ошибок','Случайные подвыборки','Случайные подвыборки и признаки']
     rows=[[n,h,w,a] for (n,a,_),h,w in zip(out,how,what)]

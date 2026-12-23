@@ -14,6 +14,7 @@ def check(all_pages):
     with tempfile.TemporaryDirectory() as home,sync_playwright() as pw:
         server=create_server(Path(home))
         server.service.store.profile(name='Проверка интерфейса')  # Skip the first-start form.
+        server.service.journal.configure('full')
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch()
         page=browser.new_page(viewport={'width':1440,'height':940})
@@ -76,6 +77,9 @@ def check(all_pages):
                     page.set_viewport_size(dict(width=1440,height=940))
                 page.click('[data-tab=tasks]')
                 page.wait_for_selector('#source')
+                if k.startswith('00.'):
+                    assert page.locator('#tasks [data-exercise]').count()==3,k
+                    assert page.locator('#prepCount').is_visible() and page.locator('#assess').is_visible(),k
                 if UNITS[k]['route']=='core':
                     assert page.locator('#tasks .warmup').count()==1
                     assert page.locator('#tasks [data-review]').count()==3+len(choices.BANK.get(k,[])),k

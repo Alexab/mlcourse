@@ -14,6 +14,7 @@ from contextlib import closing
 from playwright.sync_api import sync_playwright
 from mlcourse import problems, choices
 from mlcourse.courseware import UNITS
+from mlcourse.journal import Journal
 
 
 def check():
@@ -25,6 +26,7 @@ def check():
         # A ready profile skips the first-start form.
         (Path(home)/'progress').mkdir(parents=True)
         (Path(home)/'progress'/'profile.json').write_text('{"name": "Проверка маршрута", "email": ""}',encoding='utf8')
+        Journal(home).configure('full')
         browser=pw.chromium.launch()
         page=browser.new_page(viewport=dict(width=1440,height=900))
         page.set_default_timeout(30000)
@@ -77,6 +79,10 @@ def check():
                         seed=db.execute('SELECT seed FROM attempts WHERE unit=? AND active=1',(k,)).fetchone()[0]
                     print('Extra',k,flush=True)
                     tab('tasks')
+                    if k.startswith('00.'):
+                        from tools.ui_prep import solve_prep
+                        solve_prep(page,k)
+                        continue
                     if choices.BANK.get(k):
                         for i,j in choices.correct(k,seed).items():
                             page.check(f'input[name=choice{i}][value="{j}"]')
@@ -94,13 +100,20 @@ def check():
                     page.wait_for_function('(k)=>document.querySelector(".intro h1")?.textContent.startsWith(k)',arg=k)
                     tab('tasks')
                     src=page.input_value('#source')
+                    if k=='P.12':
+                        bad='from scipy.signal import correlate2d; return correlate2d(image,kernel[:,:2],"valid")'
+                        page.fill('#source',src.replace('return None',bad))
+                        page.click('#assess')
+                        page.wait_for_selector('#outputFolder',state='visible',timeout=65000)
+                        page.click('#labSubmit')
+                        assert 'Сначала' in page.inner_text('#labOutcome')
+                        assert 'Освоено' not in page.inner_text('#phase')
                     page.fill('#source',src.replace('return None',body))
                     page.click('#assess')
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Практика выполнена")',timeout=65000)
-                    page.fill('#labDataset','Синтетические и учебные данные')
-                    page.fill('#labMetric','Accuracy / MSE')
-                    page.fill('#labValue','0.96')
-                    page.fill('#labBaseline','Эталонное решение 0.96')
+                    from tools.lab_examples import EXAMPLES
+                    for field, value in EXAMPLES[k].items():
+                        page.fill('#lab-'+field,str(value))
                     page.fill('#note',f'Лабораторная работа {k}: проведена проверка функции solve и сравнение с библиотечным ориентиром.')
                     page.click('#labSubmit')
                     page.wait_for_function('()=>document.querySelector("#phase").textContent.includes("Освоено")')

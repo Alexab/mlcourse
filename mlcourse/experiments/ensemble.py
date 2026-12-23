@@ -47,6 +47,7 @@ def _boost_core(rng,t,e,kind,noise,lo,hi,allow_edits=False,title='Веса об�
     bx,by,_=points(rng,{},n=13)
     # Keep examples on both sides of any single axis-aligned cut.
     bx[[1,2,14,15]]=[[-1,1],[1,-1],[-1,-1],[1,1]]
+    clean=by.copy()
     if noise:by[0]=1-by[0]
     if allow_edits:
         x,y,ids=points(rng,e,np.c_[bx,by])
@@ -121,7 +122,8 @@ def _boost_core(rng,t,e,kind,noise,lo,hi,allow_edits=False,title='Веса об�
     extra={'ids':ids,'dotAction':'flip'} if allow_edits else {}
     return scene(title,status+'. Более крупное кольцо означает больший вес. '+('Нажмите на любую точку на графике, чтобы инвертировать её метку и проследить реакцию весов AdaBoost. ' if allow_edits else '')+'Для AdaBoost среднее exp(−M) равно произведению Z по шагам. Полосы показывают модуль отступа. Оранжевый цвет означает отрицательный отступ.'+(' В комитете голоса равны.' if kind else '')+(' Ползунки задают границы интервала.' if kind==1 else ''),
         rf'F_{{{len(models)}}}(x)=\sum_{{j=1}}^{{{len(models)}}} \alpha_j b_j(x)' if models else 'F_0(x)=0',
-        {'Пней':len(models),'Взвешенная ошибка':rounds[-1][2] if rounds else None,'Последний α':models[-1][0] if models else None,'Ошибок и ничьих':sum(M<=0),'Средняя exp(−M)':np.exp(-M).mean(),**({'Масса ошибок пня':sum(w[target!=models[-1][1].predict(x)])} if models and not kind else {})},
+        {**({'Изменена метка':'да' if any(j<len(clean) and clean[j]!=v for j,v in zip(ids,y)) else 'нет'} if allow_edits else {}),
+        'Пней':len(models),'Взвешенная ошибка':rounds[-1][2] if rounds else None,'Последний α':models[-1][0] if models else None,'Ошибок и ничьих':sum(M<=0),'Средняя exp(−M)':np.exp(-M).mean(),**({'Масса ошибок пня':sum(w[target!=models[-1][1].predict(x)])} if models and not kind else {})},
         ['№','y','F','M','Пень','Вес до','Вес далее'],zip([j+1 for j in ids],target,F,M,
             models[-1][1].predict(x) if models else [None]*len(x),previous if models else [None]*len(x),w),
         historyTable=dict(title='Обучение по раундам',columns=['Шаг','В выборке','Ошибка ε','α','Z','Среднее exp(−M)','Доля M ≤ 0'],rows=rounds),

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from contextvars import copy_context
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +12,7 @@ import time
 import uuid
 
 from . import process_tree
+from .journal_schema import exception_name
 
 
 def _plots(folder):
@@ -57,7 +59,7 @@ class Jobs:
                     process.stdout.close()
                     raise
             self.items[jid]=item
-            item['worker']=threading.Thread(target=self.worker,args=(item,),daemon=True)
+            item['worker']=threading.Thread(target=copy_context().run,args=(self.worker,item),daemon=True)
             item['worker'].start()
             return self.public(jid)
 
@@ -92,14 +94,19 @@ class Jobs:
             if self.store:
                 self.store.finish_run(result)
                 self.store.log(item['unit'],'run',item['duration'])
-                if self.store.journal:
-                    self.store.journal.write('run',unit=item['unit'],status=status,duration=item['duration'],
-                                             checking=item['checking'],out=len(item['output']),code=len(item['source']))
             (item['folder']/'output.txt').write_text(item['output'],encoding='utf8')
             (item['folder']/'run.json').write_text(json.dumps(result,ensure_ascii=False),encoding='utf8')
             item.update(result)
         except Exception as exc:
             item.update(status='error',output='Ошибка записи результата: '+str(exc),write_error=True)
+        if self.store and self.store.journal:
+            code=None
+            # A completed interpreter process may still yield a failed assessment.
+            if status=='error' or item.get('write_error'):
+                line=(item['output'].strip().splitlines() or [''])[-1]
+                code='OSError' if item.get('write_error') else exception_name(line.partition(':')[0])
+            self.store.journal.write('run',unit=item['unit'],status=status,duration=item['duration'],
+                                     checking=item['checking'],job=item['id'],code=code)
 
     def public(self,jid):
         item=self.items[jid]

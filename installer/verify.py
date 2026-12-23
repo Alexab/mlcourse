@@ -25,7 +25,7 @@ def verify(variant):
     previous=(target/'MLCourse-current.txt')
     if previous.is_file():
         last=Path(previous.read_text(encoding='utf-8-sig'))
-        versions=[p for p in (profile/'projects').glob('*/*/main.py')]
+        versions=list((profile/'projects').rglob('main.py'))
         originals={p:p.read_bytes() for p in versions}
     with installer.open('rb') as f:sha=hashlib.file_digest(f,'sha256').hexdigest()
     print(variant,sha,flush=True)
@@ -96,9 +96,10 @@ def verify_package(py,folder,target):
             for u in items:
                 z=api('scene',unit=u['id'],state={'seed':42,'t':3})
                 assert z['formula']
-            a=api('open',unit='00.04')['attempt']
-            b=dict(unit='00.04',aid=a['id'])
-            j=api('run',**b)
+            opened=api('open',unit='00.04')
+            assert len(opened['prep']['exercises'])==3
+            b=dict(unit='00.04',aid=opened['attempt']['id'],slot=opened['prep']['slot'])
+            j=api('run',**b,hash=opened['source']['hash'],example=True)
             while j['status']=='running':
                 time.sleep(.2)
                 j=api('job',job=j['id'],**b)

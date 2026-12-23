@@ -17,6 +17,7 @@ Documentation = "https://github.com/aicommunity/mlcourse/blob/main/README.md"
 Issues = "https://github.com/aicommunity/mlcourse/issues"
 
 [project.optional-dependencies]
+audit = ["requests", "beautifulsoup4", "pypdf", "coverage"]
 test = ["pytest", "playwright", "build", "wheel", "setuptools>=69"]
 [project.scripts]
 mlcourse = "mlcourse.__main__:main"

@@ -1,11 +1,15 @@
 """Check in-flow diagrams and return positions using a disposable student profile."""
 from math import exp
+import json
+from pathlib import Path
+from tools.figure_values import check_values
 from tools.reading import visit
 from mlcourse.courseware import READING
 
 
 def check():
-    count=0
+    count=states=0
+    catalog=json.loads(Path('mlcourse/course/widgets.json').read_text('utf8'))['reading']
     with visit() as (p,go):
         errors=[]
         p.on('pageerror',lambda e:errors.append(str(e)))
@@ -35,13 +39,22 @@ def check():
             for name in r['figures']:
                 widget=p.locator(f'[data-figure="{name}"]')
                 assert widget.is_visible(),(k,name)
-                widget.locator('.expand').click()
-                assert widget.evaluate("e=>e.classList.contains('large')")
+                expandable = widget.locator('.picture svg').count() > 0
+                assert widget.locator('.expand').count() == int(expandable), (k, name)
+                if expandable:
+                    widget.locator('.expand').click()
+                    assert widget.evaluate("e=>e.classList.contains('large')")
+                states+=check_values(widget,name,catalog[name])
+                initial=widget.locator('.picture').inner_html()
+                widget.locator('input').press('ArrowRight')
+                widget.locator('input').press('ArrowLeft')
+                assert widget.locator('.picture').inner_html()==initial,(k,name)
                 for key in ('End','Home'):
                     widget.locator('input').press(key)
                     html=widget.locator('.picture').inner_html()
                     assert html and all(w not in html for w in ('NaN','undefined','Infinity')),(k,name)
-                widget.locator('.expand').click()
+                if expandable:
+                    widget.locator('.expand').click()
                 assert not widget.evaluate("e=>e.classList.contains('large')")
                 count+=1
             if k=='03.02':
@@ -73,7 +86,7 @@ def check():
                 assert abs(p.evaluate('scrollY')-y)<4
                 assert p.locator('#theory .sources a').count()>=1
         assert not errors,errors[:5]
-    print(count,'in-text illustrations, endpoints, zoom and table of contents OK')
+    print(states,"states",count,'in-text illustrations, endpoints, zoom and table of contents OK')
 
 
 if __name__=='__main__':check()

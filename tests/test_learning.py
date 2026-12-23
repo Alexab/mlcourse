@@ -103,7 +103,7 @@ def test_persistence(tmp_path):
     s.api('pin',dict(b,label='Первый',state=state))
     for i in [1,2,3,4,4]:
         assert s.api('hint',dict(b,stage=0))['level']==i
-    assert not s.api('report',{})['events']
+    assert 'events' not in s.api('report',{})
     s=Service(tmp_path)
     d=s.api('open',{'unit':k})
     assert d['attempt']['note']=='Вывод' and d['pins'][0]['state']['t']==2
@@ -170,7 +170,8 @@ def test_lab(tmp_path,k):
     assert result.get('passed'),result
     assert result.get('phase')==2
     assert s.store.progress()[k]==2
-    summary={'dataset':'Тестовые данные','metric':'Accuracy / MSE','value':'0.96','baseline':'Эталон 0.96'}
+    from tools.lab_examples import valid_summary
+    summary=valid_summary(k)
     note=f'Лабораторная работа {k}: проведено сравнение реализации solve с эталонным алгоритмом и граничными случаями.'
     if k=='P.01':
         with pytest.raises(ValueError):s.api('reflection',dict(b,note='Коротко',summary=summary))
@@ -180,17 +181,18 @@ def test_lab(tmp_path,k):
     assert s.store.progress()[k]==3
     assert s.api('open',{'unit':k})['attempt']['answers']['summary']==summary
 
-def test_version_and_pilot(tmp_path,monkeypatch):
+def test_attempt_version_and_report(tmp_path,monkeypatch):
     s=Service(tmp_path)
-    (tmp_path/'progress'/'pilot.on').touch()
+    with s.store.db() as conn:
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='events'").fetchone()
+    s.journal.configure('full')
     k='01.08'
     a=s.api('open',dict(unit=k))['attempt']
-    s.api('activity',dict(unit=k,aid=a['id'],action='active',duration=8))
     complete(s,a,k)
     former=s.store.workfile(a)
-    report=s.store.report()
-    assert [r['action'] for r in report['events']]==['open','active','pass']
-    assert set(report['events'][0])=={'created','action','unit','duration'}
+    assert 'events' not in s.store.report()
+    rows=map(json.loads,s.journal.export().splitlines())
+    assert [r['action'] for r in rows if r['kind']=='activity']==['open','pass']
     assert s.store.progress()[k]==3
     monkeypatch.setitem(problems.BANK,k,(problems.BANK[k][0]+' Уточнение.',problems.BANK[k][1]))
     assert s.store.progress()[k]==-1
@@ -230,13 +232,28 @@ def test_transfer():
         '05.06':(12,{}),
         '06.02':(8,dict(cost=8)),
         '06.09':(0,dict(rho=.95,out=6,trim=1,lam=.2)),
-        '07.04':(0,dict(shape=1,m=4,eps=.85)),
+        '07.04':(0,dict(shape=2,m=4,eps=.85)),
         '07.12':(7,{}),
         '08.03':(8,dict(noise=1)),
         '08.06':(8,dict(kind=2,noise=1)),
         '11.01':(0,dict(cross=-2)),
         '11.02':(6,dict(kind=0,width=2,depth=1,f_x1sq=1,f_x2sq=1)),
         '11.04':(10,dict(kind=0,scale=2.5,bn=1)),
+    }
+    # Change one independent observation in each successful scene. These
+    # thresholds are part of the exercise, independent of the checker table.
+    rejected = {
+        '01.01': ('Доля ошибок на графике',.12), '01.04': ('MAE',1.2),
+        '01.08': ('t',1), '02.02': ('Фактическое k',2),
+        '02.04': ('@adapt',1), '02.06': ('Эталонов',13), '03.03': ('Q',.08),
+        '03.07': ('Нарушений',1), '03.10': ('FPR',.21), '04.01': ('@line',0),
+        '04.03': ('M',0), '04.08': ('Сумма штрафов',1.5),
+        '05.01': ('p',3), '05.02': ('@delta',.1), '05.06': ('Порог',999),
+        '06.02': ('MAP','B'), '06.09': ('Валидация',.87),
+        '07.04': ('Групп',1), '07.12': ('E_m',.15),
+        '08.03': ('Изменена метка','нет'), '08.06': ('Пней',5),
+        '11.01': ('Ошибок',1), '11.02': ('Ошибка на контроле',.05),
+        '11.04': ('σ градиента',.009),
     }
     live_keys=[k for k in KEYS if task(k,0)[0].get('live')]
     assert len(live_keys)>=18 and set(live_keys)==set(settings)
@@ -249,8 +266,20 @@ def test_transfer():
                 edits=cfg[2] if len(cfg)>2 else {}
                 z=model(k).evaluate(dict(seed=i,params=params,t=step,edits=edits))
                 assert check(k,i,[],z)['correct'],(k,i)
+                field,wrong=rejected[k]
+                if field=='t':
+                    z['state']['t']=wrong
+                elif field.startswith('@'):
+                    z['state']['params'][field[1:]]=wrong
+                else:
+                    z['metrics'][field]=wrong
+                assert not check(k,i,[],z)['correct'],(k,i,field)
             else:
                 assert check(k,i,val,None)['correct'] and not check(k,i,[],None)['correct']
+                for j in range(len(val)):
+                    wrong=list(val)
+                    wrong[j]+=1
+                    assert not check(k,i,wrong,None)['correct'],(k,i,j)
 
 
 def test_applied():
@@ -669,7 +698,7 @@ def test_diagnostic_api_and_recommendations(tmp_path):
 
 def test_extra_unit_reflection_gating_with_choices(tmp_path):
     s=Service(tmp_path)
-    k='00.01'
+    k='X.01'
     opened=s.api('open',{'unit':k})
     a=opened['attempt']
     b=dict(unit=k,aid=a['id'])

@@ -1,0 +1,848 @@
+{
+  "checked": "2026-12-23",
+  "general": {
+    "doi.org": "https://archive.ics.uci.edu/datasets",
+    "www.kaggle.com": "https://www.kaggle.com/datasets",
+    "scikit-learn.org": "https://scikit-learn.org/stable/user_guide.html",
+    "people.cs.umass.edu": "https://people.cs.umass.edu/~mccallum/",
+    "proceedings.neurips.cc": "https://proceedings.neurips.cc/",
+    "arxiv.org": "https://arxiv.org/",
+    "www.jmlr.org": "https://www.jmlr.org/papers/",
+    "jmlr.org": "https://jmlr.org/papers/v1/",
+    "developers.google.com": "https://developers.google.com/machine-learning/",
+    "pandas.pydata.org": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/",
+    "inria.github.io": "https://inria.github.io/scikit-learn-mooc/",
+    "www.cs.cornell.edu": "https://www.cs.cornell.edu/courses/cs4780/2023fa/",
+    "www.statlearning.com": "https://www.statlearning.com/",
+    "github.com": "https://github.com/andriygav/MachineLearningSeminars",
+    "cs231n.github.io": "https://cs231n.github.io/",
+    "cs229.stanford.edu": "https://cs229.stanford.edu/",
+    "online.stat.psu.edu": "https://online.stat.psu.edu/stat508/",
+    "ocw.mit.edu": "https://ocw.mit.edu/courses/6-441-information-theory-spring-2016/",
+    "www.cs.cmu.edu": "https://www.cs.cmu.edu/~guestrin/Class/10701-S06/",
+    "education.yandex.ru": "https://education.yandex.ru/handbook/ml",
+    "d2l.ai": "https://d2l.ai/",
+    "en-v2.d2l.ai": "https://d2l.ai/",
+    "cs50.harvard.edu": "https://cs50.harvard.edu/python/",
+    "numpy.org": "https://numpy.org/doc/stable/",
+    "www.d2l.ai": "https://d2l.ai/",
+    "classic.d2l.ai": "https://d2l.ai/",
+    "catboost.ai": "https://catboost.ai/docs/en/",
+    "users.ics.aalto.fi": "https://users.ics.aalto.fi/mikkok/thesis/book/",
+    "neuronaldynamics.epfl.ch": "https://neuronaldynamics.epfl.ch/online/",
+    "web.stanford.edu": "https://web.stanford.edu/class/ee270/",
+    "faculty.washington.edu": "https://faculty.washington.edu/yenchic/21Sp_stat542/",
+    "huggingface.co": "https://huggingface.co/learn/llm-course/",
+    "docs.scipy.org": "https://docs.scipy.org/doc/scipy/reference/stats.html",
+    "www.statsmodels.org": "https://www.statsmodels.org/stable/nonparametric.html",
+    "www.schapire.net": "https://www.schapire.net/publist.html",
+    "mmro.ru": "https://mmro.ru/"
+  },
+  "lessons": {
+    "01.01": {
+      "section": "Первое знакомство с ML",
+      "url": "https://developers.google.com/machine-learning/intro-to-ml/what-is-ml",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "What is Machine Learning?"
+    },
+    "01.02": {
+      "section": "Подготовка данных",
+      "url": "https://scikit-learn.org/stable/common_pitfalls.html#inconsistent-preprocessing",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "12. Common pitfalls and recommended practices"
+    },
+    "01.03": {
+      "section": "Типы задач и разметка",
+      "url": "https://developers.google.com/machine-learning/intro-to-ml/what-is-ml",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "What is Machine Learning?"
+    },
+    "01.04": {
+      "section": "Функции потерь",
+      "url": "https://developers.google.com/machine-learning/crash-course/linear-regression/loss",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "Linear regression: Loss"
+    },
+    "01.05": {
+      "section": "Переобучение",
+      "url": "https://developers.google.com/machine-learning/crash-course/overfitting/overfitting",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "Overfitting"
+    },
+    "01.06": {
+      "section": "Перекрёстная проверка",
+      "url": "https://scikit-learn.org/stable/modules/cross_validation.html#k-fold",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "3.1. Cross-validation: evaluating estimator performance · 3.1.2.1.1. K-fold"
+    },
+    "01.07": {
+      "section": "Precision и recall",
+      "url": "https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "Classification: Accuracy, recall, precision, and related metrics"
+    },
+    "01.08": {
+      "section": "Утечка данных и эксплуатация",
+      "url": "https://scikit-learn.org/stable/common_pitfalls.html#data-leakage",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "12. Common pitfalls and recommended practices"
+    },
+    "01.09": {
+      "section": "Проверка моделей и выбор данных",
+      "url": "https://scikit-learn.org/stable/modules/cross_validation.html#computing-cross-validated-metrics",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "3.1. Cross-validation: evaluating estimator performance · 3.1.1. Computing cross-validated metrics"
+    },
+    "02.01": {
+      "section": "Геометрия соседства",
+      "url": "https://www.cs.cornell.edu/courses/cs4780/2023fa/lectures/lecturenote02_kNN.html",
+      "general": "https://www.cs.cornell.edu/courses/cs4780/2023fa/",
+      "document": "k-nearest neighbors / Curse of Dimensionality"
+    },
+    "02.02": {
+      "section": "Голосование kNN",
+      "url": "https://www.cs.cornell.edu/courses/cs4780/2023fa/lectures/lecturenote02_kNN.html",
+      "general": "https://www.cs.cornell.edu/courses/cs4780/2023fa/",
+      "document": "k-nearest neighbors / Curse of Dimensionality"
+    },
+    "02.03": {
+      "section": "Подбор k на контроле",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GridSearchCV.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "GridSearchCV"
+    },
+    "02.04": {
+      "section": "Окно Парзена · семинар 4",
+      "url": "https://github.com/andriygav/MachineLearningSeminars/blob/master/sem4/main.ipynb",
+      "general": "https://github.com/andriygav/MachineLearningSeminars/blob/master/README.rst",
+      "document": "MachineLearningSeminars · sem4/main.ipynb"
+    },
+    "02.05": {
+      "section": "Метод потенциальных функций · семинар 4",
+      "url": "https://github.com/andriygav/MachineLearningSeminars/blob/master/sem4/main.ipynb",
+      "general": "https://github.com/andriygav/MachineLearningSeminars/blob/master/README.rst",
+      "document": "MachineLearningSeminars · sem4/main.ipynb"
+    },
+    "02.06": {
+      "section": "Алгоритм STOLP · семинар 4",
+      "url": "https://github.com/andriygav/MachineLearningSeminars/blob/master/sem4/main.ipynb",
+      "general": "https://github.com/andriygav/MachineLearningSeminars/blob/master/README.rst",
+      "document": "MachineLearningSeminars · sem4/main.ipynb"
+    },
+    "02.07": {
+      "section": "Формула Надарая — Ватсона · семинар 4",
+      "url": "https://github.com/andriygav/MachineLearningSeminars/blob/master/sem4/main.ipynb",
+      "general": "https://github.com/andriygav/MachineLearningSeminars/blob/master/README.rst",
+      "document": "MachineLearningSeminars · sem4/main.ipynb"
+    },
+    "02.08": {
+      "section": "Подбор ширины окна в ядерной регрессии",
+      "url": "https://www.statsmodels.org/stable/generated/statsmodels.nonparametric.kernel_regression.KernelReg.html",
+      "general": "https://www.statsmodels.org/stable/nonparametric.html",
+      "document": "KernelReg · bw, cv_ls"
+    },
+    "02.09": {
+      "section": "Робастное локальное сглаживание",
+      "url": "https://www.statsmodels.org/stable/generated/statsmodels.nonparametric.smoothers_lowess.lowess.html",
+      "general": "https://www.statsmodels.org/stable/nonparametric.html",
+      "document": "LOWESS · it, frac"
+    },
+    "02.10": {
+      "section": "Выбор метрического метода",
+      "url": "https://scikit-learn.org/stable/modules/neighbors.html#nearest-neighbors-classification",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.6. Nearest Neighbors · 1.6.2. Nearest Neighbors Classification"
+    },
+    "03.01": {
+      "section": "Градиентный шаг",
+      "url": "https://developers.google.com/machine-learning/crash-course/linear-regression/hyperparameters",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "Linear regression: Hyperparameters"
+    },
+    "03.02": {
+      "section": "Стохастический градиент",
+      "url": "https://scikit-learn.org/stable/modules/sgd.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.5. Stochastic Gradient Descent"
+    },
+    "03.03": {
+      "section": "Инерция и Нестеров",
+      "url": "https://cs231n.github.io/neural-networks-3/#sgd-and-bells-and-whistles",
+      "general": "https://cs231n.github.io/",
+      "document": "CS231n Deep Learning for Computer Vision · SGD and bells and whistles"
+    },
+    "03.04": {
+      "section": "Выбор темпа обучения",
+      "url": "https://cs231n.github.io/neural-networks-3/#annealing-the-learning-rate",
+      "general": "https://cs231n.github.io/",
+      "document": "CS231n Deep Learning for Computer Vision · Annealing the learning rate"
+    },
+    "03.05": {
+      "section": "Геометрический отступ · CS229, с. 4",
+      "url": "https://cs229.stanford.edu/notes_archive/cs229-notes3.pdf#page=4",
+      "general": "https://cs229.stanford.edu/",
+      "document": "CS229 · Support vector machines, стр. 4"
+    },
+    "03.06": {
+      "section": "Функции потерь на отступе",
+      "url": "https://scikit-learn.org/stable/modules/sgd.html#mathematical-formulation",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.5. Stochastic Gradient Descent · 1.5.8. Mathematical formulation"
+    },
+    "03.07": {
+      "section": "Перцептрон",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Perceptron.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "Perceptron"
+    },
+    "03.08": {
+      "section": "Логистическая регрессия",
+      "url": "https://developers.google.com/machine-learning/crash-course/logistic-regression/loss-regularization",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "Logistic regression: Loss and regularization"
+    },
+    "03.09": {
+      "section": "Многоклассовая логистика",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "LogisticRegression"
+    },
+    "03.10": {
+      "section": "ROC и AUC",
+      "url": "https://developers.google.com/machine-learning/crash-course/classification/roc-and-auc",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "Classification: ROC and AUC"
+    },
+    "03.11": {
+      "section": "Гребневая регрессия",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Ridge.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "Ridge"
+    },
+    "03.12": {
+      "section": "Байесовская регрессия и регуляризация",
+      "url": "https://scikit-learn.org/stable/modules/linear_model.html#bayesian-ridge-regression",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.1. Linear Models · 1.1.10.1. Bayesian Ridge Regression"
+    },
+    "03.13": {
+      "section": "Сингулярное разложение",
+      "url": "https://numpy.org/doc/stable/reference/generated/numpy.linalg.svd.html",
+      "general": "https://numpy.org/doc/stable/",
+      "document": "numpy.linalg.svd"
+    },
+    "03.14": {
+      "section": "Обобщённые линейные модели",
+      "url": "https://scikit-learn.org/stable/modules/linear_model.html#generalized-linear-models",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "Generalized Linear Models"
+    },
+    "03.15": {
+      "section": "Сравнение линейных моделей",
+      "url": "https://scikit-learn.org/stable/modules/linear_model.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.1. Linear Models"
+    },
+    "04.01": {
+      "section": "Геометрия полосы · CS229, с. 4",
+      "url": "https://cs229.stanford.edu/notes_archive/cs229-notes3.pdf#page=4",
+      "general": "https://cs229.stanford.edu/",
+      "document": "CS229 · Support vector machines, стр. 4"
+    },
+    "04.02": {
+      "section": "Мягкий зазор · CS229, с. 18",
+      "url": "https://cs229.stanford.edu/notes_archive/cs229-notes3.pdf#page=18",
+      "general": "https://cs229.stanford.edu/",
+      "document": "CS229 · Support vector machines, стр. 18"
+    },
+    "04.03": {
+      "section": "Двойственность и ККТ · CS229, с. 9",
+      "url": "https://cs229.stanford.edu/notes_archive/cs229-notes3.pdf#page=9",
+      "general": "https://cs229.stanford.edu/",
+      "document": "CS229 · Support vector machines, стр. 9"
+    },
+    "04.04": {
+      "section": "Ядровое представление · CS229, с. 13",
+      "url": "https://cs229.stanford.edu/notes_archive/cs229-notes3.pdf#page=13",
+      "general": "https://cs229.stanford.edu/",
+      "document": "CS229 · Support vector machines, стр. 13"
+    },
+    "04.05": {
+      "section": "Радиальное ядро",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.rbf_kernel.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "rbf_kernel"
+    },
+    "04.06": {
+      "section": "Релевантные векторы",
+      "url": "https://jmlr.org/papers/v1/tipping01a.html",
+      "general": "https://jmlr.org/papers/v1/",
+      "document": "Tipping · Sparse Bayesian Learning and the RVM"
+    },
+    "04.07": {
+      "section": "Отбор признаков",
+      "url": "https://scikit-learn.org/stable/modules/feature_selection.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.13. Feature selection"
+    },
+    "04.08": {
+      "section": "SVR",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.svm.SVR.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "SVR"
+    },
+    "04.09": {
+      "section": "Квантильная регрессия",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.QuantileRegressor.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "QuantileRegressor"
+    },
+    "04.10": {
+      "section": "Классификация и SVR",
+      "url": "https://scikit-learn.org/stable/modules/svm.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.4. Support Vector Machines"
+    },
+    "05.01": {
+      "section": "Предикаты и правила",
+      "url": "https://scikit-learn.org/stable/modules/tree.html#classification",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.10. Decision Trees · 1.10.1. Classification"
+    },
+    "05.02": {
+      "section": "Вероятность ровно p совпадений",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.hypergeom.html",
+      "general": "https://docs.scipy.org/doc/scipy/reference/stats.html",
+      "document": "hypergeom · pmf"
+    },
+    "05.03": {
+      "section": "Точный тест Фишера",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.fisher_exact.html",
+      "general": "https://docs.scipy.org/doc/scipy/reference/stats.html",
+      "document": "fisher_exact · alternative=greater"
+    },
+    "05.04": {
+      "section": "Конъюнкция условий вдоль пути в дереве",
+      "url": "https://scikit-learn.org/stable/auto_examples/tree/plot_unveil_tree_structure.html#decision-path",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "Understanding the decision tree structure · Decision path"
+    },
+    "05.05": {
+      "section": "Классификационное дерево",
+      "url": "https://inria.github.io/scikit-learn-mooc/python_scripts/trees_classification.html",
+      "general": "https://inria.github.io/scikit-learn-mooc/",
+      "document": "Build a classification decision tree"
+    },
+    "05.06": {
+      "section": "Выигрыш разбиения",
+      "url": "https://scikit-learn.org/stable/modules/tree.html#classification-criteria",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.10. Decision Trees · 1.10.7.1. Classification criteria"
+    },
+    "05.07": {
+      "section": "Усечение дерева",
+      "url": "https://scikit-learn.org/stable/auto_examples/tree/plot_cost_complexity_pruning.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "Post pruning decision trees with cost complexity pruning"
+    },
+    "05.08": {
+      "section": "Случайный лес",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "RandomForestClassifier"
+    },
+    "05.09": {
+      "section": "Сравнение деревьев",
+      "url": "https://scikit-learn.org/stable/modules/tree.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.10. Decision Trees"
+    },
+    "06.01": {
+      "section": "Правило Байеса, STAT 508, гл. 10",
+      "url": "https://online.stat.psu.edu/stat508/Lesson10.html#bayes-classification-rule",
+      "general": "https://online.stat.psu.edu/stat508/",
+      "document": "10 Classification – STAT 508 · Bayes Classification Rule"
+    },
+    "06.02": {
+      "section": "Минимум риска, раздел 10.2.3",
+      "url": "https://online.stat.psu.edu/stat508/Lesson10.html#optimal-classification",
+      "general": "https://online.stat.psu.edu/stat508/",
+      "document": "10 Classification – STAT 508 · 10.2.3 Optimal Classification"
+    },
+    "06.03": {
+      "section": "Наивный Байес",
+      "url": "https://scikit-learn.org/stable/modules/naive_bayes.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.9. Naive Bayes"
+    },
+    "06.04": {
+      "section": "Ядерное оценивание плотности",
+      "url": "https://scikit-learn.org/stable/modules/density.html#kernel-density-estimation",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "2.8. Density Estimation · 2.8.2. Kernel Density Estimation"
+    },
+    "06.05": {
+      "section": "Оценка плотности ядрами",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.KernelDensity.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "KernelDensity"
+    },
+    "06.06": {
+      "section": "Ковариации в гауссовской модели",
+      "url": "https://scikit-learn.org/stable/modules/lda_qda.html#mathematical-formulation-of-the-lda-and-qda-classifiers",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.2. Linear and Quadratic Discriminant Analysis · 1.2.2. Mathematical formulation of the LDA and QDA classifiers"
+    },
+    "06.07": {
+      "section": "Квадратичный дискриминант (QDA)",
+      "url": "https://scikit-learn.org/stable/modules/lda_qda.html#qda",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.2. Linear and Quadratic Discriminant Analysis · 1.2.2.1. QDA"
+    },
+    "06.08": {
+      "section": "Линейный дискриминант (LDA)",
+      "url": "https://scikit-learn.org/stable/modules/lda_qda.html#lda",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.2. Linear and Quadratic Discriminant Analysis · 1.2.2.2. LDA"
+    },
+    "06.09": {
+      "section": "Регуляризация дискриминанта",
+      "url": "https://scikit-learn.org/stable/modules/lda_qda.html#shrinkage-and-covariance-estimator",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.2. Linear and Quadratic Discriminant Analysis · 1.2.4. Shrinkage and Covariance Estimator"
+    },
+    "06.10": {
+      "section": "Выбросы и устойчивая оценка ковариации",
+      "url": "https://scikit-learn.org/stable/auto_examples/covariance/plot_mahalanobis_distances.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "Robust covariance estimation and Mahalanobis distances"
+    },
+    "06.11": {
+      "section": "Связь LDA с логистической регрессией",
+      "url": "https://online.stat.psu.edu/stat508/Lesson10.html#connection-between-lda-and-logistic-regression",
+      "general": "https://online.stat.psu.edu/stat508/",
+      "document": "10 Classification – STAT 508 · 10.2.9 Connection between LDA and logistic regression"
+    },
+    "07.01": {
+      "section": "Кластерный анализ",
+      "url": "https://online.stat.psu.edu/stat508/Lesson13.html",
+      "general": "https://online.stat.psu.edu/stat508/",
+      "document": "13 Cluster Analysis – STAT 508"
+    },
+    "07.02": {
+      "section": "Кластеризация K-means",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "KMeans"
+    },
+    "07.03": {
+      "section": "EM для гауссовых смесей",
+      "url": "https://cs229.stanford.edu/notes2022fall/em.pdf",
+      "general": "https://cs229.stanford.edu/",
+      "document": "CS229 · EM"
+    },
+    "07.04": {
+      "section": "DBSCAN",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.cluster.DBSCAN.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "DBSCAN"
+    },
+    "07.05": {
+      "section": "Иерархическая кластеризация, раздел 13.6",
+      "url": "https://online.stat.psu.edu/stat508/Lesson13.html#agglomerative-clustering",
+      "general": "https://online.stat.psu.edu/stat508/",
+      "document": "13 Cluster Analysis – STAT 508 · 13.6 Agglomerative Clustering"
+    },
+    "07.06": {
+      "section": "Иерархические методы",
+      "url": "https://scikit-learn.org/stable/modules/clustering.html#hierarchical-clustering",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "2.3. Clustering · 2.3.6. Hierarchical clustering"
+    },
+    "07.07": {
+      "section": "Карта Кохонена",
+      "url": "https://users.ics.aalto.fi/mikkok/thesis/book/node12.html",
+      "general": "https://users.ics.aalto.fi/mikkok/thesis/book/",
+      "document": "The SOM algorithm"
+    },
+    "07.08": {
+      "section": "Частичное обучение",
+      "url": "https://scikit-learn.org/stable/modules/semi_supervised.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.14. Semi-supervised learning"
+    },
+    "07.09": {
+      "section": "Самообучение",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.semi_supervised.SelfTrainingClassifier.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "SelfTrainingClassifier"
+    },
+    "07.10": {
+      "section": "TSVM",
+      "url": "https://www.cs.cmu.edu/~guestrin/Class/10701-S06/Slides/tsvms-pca-annotated.pdf",
+      "general": "https://www.cs.cmu.edu/~guestrin/Class/10701-S06/",
+      "document": "CMU · Transductive SVM"
+    },
+    "07.11": {
+      "section": "Регуляризация ожидаемых долей",
+      "url": "https://people.cs.umass.edu/~mccallum/papers/xr-icml2007.pdf",
+      "general": "https://people.cs.umass.edu/~mccallum/",
+      "document": "Mann & McCallum · Simple, Robust, Scalable Semi-supervised Learning via Expectation Regularization"
+    },
+    "07.12": {
+      "section": "Метод главных компонент (PCA)",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "PCA"
+    },
+    "07.13": {
+      "section": "Сравнение разбиений",
+      "url": "https://scikit-learn.org/stable/modules/clustering.html#clustering-performance-evaluation",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "2.3. Clustering · 2.3.11. Clustering performance evaluation"
+    },
+    "08.01": {
+      "section": "Агрегация голосов",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.VotingClassifier.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "VotingClassifier"
+    },
+    "08.02": {
+      "section": "Функции потерь в бустинге",
+      "url": "https://education.yandex.ru/handbook/ml/article/gradientnyj-busting",
+      "general": "https://education.yandex.ru/handbook/ml",
+      "document": "Градиентный бустинг"
+    },
+    "08.03": {
+      "section": "AdaBoost",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.AdaBoostClassifier.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "AdaBoostClassifier"
+    },
+    "08.04": {
+      "section": "Отступы и переобучение в AdaBoost",
+      "url": "https://www.schapire.net/papers/explaining-adaboost.pdf#page=5",
+      "general": "https://www.schapire.net/publist.html",
+      "document": "Robert E. Schapire · Explaining AdaBoost, с. 5"
+    },
+    "08.05": {
+      "section": "Градиентный бустинг",
+      "url": "https://education.yandex.ru/handbook/ml/article/gradientnyj-busting",
+      "general": "https://education.yandex.ru/handbook/ml",
+      "document": "Градиентный бустинг"
+    },
+    "08.06": {
+      "section": "Комитетный бустинг · алгоритм 1, с. 88",
+      "url": "https://mmro.ru/files/2012-iip-09.pdf#page=89",
+      "general": "https://mmro.ru/",
+      "document": "Фрей, Ивахненко, Решетняк · ИИП-2012, алгоритм ComBoost, с. 88 (лист 89 PDF)"
+    },
+    "08.07": {
+      "section": "Разложение ошибки на смещение и разброс",
+      "url": "https://scikit-learn.org/stable/auto_examples/ensemble/plot_bias_variance.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "Single estimator versus bagging"
+    },
+    "08.08": {
+      "section": "Бэггинг классификаторов",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.BaggingClassifier.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "BaggingClassifier"
+    },
+    "08.09": {
+      "section": "Смесь экспертов",
+      "url": "https://www.cs.toronto.edu/~hinton/absps/jjnh91.pdf",
+      "general": "https://www.cs.toronto.edu/~hinton/",
+      "document": "Adaptive Mixtures of Local Experts"
+    },
+    "08.10": {
+      "section": "Сравнение ансамблей",
+      "url": "https://scikit-learn.org/stable/modules/ensemble.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.11. Ensembles: Gradient boosting, random forests, bagging, voting, stacking"
+    },
+    "11.01": {
+      "section": "Нейрон и функции активации",
+      "url": "https://cs231n.github.io/neural-networks-1/#commonly-used-activation-functions",
+      "general": "https://cs231n.github.io/",
+      "document": "CS231n Deep Learning for Computer Vision · Commonly used activation functions"
+    },
+    "11.02": {
+      "section": "Многослойный перцептрон",
+      "url": "https://d2l.ai/chapter_multilayer-perceptrons/mlp.html",
+      "general": "https://d2l.ai/",
+      "document": "4.1 Multilayer Perceptrons"
+    },
+    "11.03": {
+      "section": "Обратное распространение",
+      "url": "https://cs231n.github.io/optimization-2/#intuitive-understanding-of-backpropagation",
+      "general": "https://cs231n.github.io/",
+      "document": "CS231n Deep Learning for Computer Vision · Intuitive understanding of backpropagation"
+    },
+    "11.04": {
+      "section": "Нормировка по пакету",
+      "url": "https://d2l.ai/chapter_convolutional-modern/batch-norm.html#standardizing-over-a-minibatch",
+      "general": "https://d2l.ai/",
+      "document": "7.3 Normalization Layers · 7.3.1.1 Standardizing over a Minibatch"
+    },
+    "11.05": {
+      "section": "Optimal Brain Damage",
+      "url": "https://proceedings.neurips.cc/paper/1989/hash/6c9882bbac1c7093bd25041881277658-Abstract.html",
+      "general": "https://proceedings.neurips.cc/paper/1989",
+      "document": "Optimal Brain Damage"
+    },
+    "11.06": {
+      "section": "Dropout",
+      "url": "https://www.d2l.ai/chapter_multilayer-perceptrons/dropout.html#masking-and-rescaling-inverted-dropout",
+      "general": "https://d2l.ai/",
+      "document": "4.6 Dropout · 4.6.1.1 Masking and Rescaling (Inverted Dropout)"
+    },
+    "11.07": {
+      "section": "Двумерная корреляция",
+      "url": "https://d2l.ai/chapter_convolutional-neural-networks/conv-layer.html#cross-correlation",
+      "general": "https://d2l.ai/",
+      "document": "6.2 Convolutions for Images · 6.2.1 Cross-Correlation"
+    },
+    "11.08": {
+      "section": "Распространение сообщений в графе",
+      "url": "https://arxiv.org/abs/1609.02907",
+      "general": "https://arxiv.org/",
+      "document": "[1609.02907] Semi-Supervised Classification with Graph Convolutional Networks"
+    },
+    "11.09": {
+      "section": "Рекуррентная сеть",
+      "url": "https://d2l.ai/chapter_recurrent-neural-networks/rnn.html#sec-rnn-w-hidden-states",
+      "general": "https://d2l.ai/",
+      "document": "8.4 Recurrent Neural Networks · 8.4.1 Recurrent Neural Networks with Hidden States"
+    },
+    "11.10": {
+      "section": "Вентили LSTM и GRU",
+      "url": "https://d2l.ai/chapter_recurrent-modern/lstm.html",
+      "general": "https://d2l.ai/",
+      "document": "12.1 Gated Recurrent Networks"
+    },
+    "11.11": {
+      "section": "Обучение word2vec",
+      "url": "https://en-v2.d2l.ai/chapter_natural-language-processing-pretraining/word2vec-pretraining.html#the-skip-gram-model",
+      "general": "https://d2l.ai/",
+      "document": "15.4. Pretraining word2vec · 15.4.1. The Skip-Gram Model ¶"
+    },
+    "11.12": {
+      "section": "Архитектура многослойной сети",
+      "url": "https://scikit-learn.org/stable/modules/neural_networks_supervised.html#multi-layer-perceptron",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.17. Neural network models (supervised) · 1.17.1. Multi-layer Perceptron"
+    },
+    "00.01": {
+      "section": "Выражения и типы",
+      "url": "https://cs50.harvard.edu/python/notes/0/",
+      "general": "https://cs50.harvard.edu/python/",
+      "document": "Lecture 0 - CS50's Introduction to Programming with Python"
+    },
+    "00.02": {
+      "section": "Чтение файлов",
+      "url": "https://cs50.harvard.edu/python/notes/6/",
+      "general": "https://cs50.harvard.edu/python/",
+      "document": "Lecture 6 - CS50's Introduction to Programming with Python"
+    },
+    "00.03": {
+      "section": "Размерности NumPy",
+      "url": "https://numpy.org/doc/stable/user/quickstart.html#the-basics",
+      "general": "https://numpy.org/doc/stable/",
+      "document": "NumPy quickstart · The basics"
+    },
+    "00.04": {
+      "section": "Выбор строк pandas",
+      "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/03_subset_data.html#how-do-i-select-specific-rows-and-columns-from-a-dataframe",
+      "general": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/",
+      "document": "How do I select a subset of a DataFrame? · How do I select specific rows and columns from a DataFrame ?"
+    },
+    "X.25": {
+      "section": "Метод наименьших квадратов",
+      "url": "https://scikit-learn.org/stable/modules/linear_model.html#ordinary-least-squares",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.1. Linear Models · 1.1.1. Ordinary Least Squares"
+    },
+    "X.01": {
+      "section": "Жадный отбор",
+      "url": "https://scikit-learn.org/stable/modules/feature_selection.html#sequential-feature-selection",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.13. Feature selection · 1.13.5. Sequential Feature Selection"
+    },
+    "X.02": {
+      "section": "Локальная регрессия",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.KNeighborsRegressor.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "KNeighborsRegressor"
+    },
+    "X.03": {
+      "section": "Выборка объектов для SGD",
+      "url": "https://scikit-learn.org/stable/modules/sgd.html#implementation-details",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.5. Stochastic Gradient Descent · 1.5.9. Implementation details"
+    },
+    "X.04": {
+      "section": "Логистическая потеря",
+      "url": "https://developers.google.com/machine-learning/crash-course/logistic-regression/loss-regularization",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "Logistic regression: Loss and regularization"
+    },
+    "X.05": {
+      "section": "Лагранжиан и ККТ · CS229, с. 8",
+      "url": "https://cs229.stanford.edu/notes_archive/cs229-notes3.pdf#page=8",
+      "general": "https://cs229.stanford.edu/",
+      "document": "CS229 · Support vector machines, стр. 8"
+    },
+    "X.06": {
+      "section": "Калибровка",
+      "url": "https://scikit-learn.org/stable/modules/calibration.html#calibration-curves",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.16. Probability calibration · 1.16.1. Calibration curves"
+    },
+    "X.07": {
+      "section": "Конъюнкция условий вдоль пути в дереве",
+      "url": "https://scikit-learn.org/stable/auto_examples/tree/plot_unveil_tree_structure.html#decision-path",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "Understanding the decision tree structure · Decision path"
+    },
+    "X.08": {
+      "section": "Суррогатное разбиение · usesurrogate и surrogatestyle",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/rpart/html/rpart.control.html",
+      "general": "https://stat.ethz.ch/R-manual/R-devel/library/rpart/html/00Index.html",
+      "document": "R: Control for Rpart Fits"
+    },
+    "X.10": {
+      "section": "Симметричное дерево",
+      "url": "https://catboost.ai/docs/en/concepts/parameter-tuning",
+      "general": "https://catboost.ai/docs/en/",
+      "document": "Parameter tuning"
+    },
+    "X.11": {
+      "section": "Условная независимость",
+      "url": "https://scikit-learn.org/stable/modules/naive_bayes.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.9. Naive Bayes"
+    },
+    "X.12": {
+      "section": "Сглаживание и оценка частот",
+      "url": "https://scikit-learn.org/stable/modules/naive_bayes.html#multinomial-naive-bayes",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.9. Naive Bayes · 1.9.2. Multinomial Naive Bayes"
+    },
+    "X.13": {
+      "section": "Иерархические связи",
+      "url": "https://scikit-learn.org/stable/modules/clustering.html#different-linkage-type-ward-complete-average-and-single-linkage",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "2.3. Clustering · 2.3.6.1. Different linkage type: Ward, complete, average, and single linkage"
+    },
+    "X.14": {
+      "section": "Мягкие назначения EM",
+      "url": "https://cs229.stanford.edu/notes2022fall/em.pdf",
+      "general": "https://cs229.stanford.edu/",
+      "document": "CS229 · EM"
+    },
+    "X.15": {
+      "section": "Карта Кохонена",
+      "url": "https://users.ics.aalto.fi/mikkok/thesis/book/node12.html",
+      "general": "https://users.ics.aalto.fi/mikkok/thesis/book/",
+      "document": "The SOM algorithm"
+    },
+    "X.16": {
+      "section": "Пересчёт весов в AdaBoost",
+      "url": "https://www.schapire.net/papers/explaining-adaboost.pdf#page=2",
+      "general": "https://www.schapire.net/publist.html",
+      "document": "Robert E. Schapire · Explaining AdaBoost, с. 2"
+    },
+    "X.19": {
+      "section": "Усечённое SVD",
+      "url": "https://numpy.org/doc/stable/reference/generated/numpy.linalg.svd.html",
+      "general": "https://numpy.org/doc/stable/",
+      "document": "numpy.linalg.svd"
+    },
+    "X.23": {
+      "section": "Интегрирование с утечкой",
+      "url": "https://neuronaldynamics.epfl.ch/online/Ch1.S3.html",
+      "general": "https://neuronaldynamics.epfl.ch/online/",
+      "document": "1.3 Integrate-And-Fire Models"
+    },
+    "X.24": {
+      "section": "Вариационный автоэнкодер",
+      "url": "https://arxiv.org/abs/1606.05908",
+      "general": "https://arxiv.org/",
+      "document": "[1606.05908] Tutorial on Variational Autoencoders"
+    },
+    "P.01": {
+      "section": "Коллекция файлов",
+      "url": "https://cs50.harvard.edu/python/notes/6/",
+      "general": "https://cs50.harvard.edu/python/",
+      "document": "Lecture 6 - CS50's Introduction to Programming with Python"
+    },
+    "P.02": {
+      "section": "Ничьи в kNN",
+      "url": "https://www.cs.cornell.edu/courses/cs4780/2023fa/lectures/lecturenote02_kNN.html",
+      "general": "https://www.cs.cornell.edu/courses/cs4780/2023fa/",
+      "document": "k-nearest neighbors / Curse of Dimensionality"
+    },
+    "P.03": {
+      "section": "Градиент логистической потери",
+      "url": "https://developers.google.com/machine-learning/crash-course/logistic-regression/loss-regularization",
+      "general": "https://developers.google.com/machine-learning/",
+      "document": "Logistic regression: Loss and regularization"
+    },
+    "P.04": {
+      "section": "RBF-ядро",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.rbf_kernel.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "rbf_kernel"
+    },
+    "P.05": {
+      "section": "Критерий Джини",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.tree.DecisionTreeClassifier.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "DecisionTreeClassifier"
+    },
+    "P.06": {
+      "section": "Гауссовский наивный Байес",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.naive_bayes.GaussianNB.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "GaussianNB"
+    },
+    "P.07": {
+      "section": "Обновление центров",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "KMeans"
+    },
+    "P.08": {
+      "section": "Линейная регрессия и наименьшие квадраты",
+      "url": "https://scikit-learn.org/stable/modules/linear_model.html#ordinary-least-squares",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "1.1. Linear Models · 1.1.1. Ordinary Least Squares"
+    },
+    "P.09": {
+      "section": "Самообучение",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.semi_supervised.SelfTrainingClassifier.html",
+      "general": "https://scikit-learn.org/stable/user_guide.html",
+      "document": "SelfTrainingClassifier"
+    },
+    "P.10": {
+      "section": "Один шаг AdaBoost",
+      "url": "https://www.schapire.net/papers/explaining-adaboost.pdf#page=2",
+      "general": "https://www.schapire.net/publist.html",
+      "document": "Robert E. Schapire · Explaining AdaBoost, с. 2"
+    },
+    "P.11": {
+      "section": "Цепное правило",
+      "url": "https://cs231n.github.io/optimization-2/#compound-expressions-with-chain-rule",
+      "general": "https://cs231n.github.io/",
+      "document": "CS231n Deep Learning for Computer Vision · Compound expressions with chain rule"
+    },
+    "P.12": {
+      "section": "Взаимная корреляция",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.correlate2d.html",
+      "general": "https://docs.scipy.org/doc/scipy/reference/signal.html",
+      "document": "correlate2d"
+    }
+  },
+  "method": "GET, проверка якоря HTML или номера страницы PDF, при неоднозначном ответе повтор в Chromium"
+}

@@ -74,9 +74,15 @@ def lloyd(rng,t,e,k,shape,labels,start,compare):
         stepLimit=len(log)-1 if stable and not compare else 12,comparison=secondary,**cloud(x,z,ids,heat=field(lambda u:cdist(u,mu).argmin(1)),centers=mu,originalLabels=y,clusterMode=True,activeRow=len(log)-1,emphasis=np.isin(np.arange(len(y)),marked).astype(int),links=list(zip(x,mu[z]))))
 
 
-@register('07.04',51,eps=('Радиус ε',.65,.1,2,.05),m=('Минимум точек',4,2,12,1),shape=('Данные',1,['Облака','Луны']))
+@register('07.04',51,eps=('Радиус ε',.65,.1,2,.05),m=('Минимум точек',4,2,12,1),shape=('Данные',1,['Облака','Луны','Раздельные луны']))
 def db(rng,t,e,eps,m,shape):
-    x,y=dataset(rng,shape)
+    if shape==2:
+        # Keep the arcs separated for every practice seed. The original noisy
+        # moons remain available to explore bridges between clusters.
+        x,y=make_moons(n_samples=52,noise=None,random_state=int(rng.integers(1,2**30)))
+        x=(x-[.5,.25])*1.9+rng.uniform(-.02,.02,x.shape)
+    else:
+        x,y=dataset(rng,shape)
     d=cdist(x,x)
     near=d<=eps
     model=DBSCAN(eps=eps,min_samples=m).fit(x)

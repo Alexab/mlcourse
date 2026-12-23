@@ -41,7 +41,7 @@ def test_save_before_poll_and_reject_changed_file(tmp_path):
     assert s.api('job',dict(b,job=job['id']))['passed']
     new=s.api('save',dict(b,text=original['text'],hash=src['hash']))
     body=dict(b,note='Сравнил значения среднего на разных коллекциях файлов и проверил длины строк.',
-              summary={'metric':'length','value':'2'})
+              summary=dict(_version=1,rows=3,minimum=0,maximum=4,mean=2,letters=1))
     with pytest.raises(ValueError):
         s.api('reflection',body)
     s.api('save',dict(b,text=solution,hash=new['hash']))
